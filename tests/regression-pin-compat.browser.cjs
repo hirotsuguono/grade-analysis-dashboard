@@ -12,8 +12,10 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.locator('#adminPinInput').count(), 0);
     assert.equal(await page.locator('#setPin').count(), 0);
     assert.equal(await page.locator('#rosterBtn').isVisible(), false);
+    const shown = id => page.evaluate(id => getComputedStyle(document.getElementById(id)).display !== 'none', id);
     assert.equal(await page.locator('#adminBanner').isVisible(), false);
     assert.equal(await page.locator('#roleBtn').getAttribute('aria-checked'), 'false');
+    for (const id of ['deleteTestBtn', 'deleteMetricBtn']) assert.equal(await shown(id), false, id + ' must be hidden in teacher mode');
 
     await page.locator('#roleBtn').click();
     assert.equal(await page.locator('#adminDialog').isVisible(), true);
@@ -31,6 +33,7 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.locator('#roleBtn').getAttribute('aria-checked'), 'true');
     assert.equal(await page.locator('#adminBanner').isVisible(), true);
     assert.ok((await page.locator('#adminBanner').textContent()).includes('管理者モード中'));
+    for (const id of ['deleteTestBtn', 'deleteMetricBtn']) assert.equal(await shown(id), true, id + ' must be shown in admin mode');
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).backgroundColor),
       'rgba(255, 255, 255, 0.82)');
 
@@ -52,6 +55,7 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.locator('#adminDialog').isVisible(), false);
     assert.equal(await page.locator('#adminBanner').isVisible(), false);
     assert.equal(await page.locator('#roleSwitchState').textContent(), 'オフ');
-    console.log('PASS admin mode without PIN: confirm/cancel, old PIN ignored and cleared, settings without PIN, admin banner, exit button and on/off switch');
+    for (const id of ['deleteTestBtn', 'deleteMetricBtn']) assert.equal(await shown(id), false, id + ' must be hidden again');
+    console.log('PASS admin mode without PIN: confirm/cancel, old PIN ignored and cleared, settings without PIN, admin banner, exit button, on/off switch and admin-only delete buttons');
   } finally { await page.close(); }
 };
