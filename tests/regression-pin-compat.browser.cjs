@@ -1,60 +1,57 @@
 'use strict';
+// 管理者PINは廃止した。確認ダイアログだけで切り替わり、旧版のPIN付きJSONもPINなしで扱えることを確認する。
 const assert = require('node:assert/strict');
 module.exports = async (parent, fixture) => {
-  const context = parent.context();
-  let legacySaved;
-  for (const mode of ['available', 'unavailable', 'failed']) {
-    const page = await context.newPage();
-    try {
-      await page.addInitScript(mode => {
-        if (mode === 'unavailable') Object.defineProperty(window, 'crypto', { configurable: true, value: undefined });
-        if (mode === 'failed') Object.defineProperty(window.crypto, 'subtle', { configurable: true,
-          value: { async digest() { throw new Error('synthetic digest failure'); } } });
-      }, mode);
-      await page.goto(parent.url());
-      assert.equal(await page.evaluate(d => applyJsonText(JSON.stringify(d), 'synthetic-pin.json', null), fixture), true);
-      await page.locator('#roleBtn').click();
-      await page.locator('#adminPinInput').fill('1234');
-      await page.locator('#adminSubmit').click();
-      await page.waitForFunction(() => isAdmin);
-      const hash = await page.evaluate(() => data.settings.adminPinHash);
-      assert.equal(hash.length, mode === 'available' ? 64 : 16);
-      const expected = await page.evaluate(() => JSON.stringify(data));
-      const pending = page.waitForEvent('download');
-      await page.locator('#saveBtn').click();
-      await page.locator('#saveDownloadBtn').click();
-      const stream = await (await pending).createReadStream(), chunks = [];
-      for await (const chunk of stream) chunks.push(chunk);
-      const bytes = Buffer.concat(chunks);
-      assert.equal(JSON.stringify(JSON.parse(bytes)), expected);
-      if (mode === 'unavailable') legacySaved = JSON.parse(bytes);
-      await page.locator('#downloadConfirmBtn').click();
-      assert.equal(await page.evaluate(() => dirty), false);
-      const chooser = page.waitForEvent('filechooser');
-      await page.locator('#openBtn').click();
-      await (await chooser).setFiles({ name: 'synthetic-pin-reopened.json', mimeType: 'application/json', buffer: bytes });
-      await page.waitForFunction(() => fileName === 'synthetic-pin-reopened.json');
-      assert.equal(await page.evaluate(() => JSON.stringify(data)), expected);
-      assert.equal(await page.evaluate(() => isAdmin), false);
-      await page.locator('#roleBtn').click();
-      await page.locator('#adminPinInput').fill('9999');
-      await page.locator('#adminSubmit').click();
-      assert.equal(await page.evaluate(() => isAdmin), false);
-      await page.locator('#adminPinInput').fill('1234');
-      await page.locator('#adminSubmit').click();
-      await page.waitForFunction(() => isAdmin);
-    } finally { await page.close(); }
-  }
-  const page = await context.newPage();
+  const page = await parent.context().newPage();
   try {
     await page.goto(parent.url());
-    assert.equal(await page.evaluate(() => !!crypto?.subtle), true);
-    assert.equal(await page.evaluate(d => applyJsonText(JSON.stringify(d), 'synthetic-legacy-pin.json', null), legacySaved), true);
+    const withOldPin = { ...fixture, settings: { ...fixture.settings, adminPinHash: 'a'.repeat(64) } };
+    assert.equal(await page.evaluate(d => applyJsonText(JSON.stringify(d), 'synthetic-old-pin.json', null), withOldPin), true);
+    assert.equal(await page.evaluate(() => data.settings.adminPinHash), null);
+    assert.equal(await page.evaluate(() => isAdmin), false);
+    assert.equal(await page.locator('#adminPinInput').count(), 0);
+    assert.equal(await page.locator('#setPin').count(), 0);
+    assert.equal(await page.locator('#rosterBtn').isVisible(), false);
+    assert.equal(await page.locator('#adminBanner').isVisible(), false);
+    assert.equal(await page.locator('#roleBtn').getAttribute('aria-checked'), 'false');
+
     await page.locator('#roleBtn').click();
-    await page.locator('#adminPinInput').fill('1234');
+    assert.equal(await page.locator('#adminDialog').isVisible(), true);
+    await page.locator('#adminCancel').click();
+    assert.equal(await page.locator('#adminDialog').isVisible(), false);
+    assert.equal(await page.evaluate(() => isAdmin), false);
+
+    await page.locator('#roleBtn').click();
     await page.locator('#adminSubmit').click();
     await page.waitForFunction(() => isAdmin);
-    assert.equal(await page.evaluate(() => data.settings.adminPinHash.length), 16);
-    console.log('PASS PIN compatibility: SHA-256 / unavailable Web Crypto / digest failure / legacy PIN in Web Crypto');
+    assert.equal(await page.locator('#roleSwitchState').textContent(), 'オン');
+    assert.equal(await page.getByRole('switch', { name: '管理者モード' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await page.locator('#rosterBtn').isEnabled(), true);
+    assert.equal(await page.locator('#settingsBtn').isVisible(), true);
+    assert.equal(await page.locator('#roleBtn').getAttribute('aria-checked'), 'true');
+    assert.equal(await page.locator('#adminBanner').isVisible(), true);
+    assert.ok((await page.locator('#adminBanner').textContent()).includes('管理者モード中'));
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).backgroundColor),
+      'rgba(255, 255, 255, 0.82)');
+
+    await page.locator('#settingsBtn').click();
+    await page.locator('#setTier3').fill('30');
+    await page.locator('#setTier2').fill('70');
+    await page.locator('#settingsForm button[type=submit]').click();
+    await page.waitForFunction(() => data.settings.rti.tier3 === 30 && data.settings.rti.tier2 === 70 && dirty);
+    assert.equal(await page.evaluate(() => data.settings.adminPinHash), null);
+
+    await page.locator('#adminExitBtn').click();
+    assert.equal(await page.evaluate(() => isAdmin), false);
+    assert.equal(await page.locator('#adminBanner').isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'roleBtn');
+    await page.locator('#roleBtn').click(); await page.locator('#adminSubmit').click();
+    await page.waitForFunction(() => isAdmin);
+    await page.locator('#roleBtn').click();
+    assert.equal(await page.evaluate(() => isAdmin), false);
+    assert.equal(await page.locator('#adminDialog').isVisible(), false);
+    assert.equal(await page.locator('#adminBanner').isVisible(), false);
+    assert.equal(await page.locator('#roleSwitchState').textContent(), 'オフ');
+    console.log('PASS admin mode without PIN: confirm/cancel, old PIN ignored and cleared, settings without PIN, admin banner, exit button and on/off switch');
   } finally { await page.close(); }
 };

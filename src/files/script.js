@@ -704,7 +704,9 @@ function applyJsonText(text, name, handle) {
     // 移行（V2 / version 3）：設定と支援記録
     if (!parsed.settings || typeof parsed.settings !== 'object') { parsed.settings = {}; migrated = true; }
     if (!parsed.settings.rti) { parsed.settings.rti = { tier2: 60, tier3: 40 }; migrated = true; }
-    if (parsed.settings.adminPinHash === undefined) { parsed.settings.adminPinHash = null; migrated = true; }
+    // 管理者PINは廃止。旧版のJSONに残るPINは使わず、次回保存時にnullとして書き出す
+    if (parsed.settings.adminPinHash === undefined) migrated = true;
+    parsed.settings.adminPinHash = null;
     if (!Array.isArray(parsed.interventions)) { parsed.interventions = []; migrated = true; }
     if (!parsed.version || parsed.version < 3) { parsed.version = 3; migrated = true; }
     data = parsed;
@@ -2923,17 +2925,7 @@ function exportList() {
 }
 
 /* ========== 権限（管理者モード） ========== */
-function legacyPinHash(text) {
-  // Preserve the exact representation written by earlier non-Web-Crypto environments.
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (const ch of text) {
-    const c = ch.charCodeAt(0);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
-}
-
+// 管理者PINは廃止。旧版で保存したJSONを読み込めるよう、PINのハッシュ形式の検証だけを残す
 function isLegacyPinHash(hash) {
   // Two unpadded, lower-case uint32 hexadecimal values, each 1–8 characters.
   // A multi-character component cannot start with zero.
@@ -2944,21 +2936,14 @@ function validPinHash(hash) {
   return typeof hash === 'string' && (/^[a-f0-9]{64}$/i.test(hash) || isLegacyPinHash(hash));
 }
 
-async function sha256Hex(text) {
-  try {
-    if (crypto && crypto.subtle) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch { /* 非セキュアコンテキスト等 → フォールバック */ }
-  return legacyPinHash(text);
-}
-
 function updateRoleUI() {
   document.body.classList.toggle('is-admin', isAdmin);
   const btn = $('roleBtn');
-  btn.textContent = isAdmin ? '管理者モード' : '教員モード';
-  btn.classList.toggle('is-admin-badge', isAdmin);
+  btn.setAttribute('aria-checked', String(isAdmin));
+  btn.title = isAdmin ? 'クリックで教員モードに戻す' : 'クリックで管理者モードに切り替え';
+  $('roleSwitchState').textContent = isAdmin ? 'オン' : 'オフ';
+  $('adminBanner').hidden = !isAdmin;
+  btn.classList.toggle('is-on', isAdmin);
   $('settingsBtn').hidden = !isAdmin;
   $('settingsBtn').disabled = !isAdmin;
   $('rosterBtn').disabled = !isAdmin || !data;
@@ -2967,38 +2952,18 @@ function updateRoleUI() {
 
 function requireAdmin() {
   if (isAdmin) return true;
-  alert('この操作は管理者モードでのみ行えます。右上の「教員モード」から切り替えてください。');
+  alert('この操作は管理者モードでのみ行えます。右上の「管理者モード」スイッチをオンにしてください。');
   return false;
 }
 
 function openAdminDialog() {
-  const hasPin = !!data.settings.adminPinHash;
-  $('adminDialogNote').textContent = hasPin
-    ? 'PINを入力すると、名簿管理・削除・設定などの管理機能が使えるようになります。'
-    : 'PINが未設定です。最初のPIN（数字4〜8桁）を決めて入力してください。以後のPINは誤操作防止用です。JSONの暗号化やアクセス制限は行いません。';
-  $('adminPinInput').value = '';
   $('adminDialog').showModal();
-  $('adminPinInput').focus();
+  $('adminSubmit').focus();
 }
 
-async function submitAdminDialog(e) {
+function submitAdminDialog(e) {
   e.preventDefault();
-  const pin = $('adminPinInput').value.trim();
-  if (!/^\d{4,8}$/.test(pin)) { alert('PINは数字4〜8桁で入力してください。'); return; }
-  const hash = await sha256Hex('gd-v2:' + pin);
-  if (!data.settings.adminPinHash) {
-    data.settings.adminPinHash = hash;
-    markDirty();
-    isAdmin = true;
-    alert('PINを設定し、管理者モードに切り替えました。忘れないよう控えてください。');
-  } else if (isLegacyPinHash(data.settings.adminPinHash)
-    ? data.settings.adminPinHash === legacyPinHash('gd-v2:' + pin)
-    : data.settings.adminPinHash.toLowerCase() === hash) {
-    isAdmin = true;
-  } else {
-    alert('PINが違います。');
-    return;
-  }
+  isAdmin = true;
   $('adminDialog').close();
   updateRoleUI();
   if (ui.tab === 'rti') renderRti();
@@ -3009,11 +2974,10 @@ function openSettingsDialog() {
   if (!requireAdmin()) return;
   $('setTier3').value = data.settings.rti.tier3;
   $('setTier2').value = data.settings.rti.tier2;
-  $('setPin').value = '';
   $('settingsDialog').showModal();
 }
 
-async function submitSettingsDialog(e) {
+function submitSettingsDialog(e) {
   e.preventDefault();
   const t3 = parseInt($('setTier3').value, 10);
   const t2 = parseInt($('setTier2').value, 10);
@@ -3023,11 +2987,6 @@ async function submitSettingsDialog(e) {
   }
   data.settings.rti.tier3 = t3;
   data.settings.rti.tier2 = t2;
-  const pin = $('setPin').value.trim();
-  if (pin) {
-    if (!/^\d{4,8}$/.test(pin)) { alert('PINは数字4〜8桁で入力してください。'); return; }
-    data.settings.adminPinHash = await sha256Hex('gd-v2:' + pin);
-  }
   markDirty();
   $('settingsDialog').close();
   if (ui.tab === 'rti') renderRti();
@@ -4276,11 +4235,13 @@ function init() {
   $('esHelpCloseTop').onclick = () => $('esHelpDialog').close();
 
   // 権限（管理者モード）
+  const leaveAdmin = () => { isAdmin = false; updateRoleUI(); renderCurrentTab(); };
   $('roleBtn').onclick = () => {
     if (!data) return;
-    if (isAdmin) { isAdmin = false; updateRoleUI(); renderCurrentTab(); return; }
+    if (isAdmin) { leaveAdmin(); return; }
     openAdminDialog();
   };
+  $('adminExitBtn').onclick = () => { leaveAdmin(); $('roleBtn').focus(); };
   $('adminForm').onsubmit = submitAdminDialog;
   $('adminCancel').onclick = () => $('adminDialog').close();
   $('settingsBtn').onclick = openSettingsDialog;

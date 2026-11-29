@@ -90,7 +90,6 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     assert.equal(await cell.inputValue(), '3');
     check('Excel複数セル貼り付け');
     await page.locator('#roleBtn').click();
-    await page.locator('#adminPinInput').fill('1357');
     await page.locator('#adminSubmit').click();
     await page.waitForFunction(() => isAdmin);
     await page.locator('#addTestBtn').click();
@@ -192,7 +191,6 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     // ファイルを開き直すと教員モードへ戻る仕様のため、後続の管理者操作に備えて再度切り替える
     assert.equal(await page.evaluate(() => isAdmin), false);
     await page.locator('#roleBtn').click();
-    await page.locator('#adminPinInput').fill('1357');
     await page.locator('#adminSubmit').click();
     await page.waitForFunction(() => isAdmin);
     check('期待度数が不足する場合は実人数のみ表示し、データを開き直すと相関表示を初期化する');
@@ -216,7 +214,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     await page.waitForFunction(() => data.settings.rti.tier3 === 35);
     await ivRow.locator('.iv-del-btn').click();
     assert.equal(await page.evaluate(() => data.interventions.some(iv => iv.title === '架空の操作テスト支援')), false);
-    check('管理者PIN・設定変更・支援削除');
+    check('管理者モード切替・設定変更・支援削除');
     await page.locator('#rosterBtn').click();
     const nameInput = page.locator('#rosterTableWrap input[data-field="name"]').first();
     await nameInput.fill('架空編集001');

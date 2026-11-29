@@ -63,7 +63,7 @@ module.exports=async(page,original)=>{
     assert.ok(Math.abs(options.series[0].data[3]-14.9975)<1e-9);assert.equal(options.series[1].data[3],28.75);
     assert.equal(await page.evaluate(()=>JSON.stringify(data)),before);
     // Saving thresholds through Settings must refresh the comparison without switching tabs or filters.
-    await page.locator('#roleBtn').click();await page.locator('#adminPinInput').fill('2468');await page.locator('#adminSubmit').click();
+    await page.locator('#roleBtn').click();await page.locator('#adminSubmit').click();
     await page.waitForFunction(()=>isAdmin);
     const settings=async tier2=>{
       await page.locator('#settingsBtn').click();await page.locator('#setTier3').fill('40');await page.locator('#setTier2').fill(tier2);

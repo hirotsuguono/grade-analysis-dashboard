@@ -39,13 +39,17 @@
     <div class="header-right">
       <a class="help-link" href="files/manual.html">使い方ガイド</a>
       <span class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></span>
-      <button class="role-badge" id="roleBtn" disabled title="クリックで管理者モードの切替">教員モード</button>
+      <button type="button" class="role-switch" id="roleBtn" role="switch" aria-checked="false" disabled title="クリックで管理者モードに切り替え"><span class="role-switch-label">管理者モード</span><span class="role-switch-track" aria-hidden="true"><span class="role-switch-thumb"></span></span><span class="role-switch-state" id="roleSwitchState" aria-hidden="true">オフ</span></button>
       <button class="btn btn-ghost" id="settingsBtn" disabled hidden>設定</button>
       <button class="btn btn-ghost" id="backupBtn" disabled title="日付つきの控えをダウンロード">バックアップ</button>
       <button class="btn btn-ghost admin-only" id="rosterBtn" disabled>名簿管理</button>
       <button class="btn btn-ghost" id="startFirstHeader">新しく作成</button>
       <button class="btn btn-ghost" id="openBtn">JSONを開く</button>
       <button class="btn btn-primary" id="saveBtn" disabled>保存 <kbd>Ctrl+S</kbd></button>
+    </div>
+    <div class="admin-banner" id="adminBanner" hidden>
+      <p><strong>管理者モード中</strong><span>名簿の編集や、テスト・指標・支援記録の削除、しきい値の設定ができます。作業が終わったら教員モードに戻してください。</span></p>
+      <button type="button" class="btn btn-sm admin-banner-exit" id="adminExitBtn">教員モードに戻す</button>
     </div>
   </header>
 
@@ -765,12 +769,9 @@
   <!-- 管理者モード切替ダイアログ -->
   <dialog id="adminDialog">
     <form class="dialog-form" id="adminForm">
-      <h2>管理者モード</h2>
-      <p class="form-note" id="adminDialogNote"></p>
-      <label>PIN（数字4〜8桁）
-        <input type="password" id="adminPinInput" inputmode="numeric" pattern="[0-9]*" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
-      </label>
-      <p class="form-note admin-warn">PINは誤操作防止用です。ログインや暗号化ではありません。JSONを読める人は内容を確認できます。校内共用サーバーのアクセス権とバックアップは学校で管理してください。</p>
+      <h2>管理者モードに切り替えますか？</h2>
+      <p class="form-note" id="adminDialogNote">名簿管理・テストや指標の削除・支援記録の削除・しきい値の設定が使えるようになります。作業が終わったら、右上の「管理者モード」スイッチをオフにして教員モードに戻してください。</p>
+      <p class="form-note admin-warn">管理者モードは誤操作防止のための切り替えで、ログインやアクセス制限ではありません。JSONを読める人は内容を確認できます。校内共用サーバーのアクセス権とバックアップは学校で管理してください。</p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="adminCancel">キャンセル</button>
         <button type="submit" class="btn btn-primary" id="adminSubmit">切り替える</button>
@@ -793,12 +794,6 @@
         </label>
       </div>
       <p class="form-note">例：Tier 3=40、Tier 2=60 のとき、40%未満がTier 3、40〜59%がTier 2、60%以上がTier 1</p>
-
-      <h4>管理者PIN（誤操作防止）</h4>
-      <p class="form-note">PINでJSONは暗号化されません。ファイルの閲覧・編集権限は学校で管理してください。</p>
-      <label>新しいPIN（数字4〜8桁・変更する場合のみ入力）
-        <input type="password" id="setPin" inputmode="numeric" pattern="[0-9]*" placeholder="変更しない場合は空欄" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
-      </label>
 
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="settingsCancel">キャンセル</button>

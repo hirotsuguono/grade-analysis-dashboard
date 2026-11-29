@@ -9,8 +9,7 @@ module.exports = async (page, original) => {
       await upload(page, d, `fictional-27-${selected.length}.json`);
       await page.locator('[data-tab="trend"]').click();
       for (const id of selected) await page.locator(`#studentList li[data-sid="${id}"]`).click();
-      await page.locator('#roleBtn').click(); await page.locator('#adminPinInput').fill('1357');
-      await page.locator('#adminSubmit').click(); await page.waitForFunction(() => isAdmin);
+      await page.locator('#roleBtn').click(); await page.locator('#adminSubmit').click(); await page.waitForFunction(() => isAdmin);
       await page.locator('#rosterBtn').click();
       await page.locator('#rosterTableWrap tr[data-sid="a"] .row-del').click();
       await page.locator('#rosterCloseBtn').click();
