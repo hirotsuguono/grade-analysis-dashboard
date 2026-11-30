@@ -662,6 +662,12 @@ textarea:focus {
   accent-color: var(--primary);
 }
 
+.input-with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .pivot-input {
   width: 64px;
 }
@@ -1967,7 +1973,8 @@ button { touch-action: manipulation; }
 .card h3::before, .kpi::before { display:none; }
 .kpi:hover { transform: none; box-shadow: none; }
 .kpi .kpi-value { color: #172d48; }
-.toolbar { padding: 16px; background: #fff; border: 1px solid #dce2eb; border-radius: 8px; align-items: flex-end; }
+/* 文字の高さでそろえる。点線の枠（.btn-group）の中のボタンも、外のボタンや選択欄と同じ高さに並ぶ */
+.toolbar { padding: 16px; background: #fff; border: 1px solid #dce2eb; border-radius: 8px; align-items: flex-end; align-items: last baseline; }
 .toolbar label { align-items: flex-start; flex-direction: column; color: #33465e; font-size: 13px; gap:4px; }
 .toolbar label.check-inline { flex-direction: row; align-items: center; min-height: 44px; }
 select, input, textarea { border-color: #a5b1c1; border-radius: 6px; max-width: 100%; }
