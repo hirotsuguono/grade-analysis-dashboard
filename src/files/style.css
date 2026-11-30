@@ -965,6 +965,18 @@ dialog[open] {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* 応答するまで先に進めない画面（モーダル）が開いている間は、背景のページをスクロールさせない。
+   スクロールバーの幅は常に確保して、開閉でページが横にずれないようにする。
+   画面の中身が長い場合は、画面の中だけスクロールできる。 */
+@media screen {
+  html { scrollbar-gutter: stable; }
+  html:has(dialog:modal) { overflow: hidden; }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
 dialog::backdrop {
   background: rgba(20, 28, 56, 0.45);
   backdrop-filter: blur(2px);
