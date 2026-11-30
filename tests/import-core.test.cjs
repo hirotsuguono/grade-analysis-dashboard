@@ -352,3 +352,16 @@ test('a real metric formula error rejects the entire workbook before any confirm
   assert.equal(d.metrics[0].values.s2, 20); // Update blanks must not erase prior values.
   assert.equal(d.metrics[1].values.s1, 12);
 });
+
+test('workbook problems the user can fix are marked apart from unexpected errors', async () => {
+  const { core } = harness(); const wb = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(metricRows()), '記入例');
+  const fixable = [];
+  try { core.selectSheet(wb, xlsx, ['指標']); } catch (error) { fixable.push(error); }
+  try { core.validateWorkbook({ SheetNames: Array.from({ length: 40 }, (_, i) => `S${i}`), Sheets: {} }, xlsx); } catch (error) { fixable.push(error); }
+  await core.readWorkbook({ size: 4, arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer }, xlsx).catch(error => fixable.push(error));
+  assert.equal(fixable.length, 3);
+  for (const error of fixable) assert.equal(core.isInputError(error), true, error.message);
+  assert.match(fixable[2].message, /\.xlsx または \.xls/);
+  for (const error of [new Error('unexpected'), new TypeError('x'), null, undefined, 'text']) assert.equal(core.isInputError(error), false);
+});

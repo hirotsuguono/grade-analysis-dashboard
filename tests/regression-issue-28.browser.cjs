@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { dataset, upload, download, paste, screenshot } = require('./issues-24-28-browser-helpers.cjs');
+const { expectAppMessage } = require('./app-messages.cjs');
 module.exports = async (page, original) => {
   const d = dataset();
   d.metrics = [{ id: 'scale', label: '架空の5段階', type: 'scale', values: { a: 2 } }, { id: 'number', label: '架空の数値', type: 'number', values: { a: 2 } }];
@@ -19,9 +20,7 @@ module.exports = async (page, original) => {
     assert.deepEqual(await page.evaluate(() => data.metrics[0].values), { a: 2, b: 5 });
     const saved = await download(page);
     const invalid = structuredClone(saved); invalid.metrics[0].values.a = 2.5;
-    const rejected = page.waitForEvent('dialog', d => d.type() === 'alert' && d.message().includes('成績データに問題'));
-    await page.locator('#fileInput').setInputFiles({ name: 'fictional-28-invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalid)) });
-    await rejected;
+    await expectAppMessage(page, () => page.locator('#fileInput').setInputFiles({ name: 'fictional-28-invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalid)) }), /成績データに問題/);
     assert.equal(await page.evaluate(() => fileName), 'fictional-28-input.json');
     assert.equal(await page.evaluate(() => data.metrics[0].values.a), 2);
     await page.locator('#metricSel').selectOption('number');

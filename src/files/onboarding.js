@@ -25,7 +25,7 @@
     try {
       const workbook = window.GD_INITIAL.createTemplate(XLSX);
       await window.GD_EXCEL.download(workbook, '名簿登録テンプレート.xlsx');
-      alert('名簿用Excelをダウンロードしました。\n\n「名簿入力」シートの10行目から、黄色のA〜D列に学年（1〜3）・クラス（組のみ）・出席番号・氏名を入力します。生徒IDは自動発行します。\n教科・テスト・点数は名簿登録後に別のExcelで追加します。\n\n保存したら「② 記入したExcelを読み込む」で選んでください。');
+      showMessage('「名簿入力」シートの10行目から、黄色のA〜D列に学年（1〜3）・クラス（組のみ）・出席番号・氏名を入力します。生徒IDは自動発行します。\n教科・テスト・点数は名簿登録後に別のExcelで追加します。\n\n保存したら「② 記入したExcelを読み込む」で選んでください。', { title: '名簿用Excelをダウンロードしました', tone: 'info' });
     } catch (error) {
       alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
     } finally { button.disabled = false; }

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { expectAppMessage } = require('./app-messages.cjs');
 
 module.exports = async function checkInterventionValidation(page, fixture) {
   const value = structuredClone(fixture);
@@ -51,9 +52,7 @@ module.exports = async function checkInterventionValidation(page, fixture) {
       invalid.interventions[0].status = 'active';
       invalid.interventions[1].startDate = 43;
     }
-    const dialog = page.waitForEvent('dialog');
-    await upload(invalid, 'fictional-invalid-intervention.json');
-    assert.match((await dialog).message(), pattern);
+    await expectAppMessage(page, () => upload(invalid, 'fictional-invalid-intervention.json'), pattern);
     assert.deepEqual(await snapshot(), before);
     assert.deepEqual(await rows(), ['newer', 'older', 'undated', 'done']);
   }

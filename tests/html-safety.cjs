@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { expectAppMessage } = require('./app-messages.cjs');
 
 // Shared by the offline browser suite and targeted local HTTP diagnostics.
 // All inputs derive from the explicitly fictional sample.
@@ -47,9 +48,7 @@ module.exports = async function checkHtmlSafety(page, fixture) {
   for (const baseline of [payload, '50', false, [], {}, -1, 101]) {
     const invalid = structuredClone(fixture);
     invalid.interventions = [{ id: 'invalid-iv', studentId: invalid.students[0].id, title: '架空の不正入力', subject: '英語', baseline }];
-    const dialog = page.waitForEvent('dialog');
-    await page.evaluate(value => applyJsonText(JSON.stringify(value), 'fictional-invalid-baseline.json', null), invalid);
-    assert.match((await dialog).message(), /開始時.*0〜100/);
+    await expectAppMessage(page, () => page.evaluate(value => applyJsonText(JSON.stringify(value), 'fictional-invalid-baseline.json', null), invalid), /開始時.*0〜100/);
     assert.deepEqual(await page.evaluate(() => ({ data: JSON.stringify(data), fileName, dirty })), before);
     assert.equal(await page.locator('#rtiLogWrap img, #rtiEsNote img').count(), 0);
     assert.equal(await page.evaluate(() => window.__htmlInjectionExecuted), false);

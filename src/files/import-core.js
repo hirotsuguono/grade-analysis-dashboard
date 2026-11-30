@@ -4,7 +4,10 @@
   // Limits apply before SheetJS parsing and before any sheet-to-array conversion.
   const limits = Object.freeze({ fileBytes: 10 * 1024 * 1024, expandedBytes: 40 * 1024 * 1024,
     entryBytes: 16 * 1024 * 1024, entries: 256, sheets: 32, rows: 10000, columns: 256, cells: 1000000 });
-  const limitError = () => new Error('Excelの容量または範囲が上限を超えています（10MB、展開40MB、32シート、各10000行・256列、全シート計100万セル）。必要な範囲だけを新しいExcelへコピーしてください。');
+  // Errors the user can fix by changing the workbook. Other exceptions are treated as unexpected.
+  const inputError = (message) => Object.assign(new Error(message), { name: 'ImportInputError' });
+  const isInputError = (error) => error?.name === 'ImportInputError';
+  const limitError = () => inputError('Excelの容量または範囲が上限を超えています（10MB、展開40MB、32シート、各10000行・256列、全シート計100万セル）。必要な範囲だけを新しいExcelへコピーしてください。');
   function validateWorkbook(wb, X) {
     if (!wb || !Array.isArray(wb.SheetNames) || !wb.Sheets || wb.SheetNames.length > limits.sheets) throw limitError();
     let cells = 0, actualTotal = 0;
@@ -60,7 +63,7 @@
       let actual = 0;
       if (method === 0) actual = compressed;
       else {
-        if (typeof DecompressionStream === 'undefined') throw new Error('このブラウザではExcelの展開量を検査できません。学校で承認された最新のChromeまたはEdgeを使用してください。');
+        if (typeof DecompressionStream === 'undefined') throw inputError('このブラウザではExcelの展開量を検査できません。学校で承認された最新のChromeまたはEdgeを使用してください。');
         const reader = new Blob([bytes.subarray(begin, begin + compressed)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
         try {
           while (true) {
@@ -83,7 +86,7 @@
     const buffer = await file.arrayBuffer(), bytes = new Uint8Array(buffer);
     if (!bytes.length || bytes.length > limits.fileBytes) throw limitError();
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) await inspectZip(bytes);
-    else if (![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((v, i) => bytes[i] === v)) throw new Error('.xlsx または .xls 形式のExcelを使用してください。');
+    else if (![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((v, i) => bytes[i] === v)) throw inputError('.xlsx または .xls 形式のExcelを使用してください。');
     return validateWorkbook(X.read(buffer, { type: 'array', sheetRows: limits.rows + 1, cellHTML: false, cellStyles: false }), X);
   }
   const text = (v) => v == null ? '' : String(v).trim();
@@ -198,7 +201,7 @@
       const sheet = wb.Sheets[name];
       if (options.rejectCellErrors) {
         const address = Object.keys(sheet).find(key => !key.startsWith('!') && sheet[key]?.t === 'e');
-        if (address) throw new Error(`「${name}」の${address}セルがExcelのエラー値です。数式や入力を修正してください。取込は反映していません。`);
+        if (address) throw inputError(`「${name}」の${address}セルがExcelのエラー値です。数式や入力を修正してください。取込は反映していません。`);
       }
       return { name, rows: XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) };
     };
@@ -206,7 +209,7 @@
       if (wb.SheetNames.includes(name)) return read(name);
     }
     const candidates = wb.SheetNames.filter((n) => !/(記入例|書き方|説明|使い方)/.test(n)).map((name) => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }) })).filter((s) => findHeader(s.rows) >= 0 || s.rows.some(splitRosterHeader));
-    if (candidates.length !== 1) throw new Error(candidates.length ? '取込対象のシートが複数あります。対象シート名を「' + preferredNames[0] + '」にしてください。' : '取込用シートが見つかりません。アプリが発行したテンプレートを使ってください。');
+    if (candidates.length !== 1) throw inputError(candidates.length ? '取込対象のシートが複数あります。対象シート名を「' + preferredNames[0] + '」にしてください。' : '取込用シートが見つかりません。アプリが発行したテンプレートを使ってください。');
     return options.rejectCellErrors ? read(candidates[0].name) : candidates[0];
   }
 
@@ -278,5 +281,5 @@
     if (!plans.length && !errors.length) errors.push('指標の数値がまだ入力されていません。' + help);
     return { errors, plans };
   }
-  root.GD_IMPORT = { limits, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testLayout, parseTestKind, parsePerspective };
+  root.GD_IMPORT = { limits, isInputError, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testLayout, parseTestKind, parsePerspective };
 })(typeof window !== 'undefined' ? window : globalThis);

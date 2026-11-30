@@ -9,6 +9,7 @@ const XLSX = require('../src/files/vendor/xlsx.full.min.js');
 const app = path.resolve(process.env.DASHBOARD_ROOT || path.join(__dirname, '..', 'src'));
 const output = path.resolve(process.env.QA_OUTPUT || path.join(__dirname, '..', 'test-results', 'onboarding'));
 const checks = [], errors = [], external = [], dialogs = [];
+const { recordAppMessages, messages: appMessages } = require('./app-messages.cjs');
 const check = name => { checks.push(name); console.log('PASS ' + name); };
 const rowsOf = (wb, sheet) => XLSX.utils.sheet_to_json(wb.Sheets[sheet], { header: 1, defval: '', blankrows: true });
 const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
@@ -18,6 +19,7 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
   try {
     const context = await browser.newContext({ acceptDownloads: true, offline: true, reducedMotion: 'reduce' });
     await context.addInitScript(() => { try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {} });
+    await context.addInitScript(recordAppMessages);
     const page = await context.newPage();
     let acceptConfirm = true;
     page.on('dialog', async d => { dialogs.push(d.message()); if (d.type() === 'confirm' && !acceptConfirm) await d.dismiss(); else await d.accept(); });
@@ -180,12 +182,12 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
     assert.equal(await page.evaluate(id => data.metrics[0].values[id], firstMetricId), 25);
     check('追加指標の空欄で既存値を消さない');
     const rejectMetric = async (rows, pattern) => {
-      const original = await snapshot(), n = dialogs.length;
+      const original = await snapshot(), n = (await appMessages(page)).length;
       wb.Sheets['指標'] = XLSX.utils.aoa_to_sheet(rows);
       await upload('#metricXlsxInput', wb);
       await page.waitForFunction(() => document.getElementById('metricXlsxInput').value === '');
-      await page.waitForEvent('dialog', { timeout: 2000 }).catch(() => {});
-      assert.ok(dialogs.length > n); assert.match(dialogs.at(-1), pattern);
+      await page.waitForFunction(count => window.__appMessages.length > count, n, { timeout: 2000 });
+      assert.match((await appMessages(page)).at(-1), pattern);
       assert.equal(await snapshot(), original);
     };
     const duplicate = mr.map(r => r.slice()); duplicate.push(duplicate[9].slice());
