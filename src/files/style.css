@@ -10,6 +10,10 @@
   --danger-light: #faeceb;
   --warn: #985900;
   --warn-light: #fffbeb;
+  --admin: #985900;
+  --admin-dark: #6f4100;
+  --admin-light: #fff4e0;
+  --admin-border: #f0c98a;
   --bg: #f4f6f9;
   --surface: #ffffff;
   --surface-2: #f8f9fc;
@@ -1363,28 +1367,144 @@ dialog#rosterDialog {
   vertical-align: 2px;
 }
 
-.role-badge {
-  border: 1px solid var(--border-strong);
+/* 管理者モードのオン・オフスイッチ（状態は位置・色・「オン／オフ」の文字で示す） */
+.role-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #a5b1c1;
   background: var(--surface);
-  color: var(--text-sub);
-  font-size: 12px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
   font-weight: 700;
-  border-radius: 99px;
-  padding: 6px 14px;
+  border-radius: 7px;
+  padding: 7px 12px;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.role-badge:not(:disabled):hover {
+.role-switch:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.role-switch:not(:disabled):hover {
   border-color: var(--primary);
-  color: var(--primary-dark);
+  background: var(--primary-light);
 }
 
-.role-badge.is-admin-badge {
-  background: var(--grad-primary);
+.role-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-color: var(--primary);
+}
+
+.role-switch-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 99px;
+  background: #8a97a8;
+  transition: background 0.15s;
+}
+
+.role-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+
+.role-switch-state {
+  min-width: 2.5em;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.role-switch.is-on {
+  border-color: var(--admin);
+  background: #fff;
+}
+
+.role-switch.is-on:not(:disabled):hover {
+  border-color: var(--admin-dark);
+  background: var(--admin-light);
+}
+
+.role-switch.is-on .role-switch-track {
+  background: var(--admin);
+}
+
+.role-switch.is-on .role-switch-thumb {
+  transform: translateX(20px);
+}
+
+.role-switch.is-on .role-switch-state {
+  color: var(--admin-dark);
+}
+
+/* 管理者モード中は、ヘッダーを暖色にして帯で知らせる（色だけに頼らず文字でも示す） */
+.app-header {
+  flex-wrap: wrap;
+}
+
+body.is-admin .app-header {
+  background: var(--admin-light);
+  border-top: 5px solid var(--admin);
+  border-bottom-color: var(--admin-border);
+}
+
+.admin-banner {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--admin);
   color: #fff;
-  border-color: transparent;
-  box-shadow: 0 2px 8px rgba(36, 88, 166, 0.3);
+}
+
+.admin-banner p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-banner strong {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+
+.admin-banner-exit {
+  background: #fff;
+  color: var(--admin-dark);
+  border: 1px solid #fff;
+  font-weight: 700;
+  flex: none;
+}
+
+.admin-banner-exit:hover {
+  background: var(--admin-light);
+  color: var(--admin-dark);
+}
+
+.admin-banner-exit:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 /* 教員モードでは管理者専用UIを隠す */
@@ -1805,7 +1925,6 @@ button { touch-action: manipulation; }
 .btn-primary:not(:disabled):hover { background: #183f7b; }
 .btn-ghost { border-color: #a5b1c1; }
 .btn-danger-ghost { color: #ae3025; border-color: #bd807b; }
-.role-badge { color: #183f7b; background: #eef4ff; border-color: #a5b1c1; font-size: 13px; border-radius: 7px; }
 .empty-state { max-width: 1200px; margin: 0 auto; min-height: calc(100vh - 200px); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 70px; align-items: center; padding: 64px 32px; }
 .eyebrow { font-size: 12px; font-weight: 700; color: #2458a6; letter-spacing: .12em; margin: 0 0 20px; }
 .welcome-copy h2 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.4; letter-spacing: -.04em; margin: 0 0 24px; }
@@ -1895,7 +2014,7 @@ input[type=checkbox] { width: 20px; height:20px; accent-color: #2458a6; }
 .noscript { padding: 24px; }
 @media (max-width: 980px) { .empty-state { gap:32px; } .header-right { width: 100%; } .app-header { position:relative; } .trend-side { position:static; } }
 @media (max-width: 680px) {
-  .app-header { padding: 16px; gap:12px; } .header-right .btn, .help-link, .role-badge { font-size:12px; padding:8px 10px; }
+  .app-header { padding: 16px; gap:12px; } .header-right .btn, .help-link, .role-switch { font-size:12px; padding:8px 10px; }
   .header-right kbd { display:none; } .empty-state { grid-template-columns:1fr; padding:36px 20px; gap:28px; } .empty-card { padding:24px; }
   .welcome-copy h2 { font-size:32px; } .welcome-intro br { display:none; } .welcome-steps { margin-top:20px; } .privacy-note { margin:20px 0; }
   .app-main { padding:16px 12px 32px; } .tab-btn { flex:1 1 28%; padding:9px; font-size:13px; } .card { padding:16px 12px; }

@@ -49,7 +49,7 @@ module.exports = async (page, original) => {
     assert.equal(await page.locator('#trendCompareFrom').inputValue(), before.id);
     assert.deepEqual(await page.evaluate(() => ({ data: JSON.stringify(data), dirty })), saved);
     // Settings saved while this panel is visible must refresh the baseline Tier and reference immediately.
-    await page.locator('#roleBtn').click(); await page.locator('#adminPinInput').fill('2468'); await page.locator('#adminSubmit').click();
+    await page.locator('#roleBtn').click(); await page.locator('#adminSubmit').click();
     await page.waitForFunction(() => isAdmin);
     const settings = async tier2 => {
       await page.locator('#settingsBtn').click(); await page.locator('#setTier3').fill('40'); await page.locator('#setTier2').fill(tier2);
