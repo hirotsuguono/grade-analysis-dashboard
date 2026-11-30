@@ -51,9 +51,9 @@
   function open() {
     status(''); byId('ceDomainStatus').textContent = ''; byId('ceBulkStatus').textContent = ''; prepared = null;
     const test = data && testById(ui.inTest);
-    if (!test) { alert('先にテストを選択してください。'); return; }
-    if (!test.questions?.length) { alert('問題ごとの点数がないため分類を編集できません。小問または採点する内訳を設定したテストで利用してください。'); return; }
-    try { core.checkSourceScores(data, test); } catch (error) { alert(error.message); return; }
+    if (!test) { showMessage('先にテストを選択してください。'); return; }
+    if (!test.questions?.length) { showMessage('問題ごとの点数がないため分類を編集できません。小問または採点する内訳を設定したテストで利用してください。'); return; }
+    try { core.checkSourceScores(data, test); } catch (error) { showMessage(error.message); return; }
     session = { dataset: data, token: activeDataToken, testId: test.id, original: core.fingerprint(test), identities: domainIdentityFingerprint(data.tests) };
     byId('ceTestName').textContent = `${test.name} ／ ${test.subject}`;
     byId('ceDomains').replaceChildren(); byId('ceQuestions').replaceChildren();
@@ -101,7 +101,7 @@
       const errors = validateDataset(next);
       if (errors.length) throw new Error(errors.join('\n'));
       data = next; rebuildIndex(); renderAll(); markDirty();
-      dialog.close(); alert('分類を変更しました。右上の「保存」でJSONへ保存してください。');
+      dialog.close(); showNotice('右上の「保存」でJSONへ保存してください。', { title: '分類を変更しました' });
     } catch (error) {
       ({ data, scoreIndex, dirty, pendingDownload } = previous); Object.assign(ui, previous.ui); window.GD_TEACHING_UI?.restore(previous.teachingUi);
       try { renderAll(); updateSaveStatus(); } catch (_) { /* The restored model is retained even if rendering fails again. */ }

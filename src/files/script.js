@@ -48,6 +48,20 @@ let scoreIndex = new Map(); // `${studentId}:${testId}` -> score record
 /* ========== ユーティリティ ========== */
 const $ = (id) => document.getElementById(id);
 
+// Situations the app expects use its own dialog or notice. Missing app files and unexpected
+// failures call alert() directly, because the browser's alert still works when CSS or JS is broken.
+function showMessage(text, options) {
+  if (window.GD_NOTIFY) return window.GD_NOTIFY.message(text, options);
+  alert(text);
+  return Promise.resolve();
+}
+
+function showNotice(text, options = {}) {
+  if (window.GD_NOTIFY) return window.GD_NOTIFY.notify(text, options);
+  alert(options.title ? `${options.title}\n${text}` : text);
+  return Promise.resolve();
+}
+
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -675,7 +689,7 @@ function applyJsonText(text, name, handle) {
     try {
       parsed = JSON.parse(text);
     } catch {
-      alert('JSONの形式が正しくありません。');
+      showMessage('JSONの形式が正しくありません。');
       return;
     }
     // 旧版の削除処理が残した、所有者のいない支援記録は読み込み時に安全に除外する
@@ -688,7 +702,7 @@ function applyJsonText(text, name, handle) {
     }
     const validationErrors = validateDataset(parsed);
     if (validationErrors.length) {
-      alert('成績データに問題があります。修正してから開いてください。\n\n・' + validationErrors.join('\n・'));
+      showMessage('成績データに問題があります。修正してから開いてください。\n\n・' + validationErrors.join('\n・'));
       return;
     }
     let migrated = removedOrphanInterventions > 0;
@@ -751,7 +765,7 @@ function applyJsonText(text, name, handle) {
     clearCorrelation();
     renderAll();
     if (removedOrphanInterventions) {
-      alert(`削除済みの生徒に紐づいていた支援記録 ${removedOrphanInterventions}件を整理しました。右上の「保存」でデータファイルへ反映してください。`);
+      showNotice(`削除済みの生徒に紐づいていた ${removedOrphanInterventions}件を整理しました。右上の「保存」でデータファイルへ反映してください。`, { title: '支援記録を整理しました' });
     }
     return true;
   } catch {
@@ -805,7 +819,7 @@ function setSaveBusy(value) {
 async function saveJson(mode = 'download') {
   if (!data || saving) return;
   const validationErrors = validateDataset(data);
-  if (validationErrors.length) { alert('データに問題があるため保存できません。\n\n・' + validationErrors.join('\n・')); return; }
+  if (validationErrors.length) { showMessage('データに問題があるため保存できません。\n\n・' + validationErrors.join('\n・')); return; }
   const text = JSON.stringify(data, null, 2);
   const token = activeDataToken;
   if (mode === 'download') {
@@ -1556,7 +1570,7 @@ function handleCellPaste(e, input) {
   });
   if (changed) markDirty();
   renderInput();
-  if (invalidCount) alert(`範囲外の点数 ${invalidCount}件は取り込みませんでした。各問題の0点〜満点の範囲で入力してください。`);
+  if (invalidCount) showMessage(`範囲外の点数 ${invalidCount}件は取り込みませんでした。各問題の0点〜満点の範囲で入力してください。`);
 }
 
 /* ---- テスト追加ダイアログ ---- */
@@ -1669,10 +1683,10 @@ function refreshQuestionDomainSelects() {
 // 同じ教科の直近テストから分野・問題・配点をコピー（分野名を揃えるための近道）
 function copyPrevStructure() {
   const subj = $('tfSubject').value.trim();
-  if (!subj) { alert('先に「教科」を入力してください。'); return; }
+  if (!subj) { showMessage('先に「教科」を入力してください。'); return; }
   const prev = [...data.tests].reverse().find((t) =>
     t.subject === subj && ((t.domains && t.domains.length) || (t.questions && t.questions.length)));
-  if (!prev) { alert(`「${subj}」のテストはまだ登録されていません。`); return; }
+  if (!prev) { showMessage(`「${subj}」のテストはまだ登録されていません。`); return; }
   $('tfDomains').innerHTML = '';
   $('tfQuestions').innerHTML = '';
   for (const d of (prev.domains || [])) addDomainRow(d.label, d.max, d.key);
@@ -1705,8 +1719,8 @@ function submitTestDialog(e) {
   const seenD = new Set();
   const domains = builderDomainKeys().filter((d) => d.label && !seenD.has(d.label) && seenD.add(d.label));
   const domainError = [...$('tfDomains').querySelectorAll('.builder-row')].find(row => row.dataset.domainError);
-  if (domainError) { alert(domainError.dataset.domainError); return; }
-  if (new Set(domains.map(d => d.key)).size !== domains.length) { alert('同じ分野の別名が含まれています。分野名を統一してください。'); return; }
+  if (domainError) { showMessage(domainError.dataset.domainError); return; }
+  if (new Set(domains.map(d => d.key)).size !== domains.length) { showMessage('同じ分野の別名が含まれています。分野名を統一してください。'); return; }
   const questions = [...$('tfQuestions').querySelectorAll('.builder-row')].map((row, i) => ({
     key: 'q' + (i + 1),
     label: row.querySelector('.bq-label').value.trim() || `問${i + 1}`,
@@ -1714,11 +1728,11 @@ function submitTestDialog(e) {
     domain: row.querySelector('.bq-domain').value || undefined,
     perspective: row.querySelector('.bq-perspective').value || undefined,
   })).filter((q) => q.max > 0);
-  if (questions.some(q => q.domain && !domains.some(d => d.key === q.domain))) { alert('問題に設定した分野の名前を入力するか、分野を選び直してください。'); return; }
+  if (questions.some(q => q.domain && !domains.some(d => d.key === q.domain))) { showMessage('問題に設定した分野の名前を入力するか、分野を選び直してください。'); return; }
   const maxScore = Number($('tfMax').value) || 100;
   const questionMaxSum = questions.reduce((sum, q) => sum + q.max, 0);
   if (questions.length && questionMaxSum !== maxScore) {
-    alert(`問題の配点合計（${questionMaxSum}点）とテストの満点（${maxScore}点）を一致させてください。`);
+    showMessage(`問題の配点合計（${questionMaxSum}点）とテストの満点（${maxScore}点）を一致させてください。`);
     return;
   }
   const domainMismatch = domains.find((d) => {
@@ -1727,7 +1741,7 @@ function submitTestDialog(e) {
   });
   if (domainMismatch) {
     const assignedMax = questions.filter((q) => q.domain === domainMismatch.key).reduce((sum, q) => sum + q.max, 0);
-    alert(`分野「${domainMismatch.label}」の満点（${domainMismatch.max}点）と、所属する問題の配点合計（${assignedMax}点）が一致しません。`);
+    showMessage(`分野「${domainMismatch.label}」の満点（${domainMismatch.max}点）と、所属する問題の配点合計（${assignedMax}点）が一致しません。`);
     return;
   }
 
@@ -2647,7 +2661,7 @@ function handleMetricPaste(e, input) {
   if (changed) markDirty();
   renderMetricTable();
   renderCorrelation();
-  if (invalidCount) alert(`不正な値 ${invalidCount}件は取り込みませんでした。${m.type === 'scale' ? '5段階は1〜5の整数で入力してください。' : '数値を入力してください。'}`);
+  if (invalidCount) showMessage(`不正な値 ${invalidCount}件は取り込みませんでした。${m.type === 'scale' ? '5段階は1〜5の整数で入力してください。' : '数値を入力してください。'}`);
 }
 
 function submitMetricDialog(e) {
@@ -2952,7 +2966,7 @@ function updateRoleUI() {
 
 function requireAdmin() {
   if (isAdmin) return true;
-  alert('この操作は管理者モードでのみ行えます。右上の「管理者モード」スイッチをオンにしてください。');
+  showMessage('この操作は管理者モードでのみ行えます。右上の「管理者モード」スイッチをオンにしてください。');
   return false;
 }
 
@@ -2982,7 +2996,7 @@ function submitSettingsDialog(e) {
   const t3 = parseInt($('setTier3').value, 10);
   const t2 = parseInt($('setTier2').value, 10);
   if (isNaN(t3) || isNaN(t2) || t3 < 1 || t2 > 99 || t3 >= t2) {
-    alert('しきい値は「Tier 3 ＜ Tier 2」（例：40 と 60）になるように入力してください。');
+    showMessage('しきい値は「Tier 3 ＜ Tier 2」（例：40 と 60）になるように入力してください。');
     return;
   }
   data.settings.rti.tier3 = t3;
@@ -3139,7 +3153,7 @@ function submitIvDialog(e) {
   e.preventDefault();
   const sid = $('ivForm').dataset.sid;
   if ($('ivForm').dataset.dataToken !== String(activeDataToken) || !data.students.some(s => s.id === sid && isActiveStudent(s))) {
-    alert('開いているデータが変わりました。記録先の生徒を選び直してください。');
+    showMessage('開いているデータが変わりました。記録先の生徒を選び直してください。');
     $('ivDialog').close();
     return;
   }
@@ -3148,11 +3162,11 @@ function submitIvDialog(e) {
   const title = $('ivTitle').value.trim();
   const startDate = $('ivStart').value;
   if (!title || !startDate || normalizeDateValue(startDate) !== startDate) {
-    alert('支援の内容と、実在する開始日を入力してください。');
+    showMessage('支援の内容と、実在する開始日を入力してください。');
     return;
   }
   if ((subject !== 'all' && !subjectList().includes(subject)) || (kind !== 'all' && !Object.hasOwn(TEST_KINDS, kind))) {
-    alert('対象教科・テスト種類を選び直してください。');
+    showMessage('対象教科・テスト種類を選び直してください。');
     return;
   }
   const { rate } = rtiRateFor(sid, subject, 'latest', kind);
@@ -3565,7 +3579,7 @@ function saveReassignBackup() {
   $('reassignApplyBtn').disabled = true;
   try {
     const errors = validateDataset(data);
-    if (errors.length) { alert('現在のデータを修正してから控えを保存してください。\n' + errors.join('\n')); return; }
+    if (errors.length) { showMessage('現在のデータを修正してから控えを保存してください。\n' + errors.join('\n')); return; }
     const text = JSON.stringify(data, null, 2);
     downloadBackupJson(text);
     reassignBackupText = text;
@@ -3608,24 +3622,24 @@ function rosterTransaction(next, nextUndo) {
 function applyReassign() {
   if (!requireAdmin() || !reassignPlan) return;
   if (reassignPlan.token !== activeDataToken || reassignPlan.before !== JSON.stringify(data.students)) { clearReassignPreview(); showReassignErrors(['名簿が変わっています。変更は反映していません。Excelを発行し直してください。']); return; }
-  if (!$('reassignBackupConfirmed').checked || reassignBackupText !== JSON.stringify(data, null, 2)) { $('reassignApplyBtn').disabled = true; alert('反映前の最新JSONの控えを保存し、保存先を確認してください。'); return; }
+  if (!$('reassignBackupConfirmed').checked || reassignBackupText !== JSON.stringify(data, null, 2)) { $('reassignApplyBtn').disabled = true; showMessage('反映前の最新JSONの控えを保存し、保存先を確認してください。'); return; }
   const next = window.GD_ROSTER.changedStudents(data.students, reassignPlan);
   const errors = validateDataset({ ...data, students: next });
   if (errors.length) { showReassignErrors(errors); return; }
   const whole = reassignPlan.config.operation === 'whole';
   if (!confirm(`確認した ${reassignPlan.changes.length}名の${whole ? '進級・卒業' : '所属・番号'}を反映しますか？\n点数・指標・支援記録は引き継がれます。`)) return;
   const undo = { before: JSON.parse(reassignPlan.before), after: JSON.stringify(next), token: activeDataToken };
-  if (rosterTransaction(next, undo)) alert('所属の変更を反映しました。内容を確認してJSONを保存してください。通常の集計は在籍中の生徒が対象です。');
+  if (rosterTransaction(next, undo)) showNotice('内容を確認してJSONを保存してください。通常の集計は在籍中の生徒が対象です。', { title: '所属の変更を反映しました' });
 }
 function undoReassign() {
   if (!requireAdmin()) return;
   updateReassignUndo();
-  if (!reassignUndo) { alert('その後に名簿を編集したか、JSONを開き直したため取り消せません。必要なら控えJSONから戻してください。'); return; }
+  if (!reassignUndo) { showMessage('その後に名簿を編集したか、JSONを開き直したため取り消せません。必要なら控えJSONから戻してください。'); return; }
   if (!confirm('直前の一括変更を取り消して、所属・番号・卒業状態・進級の記録を反映前に戻しますか？\nその後に入力した点数・支援記録は保持します。')) return;
   const next = JSON.parse(JSON.stringify(reassignUndo.before));
   const errors = validateDataset({ ...data, students: next });
   if (errors.length) { showReassignErrors(errors); return; }
-  if (rosterTransaction(next, null)) alert('直前の一括変更を取り消しました。必要に応じてJSONを保存してください。');
+  if (rosterTransaction(next, null)) showNotice('必要に応じてJSONを保存してください。', { title: '直前の一括変更を取り消しました' });
 }
 
 /* ========== バックアップ（日付つき控えのダウンロード） ========== */
@@ -3745,7 +3759,7 @@ function printKarte(options = defaultKarteOptions) {
 function exportTemplate() {
   const test = testById(ui.inTest);
   if (!test) {
-    alert('先にテストを選択（または追加）してください。');
+    showMessage('先にテストを選択（または追加）してください。');
     return;
   }
   if (typeof XLSX === 'undefined') {
@@ -3888,10 +3902,16 @@ async function issueNewTestTemplate() {
   try {
     const wb = window.GD_EXCEL.testTemplate(XLSX, sortedStudents());
     await window.GD_EXCEL.download(wb, '新規テスト取込テンプレート.xlsx');
-    alert('テスト用Excelをダウンロードしました。\n\n1) 「① テスト設定」の黄色い欄に教科・テスト名・実施日などを入力します。\n2) 「② 点数入力」の7行目に分野、8行目に評価の観点、9行目に配点、10行目に問題名、11行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n3) 灰色のA〜E列は名簿です。変更せず、F列以降に点数を入力します。列を増やすときは直前の列全体をコピーして追加してください。\n4) 空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。');
+    showMessage('1) 「① テスト設定」の黄色い欄に教科・テスト名・実施日などを入力します。\n2) 「② 点数入力」の7行目に分野、8行目に評価の観点、9行目に配点、10行目に問題名、11行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n3) 灰色のA〜E列は名簿です。変更せず、F列以降に点数を入力します。列を増やすときは直前の列全体をコピーして追加してください。\n4) 空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
+}
+
+// Workbook problems the user can fix get the app's message; anything else keeps the browser alert.
+function reportImportFailure(err) {
+  if (window.GD_IMPORT?.isInputError?.(err)) showMessage(err.message + '\n取込は反映していません。');
+  else alert('読み込みに失敗しました: ' + (err?.message || err));
 }
 
 // テンプレートからテストを取込
@@ -3899,16 +3919,16 @@ async function importTestTemplate(file) {
   const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
   const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['② 点数入力', '新規テスト'], { rejectCellErrors: true });
   const settingsNames = wb.SheetNames.filter(n => ['① テスト設定', 'テスト設定'].includes(n));
-  if (settingsNames.length > 1) { alert('テスト設定のシートが複数あります。1枚にしてください。'); return; }
-  if (wb.SheetNames.includes('② 点数入力') && !settingsNames.length) { alert('「① テスト設定」シートが見つかりません。シート名を戻すか、新しいテンプレートを発行してください。'); return; }
+  if (settingsNames.length > 1) { showMessage('テスト設定のシートが複数あります。1枚にしてください。'); return; }
+  if (wb.SheetNames.includes('② 点数入力') && !settingsNames.length) { showMessage('「① テスト設定」シートが見つかりません。シート名を戻すか、新しいテンプレートを発行してください。'); return; }
   const settingsRows = settingsNames.length ? window.GD_IMPORT.selectSheet(wb, XLSX, settingsNames, { rejectCellErrors: true }).rows : null;
   const layout = window.GD_IMPORT.testLayout(rows, settingsRows);
-  if (layout.errors.length) { alert(layout.errors.join('\n')); return; }
+  if (layout.errors.length) { showMessage(layout.errors.join('\n')); return; }
   const { metadata, headerIdx, scoreStart, domainRow, perspectiveRow, maxRow, identityColumns } = layout;
 
   const name = String(metadata['テスト名'] || '').trim();
   const subject = String(metadata['教科'] || '').trim();
-  if (!name || !subject) { alert('テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。'); return; }
+  if (!name || !subject) { showMessage('テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。'); return; }
   if (data.tests.some((t) => t.name === name && t.subject === subject)) {
     if (!confirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`)) return;
   }
@@ -3918,17 +3938,17 @@ async function importTestTemplate(file) {
   const dataWidth = Math.max(header.length, rows[domainRow]?.length || 0, rows[maxRow]?.length || 0, perspectiveRow == null ? 0 : rows[perspectiveRow]?.length || 0, ...rows.slice(headerIdx + 1).map((r) => r.length));
   for (let c = scoreStart; c < dataWidth; c++) {
     const label = String(header[c] || '').trim();
-    if (!label && (String(rows[maxRow]?.[c] ?? '').trim() || String(rows[domainRow]?.[c] ?? '').trim() || (perspectiveRow != null && String(rows[perspectiveRow]?.[c] ?? '').trim()) || rows.slice(headerIdx + 1).some((r) => String(r[c] ?? '').trim()))) { alert(`問題名が空欄の列に分野・評価の観点・配点・点数があります。${headerIdx + 1}行目の問題名を入力してください。`); return; }
+    if (!label && (String(rows[maxRow]?.[c] ?? '').trim() || String(rows[domainRow]?.[c] ?? '').trim() || (perspectiveRow != null && String(rows[perspectiveRow]?.[c] ?? '').trim()) || rows.slice(headerIdx + 1).some((r) => String(r[c] ?? '').trim()))) { showMessage(`問題名が空欄の列に分野・評価の観点・配点・点数があります。${headerIdx + 1}行目の問題名を入力してください。`); return; }
     const max = Number(rows[maxRow] ? rows[maxRow][c] : 0);
     if (window.GD_IMPORT.isIdHeader(label)) continue;
-    if (label && (!Number.isFinite(max) || max <= 0)) { alert(`問題「${label}」の配点は0より大きい数字で入力してください。`); return; }
+    if (label && (!Number.isFinite(max) || max <= 0)) { showMessage(`問題「${label}」の配点は0より大きい数字で入力してください。`); return; }
     if (label) {
       const perspective = window.GD_IMPORT.parsePerspective(perspectiveRow == null ? '' : rows[perspectiveRow]?.[c]);
-      if (perspective === null) { alert(`${perspectiveRow + 1}行目・${XLSX.utils.encode_col(c)}列の評価の観点は、知識・技能、思考・判断・表現、未設定から選んでください。取込は反映していません。`); return; }
+      if (perspective === null) { showMessage(`${perspectiveRow + 1}行目・${XLSX.utils.encode_col(c)}列の評価の観点は、知識・技能、思考・判断・表現、未設定から選んでください。取込は反映していません。`); return; }
       qCols.push({ c, label, max, domain: String(rows[domainRow] ? rows[domainRow][c] : '').trim(), perspective });
     }
   }
-  if (!qCols.length) { alert(`問題の列が見つかりません。${headerIdx + 1}行目の問題名と${maxRow + 1}行目の配点を確認してください。`); return; }
+  if (!qCols.length) { showMessage(`問題の列が見つかりません。${headerIdx + 1}行目の問題名と${maxRow + 1}行目の配点を確認してください。`); return; }
 
   const domainNames = [...new Set(qCols.map((q) => q.domain).filter(Boolean))];
   const domainKeys = new Map();
@@ -3938,7 +3958,7 @@ async function importTestTemplate(file) {
       if ([...domainKeys.values()].includes(key)) throw new Error('同じ分野の別名が含まれています。Excelの分野名を統一してください。');
       domainKeys.set(label, key);
     }
-  } catch (error) { alert(error.message + '\n取込は反映していません。'); return; }
+  } catch (error) { showMessage(error.message + '\n取込は反映していません。'); return; }
   const domains = domainNames.map((label) => ({
     key: domainKeys.get(label), label,
     max: qCols.filter((q) => q.domain === label).reduce((a, q) => a + q.max, 0),
@@ -3949,31 +3969,31 @@ async function importTestTemplate(file) {
   }));
   const declaredMax = Number(metadata['満点']);
   const questionMaxSum = qCols.reduce((a, q) => a + q.max, 0);
-  if (!layout.automaticMax && String(metadata['満点'] ?? '').trim() && (!Number.isFinite(declaredMax) || declaredMax <= 0)) { alert('満点は0より大きい数字、または空欄にしてください。'); return; }
+  if (!layout.automaticMax && String(metadata['満点'] ?? '').trim() && (!Number.isFinite(declaredMax) || declaredMax <= 0)) { showMessage('満点は0より大きい数字、または空欄にしてください。'); return; }
   const maxScore = !layout.automaticMax && declaredMax > 0 ? declaredMax : questionMaxSum;
   if (questionMaxSum > maxScore) {
-    alert(`問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。`);
+    showMessage(`問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。`);
     return;
   }
   const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
-  if (!kind) { alert('テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。'); return; }
+  if (!kind) { showMessage('テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。'); return; }
   const test = { id: 't' + Date.now(), name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
   const gradeText = String(metadata['実施学年'] ?? '').trim();
-  if (gradeText && !/^[123]$/.test(gradeText)) { alert('実施学年は1〜3の整数、または空欄にしてください。'); return; }
+  if (gradeText && !/^[123]$/.test(gradeText)) { showMessage('実施学年は1〜3の整数、または空欄にしてください。'); return; }
   if (gradeText) test.gradeYear = Number(gradeText);
   const rawDate = metadata['実施日'];
-  if (layout.automaticMax && String(rawDate ?? '').trim() === '') { alert('「① テスト設定」の実施日（B14）を入力してください。'); return; }
+  if (layout.automaticMax && String(rawDate ?? '').trim() === '') { showMessage('「① テスト設定」の実施日（B14）を入力してください。'); return; }
   const date = normalizeDateValue(rawDate);
   if (rawDate !== '' && rawDate != null) {
     if (!date) {
-      alert('実施日は YYYY-MM-DD 形式（例：2026-09-26）で入力してください。');
+      showMessage('実施日は YYYY-MM-DD 形式（例：2026-09-26）で入力してください。');
       return;
     }
     test.date = date;
   }
 
   const resolved = window.GD_IMPORT.matchedRows(rows, headerIdx, data.students, qCols.map((q) => q.c), identityColumns);
-  if (resolved.errors.length) { alert('取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n')); return; }
+  if (resolved.errors.length) { showMessage('取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n')); return; }
   const invalidScores = [];
   const newScores = [];
   let absentCount = 0;
@@ -4004,7 +4024,7 @@ async function importTestTemplate(file) {
   }
 
   if (invalidScores.length) {
-    alert(
+    showMessage(
       `数字以外・配点の範囲外・欠席との混在が ${invalidScores.length}件あります。取込は反映していません。Excelを修正してください。\n\n` +
       invalidScores.slice(0, 8).join('\n') + (invalidScores.length > 8 ? '\nほか' : '')
     );
@@ -4026,7 +4046,7 @@ async function importTestTemplate(file) {
   if (ui.inSubject !== 'all' && ui.inSubject !== subject) ui.inSubject = subject;
   markDirty();
   renderAll();
-  alert('取込が完了しました。内容を確認して、右上の「保存」を押してください。');
+  showNotice('内容を確認して、右上の「保存」を押してください。', { title: '取込が完了しました' });
 }
 
 // 指標取込テンプレート（テスト用と同じ書式・名簿入り）を発行
@@ -4035,7 +4055,7 @@ async function issueMetricTemplate() {
   try {
     const wb = window.GD_EXCEL.metricTemplate(XLSX, sortedStudents());
     await window.GD_EXCEL.download(wb, '指標取込テンプレート.xlsx');
-    alert('指標用Excelをダウンロードしました。\n\n1) 「指標」シートの9行目・F列以降の黄色い見出しを、実際の指標名に書き換えます。\n2) 10行目以降の黄色い欄に回答を入力します。灰色のA〜E列は名簿です。変更しないでください。\n3) 項目を増やすときは直前の列全体をコピーして右へ追加します。完成イメージは「記入例」にあります。\n4) 未回答は空欄、実際の数値0は0です。値がすべて1〜5の整数なら「5段階」、それ以外は「数値」と自動判定します。\n5) Excelを保存して「記入後に取込」で選びます。取り込み後はアプリのJSONも保存してください。');
+    showMessage('1) 「指標」シートの9行目・F列以降の黄色い見出しを、実際の指標名に書き換えます。\n2) 10行目以降の黄色い欄に回答を入力します。灰色のA〜E列は名簿です。変更しないでください。\n3) 項目を増やすときは直前の列全体をコピーして右へ追加します。完成イメージは「記入例」にあります。\n4) 未回答は空欄、実際の数値0は0です。値がすべて1〜5の整数なら「5段階」、それ以外は「数値」と自動判定します。\n5) Excelを保存して「記入後に取込」で選びます。取り込み後はアプリのJSONも保存してください。', { title: '指標用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
@@ -4047,7 +4067,7 @@ async function importMetricTemplate(file) {
   const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['指標'], { rejectCellErrors: true });
   const { plans, errors } = window.GD_IMPORT.parseMetricRows(rows, data.students, data.metrics);
   if (errors.length) {
-    alert('取込は反映していません。\n\n' + errors.slice(0, 8).join('\n'));
+    showMessage('取込は反映していません。\n\n' + errors.slice(0, 8).join('\n'));
     return;
   }
 
@@ -4088,7 +4108,7 @@ async function importMetricTemplate(file) {
   fillAxisSelects();
   fillMetricSelect();
   if (ui.tab === 'metrics') renderMetricsTab();
-  alert('指標の取込が完了しました。内容を確認して、右上の「保存」を押してください。');
+  showNotice('内容を確認して、右上の「保存」を押してください。', { title: '指標の取込が完了しました' });
 }
 
 /* ========== 新規作成 ========== */
@@ -4099,14 +4119,14 @@ function submitNewDialog(e) {
   const students = [], slots = new Set();
   for (let i = 0; i < lines.length; i++) {
     const [n, klass, num] = lines[i].split('\t').map((x) => (x || '').trim());
-    if (!n || (num && (!/^\d+$/.test(num) || Number(num) < 1))) { alert(`${i + 1}行目：氏名と出席番号（1以上の整数）を確認してください。`); return; }
+    if (!n || (num && (!/^\d+$/.test(num) || Number(num) < 1))) { showMessage(`${i + 1}行目：氏名と出席番号（1以上の整数）を確認してください。`); return; }
     const number = num ? Number(num) : '';
     const slot = klass && number !== '' ? klass + '#' + number : '';
-    if (slot && slots.has(slot)) { alert(`${i + 1}行目：同じ組・番号が重複しています。変更は反映していません。`); return; }
+    if (slot && slots.has(slot)) { showMessage(`${i + 1}行目：同じ組・番号が重複しています。変更は反映していません。`); return; }
     if (slot) slots.add(slot);
     students.push({ id: crypto.randomUUID(), name: n, className: klass || '', number });
   }
-  if (!students.length) { alert('名簿を1名以上入力してください。'); return; }
+  if (!students.length) { showMessage('名簿を1名以上入力してください。'); return; }
   if (data && !confirm('現在のデータと分けて新しいデータを作成します。未保存の場合はキャンセルして保存してください。新規作成しますか？')) return;
   const fresh = { version: 2, name, students, tests: [], scores: [], metrics: [] };
   $('newDialog').close();
@@ -4331,14 +4351,14 @@ function init() {
   $('importTestBtn').onclick = () => $('testXlsxInput').click();
   $('testXlsxInput').onchange = (e) => {
     const f = e.target.files[0];
-    if (f) importTestTemplate(f).catch((err) => alert('読み込みに失敗しました: ' + err.message));
+    if (f) importTestTemplate(f).catch(reportImportFailure);
     e.target.value = '';
   };
   $('metricTplBtn').onclick = issueMetricTemplate;
   $('importMetricBtn').onclick = () => $('metricXlsxInput').click();
   $('metricXlsxInput').onchange = (e) => {
     const f = e.target.files[0];
-    if (f) importMetricTemplate(f).catch((err) => alert('読み込みに失敗しました: ' + err.message));
+    if (f) importMetricTemplate(f).catch(reportImportFailure);
     e.target.value = '';
   };
 

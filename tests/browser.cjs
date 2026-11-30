@@ -5,6 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { pathToFileURL } = require('node:url');
 const { fixture: correlationFixture, noAxes } = require('./correlation-fixtures.cjs');
+const { recordAppMessages, messages: appMessages } = require('./app-messages.cjs');
 const app = path.resolve(process.env.DASHBOARD_ROOT || path.join(__dirname, '..', 'src'));
 const output = path.resolve(process.env.QA_OUTPUT || path.join(__dirname, '..', 'test-results'));
 const baseline = false;
@@ -27,6 +28,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {}
       window.print = () => { window.printRequested = true; };
     });
+    await context.addInitScript(recordAppMessages);
     context.on('page', p => {
       p.on('pageerror', err => errors.push(err.message));
       p.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text() + ' ' + msg.location().url); });
@@ -324,13 +326,14 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|alert-display|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }
-    const rejectedBefore = dialogs.length;
+    const rejectedBefore = (await appMessages(page)).length;
     await page.evaluate(() => applyJsonText('{broken', 'bad.json', null));
-    assert.ok(dialogs.length > rejectedBefore);
+    await page.waitForFunction(n => window.__appMessages.length > n, rejectedBefore);
+    assert.match((await appMessages(page)).at(-1), /JSONの形式が正しくありません/);
     assert.equal(await page.evaluate(() => data.students.length), STUDENTS);
     check('不正JSONを拒否して現在のデータを保持');
     const newPage = await context.newPage();
