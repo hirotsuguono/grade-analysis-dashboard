@@ -603,6 +603,14 @@
           <button type="button" class="btn btn-primary" id="surveySchoolApplyBtn" hidden disabled>自校の結果を反映して比較</button>
         </details>
         <button type="button" class="btn btn-ghost btn-sm" id="surveyNationalPreviewBtn" aria-controls="surveyComparisonWorkspace" aria-expanded="false" hidden>選んだ質問の全国値を見る</button>
+        <section id="surveyOverview" class="survey-overview" hidden aria-labelledby="surveyOverviewTitle">
+          <div class="survey-overview-head">
+            <h3 id="surveyOverviewTitle" tabindex="-1">全国との差の一覧</h3>
+            <label>並べ方<select id="surveyOverviewSort" autocomplete="off" translate="no"><option value="gap">差の大きい順</option><option value="code">質問番号順</option></select></label>
+          </div>
+          <p id="surveyOverviewNote" class="survey-small"></p>
+          <div id="surveyOverviewTable" class="table-wrap survey-overview-table" tabindex="0" role="region" aria-label="質問ごとの全国との差"></div>
+        </section>
         <div id="surveyComparisonWorkspace" class="survey-comparison-workspace" hidden>
           <aside class="survey-question-sidebar" aria-labelledby="surveyQuestionsTitle">
             <h3 id="surveyQuestionsTitle">質問・教科を選ぶ</h3>
