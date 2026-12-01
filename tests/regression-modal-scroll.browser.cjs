@@ -1,0 +1,67 @@
+'use strict';
+const assert = require('node:assert/strict');
+
+// While a modal dialog is open the page behind it must not scroll; a long dialog scrolls inside itself,
+// and the non-modal notice never locks the page.
+module.exports = async (parent, fixture) => {
+  const context = await parent.context().browser().newContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
+  await context.addInitScript(() => {
+    delete window.showOpenFilePicker;
+    try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {}
+  });
+  await context.setOffline(true);
+  const page = await context.newPage();
+  try {
+    await page.goto(parent.url());
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-scroll.json', null), fixture);
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    const width = () => page.evaluate(() => document.querySelector('.app-header').getBoundingClientRect().width);
+    const wheel = async () => { await page.mouse.move(40, 560); await page.mouse.wheel(0, 600); await page.waitForTimeout(150); };
+    await page.evaluate(() => window.scrollTo(0, 300));
+    const start = await scrollY(), closedWidth = await width();
+    assert.ok(start > 0, 'fixture page must be scrollable');
+
+    // App message dialog.
+    await page.evaluate(() => { GD_NOTIFY.message('架空のスクロール確認です。'); });
+    await page.locator('#appMessageDialog').waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+    await wheel();
+    assert.equal(await scrollY(), start, 'background scrolled under the message dialog');
+    assert.equal(await width(), closedWidth, 'layout shifted when the scrollbar was hidden');
+    await page.locator('#appMessageClose').click();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'visible');
+    assert.equal(await scrollY(), start, 'closing the dialog must keep the reading position');
+    await wheel();
+    assert.ok(await scrollY() > start, 'page must scroll again after closing');
+
+    // A form dialog (admin mode) locks the page in the same way.
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.evaluate(() => document.getElementById('roleBtn').click());
+    await page.locator('#adminDialog').waitFor({ state: 'visible' });
+    await wheel();
+    assert.equal(await scrollY(), 300, 'background scrolled under the admin dialog');
+    await page.locator('#adminCancel').click();
+
+    // A dialog taller than the window scrolls inside itself while the page stays put.
+    // Do not return the promise: it resolves only when the dialog is closed.
+    await page.evaluate(() => { GD_NOTIFY.message(Array.from({ length: 80 }, (_, i) => '架空の長いお知らせ ' + (i + 1)).join('\n')); });
+    await page.locator('#appMessageDialog').waitFor({ state: 'visible' });
+    const body = page.locator('#appMessageBody'); // the message text is the part that scrolls
+    assert.ok(await body.evaluate(el => el.scrollHeight > el.clientHeight), 'long message must overflow');
+    const box = await body.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(150);
+    assert.ok(await body.evaluate(el => el.scrollTop) > 0, 'long message must scroll inside the dialog');
+    assert.equal(await scrollY(), 300, 'background scrolled under the long dialog');
+    await page.locator('#appMessageClose').click();
+
+    // The non-modal notice does not lock the page.
+    await page.evaluate(() => GD_NOTIFY.notify('架空の完了のお知らせです。', { title: '保存しました' }));
+    await page.locator('#appNotice').waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'visible');
+    await wheel();
+    assert.ok(await scrollY() > 300, 'page must scroll while only the notice is shown');
+    console.log('PASS modal dialogs lock background scroll; long dialogs scroll inside; notices do not lock');
+  } finally { await context.close(); }
+};
