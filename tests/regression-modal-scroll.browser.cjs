@@ -1,10 +1,14 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
 
 // While a modal dialog is open the page behind it must not scroll; a long dialog scrolls inside itself,
-// and the non-modal notice never locks the page.
+// and the non-modal notice never locks the page. Headless Chromium hides scrollbars by default, which would hide
+// a sideways shift when the scrollbar disappears, so this test runs in its own browser with real scrollbars.
 module.exports = async (parent, fixture) => {
-  const context = await parent.context().browser().newContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
+  const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ['--hide-scrollbars'],
+    ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
   await context.addInitScript(() => {
     delete window.showOpenFilePicker;
     try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {}
@@ -15,11 +19,16 @@ module.exports = async (parent, fixture) => {
     await page.goto(parent.url());
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-scroll.json', null), fixture);
     const scrollY = () => page.evaluate(() => window.scrollY);
-    const width = () => page.evaluate(() => document.querySelector('.app-header').getBoundingClientRect().width);
+    // Page content position: changes when the page scrollbar disappears without its width being kept.
+    const width = () => page.evaluate(() => {
+      const h = document.querySelector('.app-header').getBoundingClientRect(), t = document.querySelector('.tab-nav').getBoundingClientRect();
+      return `${h.width}/${t.left}`;
+    });
     const wheel = async () => { await page.mouse.move(40, 560); await page.mouse.wheel(0, 600); await page.waitForTimeout(150); };
     await page.evaluate(() => window.scrollTo(0, 300));
     const start = await scrollY(), closedWidth = await width();
     assert.ok(start > 0, 'fixture page must be scrollable');
+    assert.ok(await page.evaluate(() => innerWidth - document.documentElement.clientWidth) > 0, 'the page scrollbar must take up width in this test');
 
     // App message dialog.
     await page.evaluate(() => { GD_NOTIFY.message('架空のスクロール確認です。'); });
@@ -38,6 +47,7 @@ module.exports = async (parent, fixture) => {
     await page.evaluate(() => window.scrollTo(0, 300));
     await page.evaluate(() => document.getElementById('roleBtn').click());
     await page.locator('#adminDialog').waitFor({ state: 'visible' });
+    assert.equal(await width(), closedWidth, 'layout shifted under the admin dialog');
     await wheel();
     assert.equal(await scrollY(), 300, 'background scrolled under the admin dialog');
     await page.locator('#adminCancel').click();
@@ -63,5 +73,5 @@ module.exports = async (parent, fixture) => {
     await wheel();
     assert.ok(await scrollY() > 300, 'page must scroll while only the notice is shown');
     console.log('PASS modal dialogs lock background scroll; long dialogs scroll inside; notices do not lock');
-  } finally { await context.close(); }
+  } finally { await browser.close(); }
 };

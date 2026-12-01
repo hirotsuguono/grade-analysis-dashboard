@@ -56,6 +56,22 @@ function showMessage(text, options) {
   return Promise.resolve();
 }
 
+// Yes/no questions use the app's own confirmation dialog. askConfirm() resolves to true or false.
+// Without notify.js (or in a test harness without it) the browser's confirm() is used instead.
+function askConfirm(text, options) {
+  if (window.GD_NOTIFY?.confirm) return window.GD_NOTIFY.confirm(text, options);
+  return Promise.resolve(confirm(text));
+}
+
+// For code that is otherwise synchronous: runs proceed() only after the user agrees.
+// Without the app dialog the answer is immediate, so proceed() runs synchronously as before.
+// If another JSON was opened meanwhile, the confirmed action is dropped.
+function confirmThen(text, options, proceed) {
+  if (!window.GD_NOTIFY?.confirm) return confirm(text) ? proceed() : undefined;
+  const token = activeDataToken;
+  return window.GD_NOTIFY.confirm(text, options).then((ok) => (ok && token === activeDataToken ? proceed() : undefined));
+}
+
 function showNotice(text, options = {}) {
   if (window.GD_NOTIFY) return window.GD_NOTIFY.notify(text, options);
   alert(options.title ? `${options.title}\n${text}` : text);
@@ -496,7 +512,7 @@ const BASE_GRID = { left: 50, right: 20, top: 30, bottom: 40 };
 
 /* ========== ファイルI/O ========== */
 async function openJson() {
-  if (dirty && !confirm('保存していない変更があります。破棄して開きますか？')) return;
+  if (dirty && !(await askConfirm('保存していない変更があります。破棄して開きますか？', { title: '保存していない変更があります', okLabel: '破棄して開く', tone: 'warning' }))) return;
   if (supportsFS) {
     try {
       const [handle] = await window.showOpenFilePicker({ types: FILE_TYPES });
@@ -853,7 +869,7 @@ async function saveJson(mode = 'download') {
     }
     if (mode === 'overwrite') {
       const diskNow = await (await target.getFile()).text();
-      if (diskNow !== lastDiskText && !confirm('保存先の内容が、開いた時点または前回保存したJSONと異なります。あなたの内容で上書きしますか？\nキャンセルすると作業中のデータを保持して保存をやめます。')) return;
+      if (diskNow !== lastDiskText && !(await askConfirm('保存先の内容が、開いた時点または前回保存したJSONと異なります。あなたの内容で上書きしますか？\nキャンセルすると作業中のデータを保持して保存をやめます。', { title: '保存先の内容が変わっています', okLabel: '上書きする', tone: 'warning' }))) return;
     }
     if (token !== activeDataToken) return;
     writable = await target.createWritable();
@@ -1773,7 +1789,11 @@ function deleteCurrentTest() {
   if (!requireAdmin()) return;
   const test = testById(ui.inTest);
   if (!test) return;
-  if (!confirm(`「${test.name}」と入力済みの得点をすべて削除します。よろしいですか？`)) return;
+  return confirmThen(`「${test.name}」と入力済みの得点をすべて削除します。よろしいですか？`,
+    { title: 'テストを削除しますか？', okLabel: '削除する', tone: 'danger' }, () => removeTest(test));
+}
+
+function removeTest(test) {
   data.tests = data.tests.filter((t) => t.id !== test.id);
   for (const remaining of data.tests) if (remaining.compareTo === test.id) remaining.compareTo = null;
   data.scores = data.scores.filter((s) => s.testId !== test.id);
@@ -2687,7 +2707,11 @@ function deleteCurrentMetric() {
   if (!requireAdmin()) return;
   const m = metricById(ui.metricId);
   if (!m) return;
-  if (!confirm(`指標「${m.label}」と入力済みの値をすべて削除します。よろしいですか？`)) return;
+  return confirmThen(`指標「${m.label}」と入力済みの値をすべて削除します。よろしいですか？`,
+    { title: '指標を削除しますか？', okLabel: '削除する', tone: 'danger' }, () => removeMetric(m));
+}
+
+function removeMetric(m) {
   data.metrics = data.metrics.filter((x) => x.id !== m.id);
   ui.metricId = data.metrics.length ? data.metrics[0].id : '';
   if (ui.corrX === 'm:' + m.id) ui.corrX = data.metrics.length ? 'm:' + data.metrics[0].id : '';
@@ -3210,13 +3234,21 @@ function handleInterventionClick(e) {
       return;
     }
     if (del) {
-      if (!requireAdmin() || !confirm(`支援記録「${iv.title}」を削除しますか？`)) return;
-      data.interventions = data.interventions.filter(x => x.id !== iv.id);
-      if (ui.rtiSelectedIv === iv.id) ui.rtiSelectedIv = null;
-    } else if (done) { iv.status = 'done'; iv.endDate = localDateString(); }
+      if (!requireAdmin()) return;
+      const fromTrend = ui.tab === 'trend';
+      return confirmThen(`支援記録「${iv.title}」を削除しますか？`, { title: '支援記録を削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
+        if (!data.interventions.some(x => x.id === iv.id)) return;
+        data.interventions = data.interventions.filter(x => x.id !== iv.id);
+        if (ui.rtiSelectedIv === iv.id) ui.rtiSelectedIv = null;
+        markDirty();
+        refreshInterventionViews('支援記録を削除しました。');
+        if (fromTrend && ui.tab === 'trend') $('trendAddSupport').focus({ preventScroll: true });
+      });
+    }
+    if (done) { iv.status = 'done'; iv.endDate = localDateString(); }
     else { iv.status = 'active'; delete iv.endDate; }
     markDirty();
-    refreshInterventionViews(del ? '支援記録を削除しました。' : done ? '支援を完了にしました。' : '支援を再開しました。');
+    refreshInterventionViews(done ? '支援を完了にしました。' : '支援を再開しました。');
     if (ui.tab === 'trend') $('trendAddSupport').focus({ preventScroll: true });
     return;
   }
@@ -3438,7 +3470,13 @@ function handleRosterDelete(sid) {
   const warn = studentHasScores(sid)
     ? `${s.name} さんには成績・指標・支援記録のいずれかがあります。削除すると一緒に消えます。\n本当に削除しますか？`
     : `${s.name} さんを名簿から削除しますか？`;
-  if (!confirm(warn)) return;
+  return confirmThen(warn, { title: '生徒を名簿から削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
+    if (!data.students.some((x) => x.id === sid)) return;
+    removeRosterStudent(sid);
+  });
+}
+
+function removeRosterStudent(sid) {
   invalidateReassignRoster();
   removeStudentData(sid);
   if (ui.rtiSelectedIv && !data.interventions.some((iv) => iv.id === ui.rtiSelectedIv)) ui.rtiSelectedIv = null;
@@ -3627,19 +3665,27 @@ function applyReassign() {
   const errors = validateDataset({ ...data, students: next });
   if (errors.length) { showReassignErrors(errors); return; }
   const whole = reassignPlan.config.operation === 'whole';
-  if (!confirm(`確認した ${reassignPlan.changes.length}名の${whole ? '進級・卒業' : '所属・番号'}を反映しますか？\n点数・指標・支援記録は引き継がれます。`)) return;
-  const undo = { before: JSON.parse(reassignPlan.before), after: JSON.stringify(next), token: activeDataToken };
-  if (rosterTransaction(next, undo)) showNotice('内容を確認してJSONを保存してください。通常の集計は在籍中の生徒が対象です。', { title: '所属の変更を反映しました' });
+  const plan = reassignPlan;
+  return confirmThen(`確認した ${plan.changes.length}名の${whole ? '進級・卒業' : '所属・番号'}を反映しますか？\n点数・指標・支援記録は引き継がれます。`,
+    { title: whole ? '進級・卒業を反映しますか？' : '所属・番号の変更を反映しますか？', okLabel: '反映する', tone: 'warning' }, () => {
+      if (reassignPlan !== plan || plan.before !== JSON.stringify(data.students)) return;
+      const undo = { before: JSON.parse(plan.before), after: JSON.stringify(next), token: activeDataToken };
+      if (rosterTransaction(next, undo)) showNotice('内容を確認してJSONを保存してください。通常の集計は在籍中の生徒が対象です。', { title: '所属の変更を反映しました' });
+    });
 }
 function undoReassign() {
   if (!requireAdmin()) return;
   updateReassignUndo();
   if (!reassignUndo) { showMessage('その後に名簿を編集したか、JSONを開き直したため取り消せません。必要なら控えJSONから戻してください。'); return; }
-  if (!confirm('直前の一括変更を取り消して、所属・番号・卒業状態・進級の記録を反映前に戻しますか？\nその後に入力した点数・支援記録は保持します。')) return;
-  const next = JSON.parse(JSON.stringify(reassignUndo.before));
-  const errors = validateDataset({ ...data, students: next });
-  if (errors.length) { showReassignErrors(errors); return; }
-  if (rosterTransaction(next, null)) showNotice('必要に応じてJSONを保存してください。', { title: '直前の一括変更を取り消しました' });
+  const undo = reassignUndo;
+  return confirmThen('直前の一括変更を取り消して、所属・番号・卒業状態・進級の記録を反映前に戻しますか？\nその後に入力した点数・支援記録は保持します。',
+    { title: '直前の一括変更を取り消しますか？', okLabel: '取り消す', tone: 'warning' }, () => {
+      if (reassignUndo !== undo) return;
+      const next = JSON.parse(JSON.stringify(undo.before));
+      const errors = validateDataset({ ...data, students: next });
+      if (errors.length) { showReassignErrors(errors); return; }
+      if (rosterTransaction(next, null)) showNotice('必要に応じてJSONを保存してください。', { title: '直前の一括変更を取り消しました' });
+    });
 }
 
 /* ========== バックアップ（日付つき控えのダウンロード） ========== */
@@ -3930,7 +3976,7 @@ async function importTestTemplate(file) {
   const subject = String(metadata['教科'] || '').trim();
   if (!name || !subject) { showMessage('テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。'); return; }
   if (data.tests.some((t) => t.name === name && t.subject === subject)) {
-    if (!confirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`)) return;
+    if (!(await askConfirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
   }
 
   const header = rows[headerIdx] || [];
@@ -4031,12 +4077,12 @@ async function importTestTemplate(file) {
     return;
   }
 
-  const ok = confirm(
+  const ok = await askConfirm(
     `このテストを取り込みますか？\n\n` +
     `テスト名：${name}（${subject}・${maxScore}点満点${test.gradeYear ? `・${test.gradeYear}年時` : '・実施学年 未設定'}${test.date ? `・${test.date}` : ''}）\n` +
     `問題：${questions.length}問 ／ 分野：${domains.length}\n` +
     `点数を取り込む生徒：${newScores.length}名（うち欠席 ${absentCount}名）\n` +
-    '空欄は未入力のままです。既存テストの点数は変更しません。');
+    '空欄は未入力のままです。既存テストの点数は変更しません。', { title: 'テストを取り込みますか？', okLabel: '取り込む' });
   if (!ok) return;
 
   data.tests.push(test);
@@ -4079,11 +4125,11 @@ async function importMetricTemplate(file) {
     return `・${p.label}\n    ${p.count}名分 → 「${kind}」として登録（${why}）` +
       (p.zeroBlocked ? '\n    ※ 0 が入っています。未回答を0にした場合は空欄に直すと5段階として登録できます' : '');
   });
-  const ok = confirm(
+  const ok = await askConfirm(
     `次の内容で取り込みます。よろしいですか？\n\n${lines.join('\n\n')}\n\n` +
     '空欄は未回答のままとし、登録済みの値を消しません。' +
     `\n\n※「5段階アンケート」はカイ二乗検定・クロス集計が使えます。\n` +
-    `　種類は取込後、指標名の横の表示で確認できます。`);
+    `　種類は取込後、指標名の横の表示で確認できます。`, { title: '指標を取り込みますか？', okLabel: '取り込む' });
   if (!ok) return;
 
   // Look at existing IDs as well as this batch; an ID must survive JSON validation.
@@ -4127,11 +4173,15 @@ function submitNewDialog(e) {
     students.push({ id: crypto.randomUUID(), name: n, className: klass || '', number });
   }
   if (!students.length) { showMessage('名簿を1名以上入力してください。'); return; }
-  if (data && !confirm('現在のデータと分けて新しいデータを作成します。未保存の場合はキャンセルして保存してください。新規作成しますか？')) return;
-  const fresh = { version: 2, name, students, tests: [], scores: [], metrics: [] };
-  $('newDialog').close();
-  applyJsonText(JSON.stringify(fresh), 'seiseki-data.json', null);
-  markDirty();
+  const create = () => {
+    const fresh = { version: 2, name, students, tests: [], scores: [], metrics: [] };
+    $('newDialog').close();
+    applyJsonText(JSON.stringify(fresh), 'seiseki-data.json', null);
+    markDirty();
+  };
+  if (!data) return create();
+  return confirmThen('現在のデータと分けて新しいデータを作成します。未保存の場合はキャンセルして保存してください。新規作成しますか？',
+    { title: '新しいデータを作成しますか？', okLabel: '新規作成', tone: 'warning' }, create);
 }
 
 /* ========== イベント結線 ========== */

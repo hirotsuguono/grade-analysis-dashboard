@@ -2,6 +2,9 @@
 
 (() => {
   const byId = id => document.getElementById(id);
+  // Uses the app's confirmation dialog through script.js; falls back to confirm() when it is not loaded.
+  const confirmThenSafe = (text, options, proceed) => typeof confirmThen === 'function'
+    ? confirmThen(text, options, proceed) : (confirm(text) ? proceed() : undefined);
   let pending = null;
 
   function openSetup() {
@@ -103,15 +106,21 @@
   };
   byId('initialApplyBtn').onclick = () => {
     if (!pending?.dataset) return;
-    if (data && !confirm('今開いているデータを置き換えて、新しい名簿を登録します。\n必要な変更は先にJSONへ保存してください。\n\n確認した名簿で新しく始めますか？')) return;
-    applyJsonText(JSON.stringify(pending.dataset), 'seiseki-data.json', null);
-    markDirty();
-    pending = null;
-    byId('setupDialog').close();
-    document.querySelector('[data-tab="overview"]').click();
-    updatePrepare();
-    byId('prepareTitle').tabIndex = -1;
-    byId('prepareTitle').focus();
+    const plan = pending;
+    const start = () => {
+      if (pending !== plan) return;
+      applyJsonText(JSON.stringify(plan.dataset), 'seiseki-data.json', null);
+      markDirty();
+      pending = null;
+      byId('setupDialog').close();
+      document.querySelector('[data-tab="overview"]').click();
+      updatePrepare();
+      byId('prepareTitle').tabIndex = -1;
+      byId('prepareTitle').focus();
+    };
+    if (!data) return start();
+    return confirmThenSafe('今開いているデータを置き換えて、新しい名簿を登録します。\n必要な変更は先にJSONへ保存してください。\n\n確認した名簿で新しく始めますか？',
+      { title: '今のデータを置き換えますか？', okLabel: '置き換えて登録', tone: 'warning' }, start);
   };
 
   function selectTab(name) { document.querySelector(`[data-tab="${name}"]`).click(); }

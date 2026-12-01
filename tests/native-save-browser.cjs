@@ -8,6 +8,7 @@ const {pathToFileURL}=require('node:url');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const {chromium}=require('playwright-core');
+const {recordAppMessages,setConfirmAnswer}=require('./app-messages.cjs');
 const exec=promisify(execFile);
 const app=path.resolve(process.env.DASHBOARD_ROOT||path.join(__dirname,'../src'));
 const output=path.resolve(process.env.QA_OUTPUT||path.join(__dirname,'../test-results'));
@@ -38,6 +39,7 @@ async function selectPath(file){
   try{
     const context=await browser.newContext({offline:true,acceptDownloads:true});
     await context.addInitScript(()=>{try{localStorage.setItem('grade-dashboard-auto-update-check','off');}catch(_){}});
+    await context.addInitScript(recordAppMessages);
     page=await context.newPage();
     page.on('console',m=>console.log('BROWSER',m.text()));
     let acceptConfirm=true;page.on('dialog',d=>d.type()==='confirm'&&!acceptConfirm?d.dismiss():d.accept());
@@ -65,10 +67,10 @@ async function selectPath(file){
     check('指定済みの実ファイルへ上書きし書き込み完了後に保存済みとなる');
     const external={...JSON.parse(fs.readFileSync(copy)),name:'fictional-external'};fs.writeFileSync(copy,JSON.stringify(external));
     await page.evaluate(()=>{data.name='fictional-my-edit';markDirty();});
-    acceptConfirm=false;await page.locator('#saveBtn').click();await page.locator('#saveOverwriteBtn').click();
+    acceptConfirm=false;await setConfirmAnswer(page,false);await page.locator('#saveBtn').click();await page.locator('#saveOverwriteBtn').click();
     await page.waitForFunction(()=>!saving);
     assert.equal(await page.evaluate(()=>dirty),true);assert.equal(JSON.parse(fs.readFileSync(copy)).name,'fictional-external');
-    acceptConfirm=true;await page.locator('#saveOverwriteBtn').click();await page.waitForFunction(()=>!saving&&!dirty);
+    acceptConfirm=true;await setConfirmAnswer(page,true);await page.locator('#saveOverwriteBtn').click();await page.waitForFunction(()=>!saving&&!dirty);
     assert.equal(JSON.parse(fs.readFileSync(copy)).name,'fictional-my-edit');
     check('外部更新を検出しキャンセル時は実ファイルと作業中データを保持');
     await page.evaluate(()=>{data.name='fictional-cancelled';markDirty();});
