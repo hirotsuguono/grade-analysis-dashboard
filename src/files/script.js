@@ -3961,8 +3961,17 @@ function reportImportFailure(err) {
 }
 
 // テンプレートからテストを取込
+// True (and tells the user) when another JSON was opened while an import was waiting for confirmation.
+function importDataChanged(token) {
+  if (token === activeDataToken) return false;
+  showMessage('確認の間に別のデータが開かれたため、取り込みを中止しました。必要ならExcelを読み込み直してください。');
+  return true;
+}
+
 async function importTestTemplate(file) {
   const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
+  // The import is matched against the roster open now; drop it if another JSON is opened before it is confirmed.
+  const token = activeDataToken;
   const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['② 点数入力', '新規テスト'], { rejectCellErrors: true });
   const settingsNames = wb.SheetNames.filter(n => ['① テスト設定', 'テスト設定'].includes(n));
   if (settingsNames.length > 1) { showMessage('テスト設定のシートが複数あります。1枚にしてください。'); return; }
@@ -3977,6 +3986,7 @@ async function importTestTemplate(file) {
   if (!name || !subject) { showMessage('テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。'); return; }
   if (data.tests.some((t) => t.name === name && t.subject === subject)) {
     if (!(await askConfirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
+    if (importDataChanged(token)) return;
   }
 
   const header = rows[headerIdx] || [];
@@ -4083,7 +4093,7 @@ async function importTestTemplate(file) {
     `問題：${questions.length}問 ／ 分野：${domains.length}\n` +
     `点数を取り込む生徒：${newScores.length}名（うち欠席 ${absentCount}名）\n` +
     '空欄は未入力のままです。既存テストの点数は変更しません。', { title: 'テストを取り込みますか？', okLabel: '取り込む' });
-  if (!ok) return;
+  if (!ok || importDataChanged(token)) return;
 
   data.tests.push(test);
   data.scores.push(...newScores);
@@ -4110,6 +4120,8 @@ async function issueMetricTemplate() {
 // テンプレートから指標を取込（複数列対応）
 async function importMetricTemplate(file) {
   const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
+  // The import is matched against the roster open now; drop it if another JSON is opened before it is confirmed.
+  const token = activeDataToken;
   const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['指標'], { rejectCellErrors: true });
   const { plans, errors } = window.GD_IMPORT.parseMetricRows(rows, data.students, data.metrics);
   if (errors.length) {
@@ -4130,7 +4142,7 @@ async function importMetricTemplate(file) {
     '空欄は未回答のままとし、登録済みの値を消しません。' +
     `\n\n※「5段階アンケート」はカイ二乗検定・クロス集計が使えます。\n` +
     `　種類は取込後、指標名の横の表示で確認できます。`, { title: '指標を取り込みますか？', okLabel: '取り込む' });
-  if (!ok) return;
+  if (!ok || importDataChanged(token)) return;
 
   // Look at existing IDs as well as this batch; an ID must survive JSON validation.
   const occupiedIds = new Set(data.metrics.map(m => m.id));

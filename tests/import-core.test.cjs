@@ -122,6 +122,19 @@ test('unknown or invalid metric rows abort all mutations; valid import requires 
   await h.api.importMetricTemplate(fileFromSheets([['記入例', metricRows()], ['指標', metricRows()]]));
   assert.equal(original.metrics[0].values.s1, 0); assert.equal(original.metrics[0].values.s2, 20);
 });
+test('an import confirmed after another JSON was opened is dropped without touching the new data', async () => {
+  for (const kind of ['metric', 'test']) {
+    const h = harness(), d = dataset(); h.api.setData(d);
+    // Opening another JSON while the confirmation is shown advances the dataset token.
+    h.context.confirm = message => { h.confirms.push(message); vm.runInContext('activeDataToken++', h.context); return true; };
+    const before = JSON.stringify(d);
+    if (kind === 'metric') await h.api.importMetricTemplate(fileFromSheets([['指標', metricRows()]]));
+    else await h.api.importTestTemplate(fileFromSheets([['新規テスト', splitTestRows()]]));
+    assert.equal(h.confirms.length, 1, kind + ' import must ask once');
+    assert.equal(JSON.stringify(d), before, kind + ' import must not change the newly opened data');
+    assert.match(h.alerts.at(-1), /別のデータが開かれたため、取り込みを中止しました/);
+  }
+});
 test('test import preserves zero and missing question scores; no record for all-blank pupil', async () => {
   const h = harness(), d = dataset(); h.api.setData(d);
   await h.api.importTestTemplate(fileFromSheets([['新規テスト', testRows()]]));
