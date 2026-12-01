@@ -1,9 +1,12 @@
 'use strict';
-// The app's own message dialog replaces alert() in expected situations. Browser tests record and
-// close it the way they record and accept native dialogs, using the same button a user presses.
+// The app's own message dialog replaces alert() and its confirmation dialog replaces confirm() in
+// expected situations. Browser tests record and answer them the way they record and accept native
+// dialogs, using the same buttons a user presses. window.__appConfirmAnswer = false cancels confirmations.
 function recordAppMessages() {
   window.__appMessages = [];
   window.__appNotices = [];
+  window.__appConfirms = [];
+  window.__appConfirmAnswer = true;
   const text = (root, selector) => root.querySelector(selector)?.textContent || '';
   new MutationObserver(records => {
     for (const { target, attributeName } of records) {
@@ -11,6 +14,10 @@ function recordAppMessages() {
         window.__appMessages.push({ title: text(target, '#appMessageTitle'), text: text(target, '#appMessageBody'), tone: target.dataset.tone });
         // Close before control returns to the test, as an accepted native alert would be.
         target.querySelector('#appMessageClose')?.click();
+      } else if (target.id === 'appConfirmDialog' && attributeName === 'open' && target.open) {
+        window.__appConfirms.push({ title: text(target, '#appConfirmTitle'), text: text(target, '#appConfirmBody'), tone: target.dataset.tone });
+        // Answer before control returns to the test, as an accepted or dismissed native confirm would be.
+        target.querySelector(window.__appConfirmAnswer ? '#appConfirmOk' : '#appConfirmCancel')?.click();
       } else if (target.id === 'appNotice' && attributeName === 'hidden' && !target.hidden) {
         window.__appNotices.push({ title: text(target, '.app-notice-title'), text: text(target, '.app-notice-body') });
       }
@@ -19,6 +26,8 @@ function recordAppMessages() {
 }
 
 const messages = page => page.evaluate(() => window.__appMessages.map(m => m.text));
+const confirms = page => page.evaluate(() => window.__appConfirms.map(m => m.text));
+const setConfirmAnswer = (page, accept) => page.evaluate(value => { window.__appConfirmAnswer = value; }, accept);
 const notices = page => page.evaluate(() => window.__appNotices.map(m => `${m.title}\n${m.text}`));
 
 // Runs an action and resolves with the first app message it shows.
@@ -31,4 +40,4 @@ async function expectAppMessage(page, action, pattern) {
   return message;
 }
 
-module.exports = { recordAppMessages, messages, notices, expectAppMessage };
+module.exports = { recordAppMessages, messages, notices, confirms, setConfirmAnswer, expectAppMessage };

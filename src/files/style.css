@@ -972,11 +972,10 @@ dialog[open] {
 }
 
 /* 応答するまで先に進めない画面（モーダル）が開いている間は、背景のページをスクロールさせない。
-   スクロールバーの幅は常に確保して、開閉でページが横にずれないようにする。
-   画面の中身が長い場合は、画面の中だけスクロールできる。 */
+   消えたスクロールバーの幅（notify.js が --page-scrollbar-width に記録）だけ右に余白を足し、
+   開閉でページが横にずれないようにする。画面の中身が長い場合は、画面の中だけスクロールできる。 */
 @media screen {
-  html { scrollbar-gutter: stable; }
-  html:has(dialog:modal) { overflow: hidden; }
+  html:has(dialog:modal) { overflow: hidden; padding-right: var(--page-scrollbar-width, 0px); }
 }
 
 dialog:modal {
@@ -2298,6 +2297,13 @@ input[type=checkbox] { width: 20px; height:20px; accent-color: #2458a6; }
   background: var(--warn);
 }
 .app-message[data-tone="info"] .app-message-title::before { content: 'i'; background: var(--primary); }
+/* 確認画面：削除は赤、破棄・上書きは注意の色、通常の確認は青 */
+.app-confirm[data-tone="danger"] .app-message-title::before { content: '!'; background: var(--danger); }
+.app-confirm[data-tone="warning"] .app-message-title::before { content: '!'; background: var(--warn); }
+.app-confirm[data-tone="info"] .app-message-title::before { content: '?'; background: var(--primary); }
+.btn-danger { background: #b3261e; color: #fff; border-color: #b3261e; }
+.btn-danger:not(:disabled):hover { background: #8c1d18; border-color: #8c1d18; }
+.btn-danger:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.3); }
 .app-message[data-tone="success"] .app-message-title::before { content: '✓'; background: var(--accent); }
 .app-message-body {
   white-space: pre-line;

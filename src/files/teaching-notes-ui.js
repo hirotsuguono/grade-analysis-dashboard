@@ -3,6 +3,9 @@
   const core = window.GD_TEACHING;
   if (!core) return;
   const byId = id => document.getElementById(id);
+  // Uses the app's confirmation dialog through script.js; falls back to confirm() when it is not loaded.
+  const confirmThenSafe = (text, options, proceed) => typeof confirmThen === 'function'
+    ? confirmThen(text, options, proceed) : (confirm(text) ? proceed() : undefined);
   const ids = {date:'teachingDate',observation:'teachingObservation',plan:'teachingPlan',reflection:'teachingReflection'};
   let state = {signature:null,target:null,id:null,page:0,filter:'all'};
   const list = () => data?.teachingNotes || [];
@@ -106,12 +109,13 @@
         history();
         byId('teachingDate').focus();
       },note.id));
-      const remove = button('削除',() => {
-        if (!confirm('この指導メモを削除しますか？編集中の内容も削除します。JSONへ保存する前なら、保存済みのJSONから戻せます。')) return;
-        core.remove(data,note.id); markDirty();
-        if (state.id === note.id) { state.id = null; state.target = defaultTarget(); editor(); }
-        history(); label(); message('メモを削除しました。'); byId('teachingNew').focus();
-      },note.id);
+      const remove = button('削除',() => confirmThenSafe('この指導メモを削除しますか？編集中の内容も削除します。JSONへ保存する前なら、保存済みのJSONから戻せます。',
+        { title: '指導メモを削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
+          if (!list().some(n => n.id === note.id)) return;
+          core.remove(data,note.id); markDirty();
+          if (state.id === note.id) { state.id = null; state.target = defaultTarget(); editor(); }
+          history(); label(); message('メモを削除しました。'); byId('teachingNew').focus();
+        }),note.id);
       remove.classList.add('teaching-delete'); actions.append(remove); item.append(actions);
       wrap.append(item);
     }
@@ -170,9 +174,12 @@
     state.id = null; editor(); history(); message('新しい記録です。前の書きかけは履歴に残しています。'); byId('teachingDate').focus();
   };
   byId('teachingDiscard').onclick = () => {
-    const note = selected(); if (!note || !confirm('編集中の内容を破棄しますか？記録済みの本文は保持します。')) return;
-    core.discard(data,note.id); if (note.status === 'draft') state.id = null;
-    markDirty(); editor(); history(); message('編集中の内容を破棄しました。');
+    const note = selected(); if (!note) return;
+    return confirmThenSafe('編集中の内容を破棄しますか？記録済みの本文は保持します。', { title: '編集中の内容を破棄しますか？', okLabel: '破棄する', tone: 'warning' }, () => {
+      if (!list().some(n => n.id === note.id)) return;
+      core.discard(data,note.id); if (note.status === 'draft') state.id = null;
+      markDirty(); editor(); history(); message('編集中の内容を破棄しました。');
+    });
   };
   byId('teachingHistoryScope').onchange = event => { state.filter = event.target.value; state.page = 0; history(); };
   byId('teachingPrev').onclick = () => { state.page = Math.max(0,state.page-1); history(); };

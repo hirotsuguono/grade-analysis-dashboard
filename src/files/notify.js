@@ -1,8 +1,9 @@
-/* In-app messages for situations the app expects. Unexpected failures keep the browser's alert(). */
+/* In-app messages and confirmations for situations the app expects. Unexpected failures keep the browser's alert(). */
 (function (root) {
   'use strict';
   const doc = root.document;
   let dialog = null, notice = null, returnFocus = null;
+  let confirmDialog = null, pendingConfirm = null;
   const queue = [];
 
   function canUseDialog() {
@@ -111,7 +112,84 @@
 
   function clearNotice() { if (notice) notice.hidden = true; }
 
-  const api = { message, notify, clearNotice };
+  function buildConfirm() {
+    const el = doc.createElement('dialog');
+    el.id = 'appConfirmDialog';
+    el.className = 'app-message app-confirm';
+    el.setAttribute('aria-labelledby', 'appConfirmTitle');
+    el.setAttribute('aria-describedby', 'appConfirmBody');
+    el.innerHTML = '<div class="dialog-form">' +
+      '<h2 id="appConfirmTitle" class="app-message-title"></h2>' +
+      '<div id="appConfirmBody" class="app-message-body"></div>' +
+      '<div class="dialog-actions">' +
+      '<button type="button" class="btn btn-ghost" id="appConfirmCancel"></button>' +
+      '<button type="button" class="btn btn-primary" id="appConfirmOk"></button>' +
+      '</div></div>';
+    el.querySelector('#appConfirmOk').addEventListener('click', () => answer(true));
+    el.querySelector('#appConfirmCancel').addEventListener('click', () => answer(false));
+    // Escape means "cancel", the same as a native confirm().
+    el.addEventListener('cancel', (event) => { event.preventDefault(); answer(false); });
+    doc.body.appendChild(el);
+    return el;
+  }
+
+  function answer(ok) {
+    if (!confirmDialog?.open || !pendingConfirm) return;
+    const { resolve, focusBack } = pendingConfirm;
+    pendingConfirm = null;
+    confirmDialog.close();
+    try { if (focusBack?.isConnected) focusBack.focus({ preventScroll: true }); } catch { /* focus target may be gone */ }
+    resolve(ok);
+  }
+
+  // Modal yes/no question. Resolves true only when the user chooses the OK button.
+  // tone: 'danger' (deleting), 'warning' (discarding or overwriting) or 'info' (a normal next step).
+  // For danger and warning the cancel button gets focus, so Enter alone never destroys data.
+  function confirm(text, options = {}) {
+    text = String(text ?? '');
+    if (!canUseDialog()) return Promise.resolve(!!root.confirm(text));
+    try {
+      confirmDialog ||= buildConfirm();
+      // One question at a time; a second request while one is open is treated as cancelled.
+      if (confirmDialog.open) return Promise.resolve(false);
+      const tone = ['danger', 'warning', 'info'].includes(options.tone) ? options.tone : 'info';
+      confirmDialog.dataset.tone = tone;
+      confirmDialog.querySelector('#appConfirmTitle').textContent = options.title || '確認してください';
+      confirmDialog.querySelector('#appConfirmBody').textContent = text;
+      const ok = confirmDialog.querySelector('#appConfirmOk');
+      ok.textContent = options.okLabel || 'OK';
+      ok.className = tone === 'danger' ? 'btn btn-danger' : 'btn btn-primary';
+      confirmDialog.querySelector('#appConfirmCancel').textContent = options.cancelLabel || 'キャンセル';
+      const active = doc.activeElement;
+      const focusBack = active && active !== doc.body && !confirmDialog.contains(active) ? active : null;
+      const result = new Promise((resolve) => { pendingConfirm = { resolve, focusBack }; });
+      confirmDialog.showModal();
+      confirmDialog.querySelector(tone === 'info' ? '#appConfirmOk' : '#appConfirmCancel').focus();
+      return result;
+    } catch {
+      pendingConfirm = null;
+      return Promise.resolve(!!root.confirm(text));
+    }
+  }
+
+  // While a modal dialog is open, CSS hides the page scrollbar to stop background scrolling.
+  // Record the scrollbar's width while no modal is open, so CSS can pad the page by the same amount
+  // and nothing shifts sideways. (scrollbar-gutter is not reliable on the root element.)
+  function trackScrollbarWidth() {
+    const html = doc?.documentElement;
+    if (!html || typeof root.innerWidth !== 'number') return;
+    const modalOpen = () => { try { return !!doc.querySelector('dialog:modal'); } catch { return !!doc.querySelector('dialog[open]'); } };
+    const update = () => {
+      if (modalOpen()) return;
+      html.style.setProperty('--page-scrollbar-width', Math.max(0, root.innerWidth - html.clientWidth) + 'px');
+    };
+    update();
+    root.addEventListener?.('resize', update);
+    if (typeof root.ResizeObserver === 'function') new root.ResizeObserver(update).observe(html);
+  }
+  try { trackScrollbarWidth(); } catch { /* without it the page may shift by the scrollbar width */ }
+
+  const api = { message, notify, clearNotice, confirm };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.GD_NOTIFY = api;
 })(typeof window !== 'undefined' ? window : globalThis);
