@@ -579,9 +579,17 @@
       schoolStatus: school !== null ? 'observed' : schoolStatus, referenceStatus: reference !== null ? 'observed' : referenceStatus };
   }
 
+  const invalid = errors => ({ status: 'blocked', reasons: [{ code: 'invalidData', message: errors.join('\n') }], notices: [], differences: null });
   function compare(data, selection) {
     const errors = validate(data);
-    if (errors.length) return { status: 'blocked', reasons: [{ code: 'invalidData', message: errors.join('\n') }], notices: [], differences: null };
+    return errors.length ? invalid(errors) : compareValid(data, selection);
+  }
+  // Validates the dataset once for many selections; whole-dataset validation per row is too slow for long waves.
+  function compareMany(data, selections) {
+    const errors = validate(data);
+    return selections.map(selection => errors.length ? invalid(errors) : compareValid(data, selection));
+  }
+  function compareValid(data, selection) {
     const reasons = [], notices = [];
     let status = 'comparable';
     const reason = (level, code, message) => {
@@ -691,5 +699,5 @@
     }
     return answer;
   }
-  return Object.freeze({ limits, statuses, empty, validate, compare, resultKey, isDefinitionCompletion });
+  return Object.freeze({ limits, statuses, empty, validate, compare, compareMany, resultKey, isDefinitionCompletion });
 });

@@ -350,6 +350,16 @@ test('unentered and unavailable responses remain distinct; question-only input c
   const stored = state.apply(data, state.prepareSchool(data, payload)).surveys;
   assert.equal(core.compare(stored, { waveId: 'wave', resultId: result.id, referenceId: 'r1' }).status, 'referenceOnly');
 });
+test('compareMany validates once and matches compare for each selection', () => {
+  const data = dataset(true), payload = individualPayload(data), stored = state.apply(data, state.prepareSchool(data, payload)).surveys;
+  const selections = [...payload.results.map(r => ({ waveId: 'wave', resultId: r.id, referenceId: 'r1' })), { waveId: 'wave', resultId: 'missing', referenceId: 'r1' }];
+  assert.deepEqual(core.compareMany(stored, selections), selections.map(selection => core.compare(stored, selection)));
+  assert.deepEqual(core.compareMany(stored, []), []);
+  const broken = clone(stored); broken.waves[0].results[0].instrumentId = 'missing-instrument';
+  const blocked = core.compareMany(broken, selections);
+  assert.ok(blocked.every(r => r.status === 'blocked' && r.reasons[0].code === 'invalidData'));
+  assert.deepEqual(blocked, selections.map(selection => core.compare(broken, selection)));
+});
 test('school ownership is independent from all-owner national data and cohort grade affects comparison', () => {
   const data = dataset(true); data.references[0].ownership = 'all'; data.waves[0].participants[0].grade = 2;
   const payload = individualPayload(data), result = payload.results.find(r => r.type === 'distribution');

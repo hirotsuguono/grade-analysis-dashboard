@@ -711,10 +711,9 @@
   // largest gap and that gap. Option meanings (which answers are "positive") are not in the data, so the
   // row shows the answer whose share differs most rather than a combined score.
   const answered = option => !option.responseStatus || option.responseStatus === 'answered';
-  function overviewRow(data, key, ref, wave) {
+  const selectionFor = ref => ({ instrumentId: ref.instrumentId, type: ref.type, ...(ref.subjectInstrumentId ? { subjectInstrumentId: ref.subjectInstrumentId } : {}) });
+  function overviewRow(data, key, ref, school, comparison) {
     const item = instrument(data, ref.instrumentId);
-    const school = root.GD_SURVEY_STATE.getLatest(data, wave.id, { instrumentId: ref.instrumentId, type: ref.type, ...(ref.subjectInstrumentId ? { subjectInstrumentId: ref.subjectInstrumentId } : {}) });
-    const comparison = resultStatus(school, ref);
     const row = { key, ref, item, school, status: school ? comparison.status : 'missing', label: '', own: '', other: '', gap: null, unit: '' };
     if (comparison.status !== 'comparable' || !school) return row;
     if (ref.type === 'distribution') {
@@ -740,14 +739,21 @@
     if (section.hidden) return;
     const grouped = new Map();
     for (const ref of availableReferences()) { const key = keyFor(ref); if (!grouped.has(key)) grouped.set(key, ref); }
-    const all = [...grouped].map(([key, ref]) => overviewRow(data, key, ref, wave));
-    const rows = all.filter(row => row.ref.type === 'distribution' || row.ref.type === 'summary');
+    // Fetch the wave's latest results and validate the dataset once, not once per question.
+    const resultKey = root.GD_SURVEY.resultKey, latest = new Map();
+    for (const result of root.GD_SURVEY_STATE.getLatest(data, wave.id)) if (!latest.has(resultKey(result))) latest.set(resultKey(result), result);
+    const entries = [...grouped].map(([key, ref]) => ({ key, ref, school: latest.get(resultKey(selectionFor(ref))) || null }));
+    const listed = ref => ref.type === 'distribution' || ref.type === 'summary';
+    const withSchool = entries.filter(entry => entry.school && listed(entry.ref));
+    const compared = new Map(root.GD_SURVEY.compareMany(data, withSchool.map(entry => ({ waveId: wave.id, resultId: entry.school.id, referenceId: entry.ref.id })))
+      .map((comparison, index) => [withSchool[index], comparison]));
+    const rows = entries.filter(entry => listed(entry.ref)).map(entry => overviewRow(data, entry.key, entry.ref, entry.school, compared.get(entry) || resultStatus(null, entry.ref)));
     const sort = byId('surveyOverviewSort').value;
     const codeOrder = row => String(row.item?.code || '');
     rows.sort((a, b) => sort === 'gap' && (numeric(a.gap) || numeric(b.gap))
       ? (numeric(b.gap) ? Math.abs(b.gap) : -1) - (numeric(a.gap) ? Math.abs(a.gap) : -1) || codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true })
       : codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true }));
-    const counted = rows.filter(row => numeric(row.gap)).length, skipped = all.length - rows.length;
+    const counted = rows.filter(row => numeric(row.gap)).length, skipped = entries.length - rows.length;
     const benchmark = rows[0]?.ref ? rows[0].ref.geography.label + '・' + display(rows[0].ref.ownership) : '全国';
     byId('surveyOverviewNote').textContent = '差は「自校 − ' + benchmark + '」です。回答の分布は、自校と比較先で割合の差が最も大きい回答を示します（その他・無回答を除く）。'
       + ' 差を出せた質問 ' + counted + ' / ' + rows.length + '件。' + (skipped ? ' 回答別の教科平均・クロス表（' + skipped + '件）は下の詳しい画面で確認できます。' : '')
