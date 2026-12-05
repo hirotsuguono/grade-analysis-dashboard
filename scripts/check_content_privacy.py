@@ -15,18 +15,26 @@ from check_commit_email import NOREPLY
 EMAIL = re.compile(rb"[A-Za-z0-9.!#$%&*+/=?^_`{|}~\[\]-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}(?![A-Za-z0-9.-])")
 
 ROOT = Path(__file__).resolve().parent.parent
+# The project's published contact address, reviewed by the maintainer. Only its SHA-256 is kept here, and it is
+# accepted only in the user-facing pages that print it (README and the guide, in the source tree and in the ZIP).
+PUBLIC_CONTACTS = {'10152c652ce25d809a3963ae5528207c87310e1d761956bc323bd39d16eb7428'}
+PUBLIC_CONTACT_SOURCES = {'README.md', 'src/files/manual.html'}
+PUBLIC_CONTACT_RUNTIME = {'files/manual.html'}
 CREDENTIAL = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b')
 
 
-def check_bytes(data, location, runtime_path=None):
+def check_bytes(data, location, runtime_path=None, source_path=None):
     if CREDENTIAL.search(data):
         raise ValueError(location + ': possible credential (value withheld)')
     # Full bytes are still scanned. Upstream copyright/contact addresses are intentional;
     # an exact reviewed checksum is required before allowing them, including inside ZIPs.
     third_party = runtime_path in VENDOR and hashlib.sha256(data).hexdigest() == VENDOR[runtime_path]
+    contact_page = runtime_path in PUBLIC_CONTACT_RUNTIME or source_path in PUBLIC_CONTACT_SOURCES
     for email in EMAIL.findall(data):
         email = email.rstrip(b'.').lower()
         if NOREPLY.fullmatch(email) or email.endswith(b'.invalid') or third_party:
+            continue
+        if contact_page and hashlib.sha256(email).hexdigest() in PUBLIC_CONTACTS:
             continue
         raise ValueError(location + ': unreviewed email address (value withheld)')
 
@@ -41,7 +49,7 @@ def check_file(data, name):
                 check_bytes(archive.read(entry), name + ' entry', runtime)
     else:
         runtime = name.removeprefix('src/') if name.startswith('src/') else None
-        check_bytes(data, name, runtime)
+        check_bytes(data, name, runtime, name)
 
 
 def main():

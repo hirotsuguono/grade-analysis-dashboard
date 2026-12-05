@@ -1,0 +1,91 @@
+'use strict';
+const assert = require('node:assert/strict');
+const ExcelJS = require('../src/files/vendor/exceljs.min.js');
+const fixtures = require('./survey-fixtures.cjs');
+
+// The comparison step lists every question of the selected survey wave with the answer whose share differs
+// most from the benchmark, sorted by the size of that gap, and opens the detailed view from each row.
+module.exports = async (parent, fixture) => {
+  const context = await parent.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, acceptDownloads: true, reducedMotion: 'reduce' });
+  await context.addInitScript(() => {
+    delete window.showOpenFilePicker;
+    try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {}
+  });
+  await context.setOffline(true);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const go = step => page.locator('.survey-workflow [data-survey-go="' + step + '"]').click();
+  const readDownload = async event => { const d = await event, chunks = []; for await (const c of await d.createReadStream()) chunks.push(c); return Buffer.concat(chunks); };
+  try {
+    await page.goto(parent.url());
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-overview.json', null), fixture);
+    await page.locator('[data-tab="survey"]').click();
+    await page.locator('#surveyOfficialInput').setInputFiles([402, 424].map(kind => ({ name: `fictional-${kind}.xlsx`, mimeType: xlsxType, buffer: Buffer.from(fixtures.officialBuffer(kind)) })));
+    await page.locator('#surveyOfficialApplyBtn').waitFor({ state: 'visible', timeout: 60000 });
+    await page.locator('#surveyOfficialApplyBtn').click();
+    await page.waitForFunction(() => data.surveys?.sources.length >= 1);
+
+    // National data only: there is no school result, so there is no overview.
+    await go('compare');
+    assert.equal(await page.locator('#surveyOverview').isVisible(), false);
+
+    // A wave with three questions entered as school counts.
+    await go('school');
+    const boxes = page.locator('#surveyWaveItems input[type=checkbox]');
+    for (let i = 0; i < 3; i++) await boxes.nth(i).check();
+    await page.locator('[data-survey-input-kind="aggregate"]').check();
+    if (!await page.locator('#surveyWaveSettings').evaluate(el => el.open)) await page.locator('#surveyWaveSettings summary').click();
+    await page.locator('#surveyWaveDate').fill('2026-05-20');
+    await page.locator('#surveyAdministration').selectOption('official');
+    await page.locator('#surveyAggregateMode').selectOption('count');
+    await page.locator('#surveyWaveOwnership').selectOption('public');
+    const event = page.waitForEvent('download');
+    await page.locator('#surveyCreateWaveBtn').click();
+    const book = new ExcelJS.Workbook(); await book.xlsx.load(await readDownload(event));
+    const sheet = book.getWorksheet('集計入力');
+    // Per question: total, option A, option B, other, no response. Fictional national shares are A 30%, B 50%.
+    const counts = [[20, 7, 11, 1, 1], [20, 16, 2, 1, 1], [20, 9, 9, 1, 1]];
+    let q = -1, k = 0, last = null;
+    for (let row = 2; row <= sheet.rowCount; row++) {
+      const code = String(sheet.getCell(row, 1).value ?? '');
+      if (code !== last) { q++; k = 0; last = code; }
+      sheet.getCell(row, 6).value = counts[q][k++];
+    }
+    await go('compare');
+    await page.locator('#surveySchoolInput').setInputFiles({ name: 'fictional-school-overview.xlsx', mimeType: xlsxType, buffer: Buffer.from(await book.xlsx.writeBuffer()) });
+    await page.locator('#surveySchoolApplyBtn').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.getElementById('surveySchoolApplyBtn').disabled);
+    await page.locator('#surveySchoolApplyBtn').click();
+
+    const overview = page.locator('#surveyOverview');
+    await overview.waitFor({ state: 'visible' });
+    const rows = () => page.locator('#surveyOverviewTable tbody tr').evaluateAll(trs => trs.map(tr => ({
+      question: tr.querySelector('th strong').textContent, status: tr.dataset.status,
+      answer: tr.cells[2].textContent, own: tr.cells[3].textContent, other: tr.cells[4].textContent, gap: tr.querySelector('.survey-gap-text').textContent,
+    })));
+    // Largest gap first: question 2 (A 80% vs 30%), question 3 (A 45% vs 30%), question 1 (A 35% vs 30%).
+    assert.deepEqual(await rows(), [
+      { question: '質問2', status: 'comparable', answer: '架空の選択肢A', own: '80.0%', other: '30.0%', gap: '+50.0 pt' },
+      { question: '質問3', status: 'comparable', answer: '架空の選択肢A', own: '45.0%', other: '30.0%', gap: '+15.0 pt' },
+      { question: '質問1', status: 'comparable', answer: '架空の選択肢A', own: '35.0%', other: '30.0%', gap: '+5.0 pt' },
+    ]);
+    assert.match(await page.locator('#surveyOverviewNote').textContent(), /差を出せた質問 3 \/ 3件/);
+
+    await page.locator('#surveyOverviewSort').selectOption('code');
+    assert.deepEqual((await rows()).map(row => row.question), ['質問1', '質問2', '質問3']);
+
+    // A row opens the detailed view of that question and moves focus to its title.
+    await page.locator('#surveyOverviewTable tbody tr').nth(1).locator('button').click();
+    assert.match(await page.locator('#surveyResultTitle').textContent(), /架空の質問2について/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'surveyResultTitle');
+    assert.equal(await page.locator('#surveyQuestionList [aria-pressed="true"]').textContent().then(t => t.includes('架空の質問2')), true);
+
+    // Switching back to national data only hides the overview again.
+    await page.locator('#surveyWaveSelect').selectOption('');
+    assert.equal(await overview.isVisible(), false);
+    assert.deepEqual(errors, []);
+    console.log('PASS survey difference overview: gap ranking, code order, open detail, hidden without a school wave');
+  } finally { await context.close(); }
+};

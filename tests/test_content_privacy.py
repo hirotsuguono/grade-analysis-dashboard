@@ -37,6 +37,21 @@ class ContentPrivacyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'withheld'):
             privacy.check_file(content.getvalue(), 'synthetic.zip')
 
+    def test_public_contact_only_in_contact_pages(self):
+        import hashlib
+        root = Path(__file__).resolve().parents[1]
+        found = [e.rstrip(b'.').lower() for e in privacy.EMAIL.findall((root / 'README.md').read_bytes())]
+        contact = next(e for e in found if hashlib.sha256(e).hexdigest() in privacy.PUBLIC_CONTACTS)
+        other = ('synthetic-private' + '@' + 'school.example.org').encode()
+        privacy.check_file(b'<p>' + contact + b'</p>', 'src/files/manual.html')
+        privacy.check_file(b'contact: ' + contact, 'README.md')
+        privacy.check_bytes(contact, 'synthetic.zip entry', 'files/manual.html')
+        for data, name in [(contact, 'src/files/script.js'), (contact, 'tests/fixture.json'), (contact + b' ' + other, 'src/files/manual.html'), (other, 'README.md')]:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'withheld'):
+                privacy.check_file(data, name)
+        with self.assertRaisesRegex(ValueError, 'withheld'):
+            privacy.check_bytes(contact, 'synthetic.zip entry', 'files/script.js')
+
     def test_upstream_contacts_require_exact_reviewed_bytes(self):
         root = Path(__file__).resolve().parents[1]
         name = 'files/vendor/exceljs.BUNDLED-LICENSES.txt'

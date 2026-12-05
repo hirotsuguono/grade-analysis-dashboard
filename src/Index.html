@@ -40,7 +40,7 @@
       <a class="help-link" href="files/manual.html">使い方ガイド</a>
       <span class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></span>
       <button type="button" class="role-switch" id="roleBtn" role="switch" aria-checked="false" disabled title="クリックで管理者モードに切り替え"><span class="role-switch-label">管理者モード</span><span class="role-switch-track" aria-hidden="true"><span class="role-switch-thumb"></span></span><span class="role-switch-state" id="roleSwitchState" aria-hidden="true">オフ</span></button>
-      <button class="btn btn-ghost" id="settingsBtn" disabled hidden>設定</button>
+      <button class="btn btn-ghost" id="settingsBtn" disabled hidden title="支援（RTI）のTier判定に使う得点率。概要・個人推移の比較にも反映されます">しきい値の設定</button>
       <button class="btn btn-ghost" id="backupBtn" disabled title="日付つきの控えをダウンロード">バックアップ</button>
       <button class="btn btn-ghost admin-only" id="rosterBtn" disabled>名簿管理</button>
       <button class="btn btn-ghost" id="startFirstHeader">新しく作成</button>
@@ -603,6 +603,14 @@
           <button type="button" class="btn btn-primary" id="surveySchoolApplyBtn" hidden disabled>自校の結果を反映して比較</button>
         </details>
         <button type="button" class="btn btn-ghost btn-sm" id="surveyNationalPreviewBtn" aria-controls="surveyComparisonWorkspace" aria-expanded="false" hidden>選んだ質問の全国値を見る</button>
+        <section id="surveyOverview" class="survey-overview" hidden aria-labelledby="surveyOverviewTitle">
+          <div class="survey-overview-head">
+            <h3 id="surveyOverviewTitle" tabindex="-1">全国との差の一覧</h3>
+            <label>並べ方<select id="surveyOverviewSort" autocomplete="off" translate="no"><option value="gap">差の大きい順</option><option value="code">質問番号順</option></select></label>
+          </div>
+          <p id="surveyOverviewNote" class="survey-small"></p>
+          <div id="surveyOverviewTable" class="table-wrap survey-overview-table" tabindex="0" role="region" aria-label="質問ごとの全国との差"></div>
+        </section>
         <div id="surveyComparisonWorkspace" class="survey-comparison-workspace" hidden>
           <aside class="survey-question-sidebar" aria-labelledby="surveyQuestionsTitle">
             <h3 id="surveyQuestionsTitle">質問・教科を選ぶ</h3>
@@ -782,7 +790,7 @@
   <!-- 設定ダイアログ（管理者） -->
   <dialog id="settingsDialog">
     <form class="dialog-form" id="settingsForm">
-      <h2>設定（管理者）</h2>
+      <h2>しきい値の設定（管理者）</h2>
 
       <h4>RTI しきい値（得点率%）</h4>
       <div class="form-row form-row-2">
