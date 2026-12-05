@@ -40,7 +40,7 @@
       <a class="help-link" href="files/manual.html">使い方ガイド</a>
       <span class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></span>
       <button type="button" class="role-switch" id="roleBtn" role="switch" aria-checked="false" disabled title="クリックで管理者モードに切り替え"><span class="role-switch-label">管理者モード</span><span class="role-switch-track" aria-hidden="true"><span class="role-switch-thumb"></span></span><span class="role-switch-state" id="roleSwitchState" aria-hidden="true">オフ</span></button>
-      <button class="btn btn-ghost" id="settingsBtn" disabled hidden>設定</button>
+      <button class="btn btn-ghost" id="settingsBtn" disabled hidden title="支援（RTI）のTier判定に使う得点率。概要・個人推移の比較にも反映されます">しきい値の設定</button>
       <button class="btn btn-ghost" id="backupBtn" disabled title="日付つきの控えをダウンロード">バックアップ</button>
       <button class="btn btn-ghost admin-only" id="rosterBtn" disabled>名簿管理</button>
       <button class="btn btn-ghost" id="startFirstHeader">新しく作成</button>
@@ -790,7 +790,7 @@
   <!-- 設定ダイアログ（管理者） -->
   <dialog id="settingsDialog">
     <form class="dialog-form" id="settingsForm">
-      <h2>設定（管理者）</h2>
+      <h2>しきい値の設定（管理者）</h2>
 
       <h4>RTI しきい値（得点率%）</h4>
       <div class="form-row form-row-2">
