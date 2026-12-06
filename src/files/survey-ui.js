@@ -188,6 +188,7 @@
     byId('surveyModeSwitchLabel').hidden = true;
     byId('surveyModeSwitch').checked = false;
     byId('surveyOfficialOpenBtn').disabled = !ready;
+    byId('surveyBundledBtn').disabled = !ready || !bundledSurvey();
     byId('surveyTemplateBtn').disabled = !ready || !currentWave();
     byId('surveySchoolOpenBtn').disabled = !ready || !currentWave();
   }
@@ -244,8 +245,8 @@
   }
   async function readOfficial(files) {
     if (!ready || workflowStep !== 'official' || !host.getData() || !files.length || byId('surveyOfficialOpenBtn').disabled) return;
-    const previous = officialPending, ticket = capture(), open = byId('surveyOfficialOpenBtn'), apply = byId('surveyOfficialApplyBtn');
-    open.disabled = apply.disabled = true;
+    const previous = officialPending, ticket = capture(), open = byId('surveyOfficialOpenBtn'), apply = byId('surveyOfficialApplyBtn'), bundled = byId('surveyBundledBtn');
+    open.disabled = apply.disabled = bundled.disabled = true;
     notify('公式Excelを読み取っています…');
     try {
       const options = { XLSX: root.XLSX, importedAt: stamp() };
@@ -285,7 +286,23 @@
       } else {
         previewError(byId('surveyOfficialPreview'), error); notify('公式Excelを追加できませんでした。', true);
       }
-    } finally { if (stillCurrent(ticket)) open.disabled = false; }
+    } finally { if (stillCurrent(ticket)) { open.disabled = false; bundled.disabled = !bundledSurvey(); } }
+  }
+  // The bundled official Excel files are the publisher's bytes, unchanged, so they go through the same
+  // importer as a manual upload and produce the same source fingerprints.
+  const bundledSurvey = () => Array.isArray(root.GD_BUNDLED_SURVEYS) ? root.GD_BUNDLED_SURVEYS[0] || null : null;
+  function bundledFiles(survey) {
+    return survey.files.map(file => {
+      const text = atob(file.base64.join('')), bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      return { fileName: file.fileName, bytes: bytes.buffer };
+    });
+  }
+  function readBundled() {
+    const survey = bundledSurvey();
+    if (!survey || byId('surveyBundledBtn').disabled) return;
+    try { readOfficial(bundledFiles(survey)); }
+    catch (_) { notify('収録済みの資料を読み込めませんでした。公式サイトからダウンロードして読み込んでください。', true); }
   }
   function applyOfficial() {
     if (!officialPending || !stillCurrent(officialPending.ticket)) { clearPreviews(); render(); notify('公式Excelを選び直してください。', true); return; }
@@ -1028,6 +1045,12 @@
     byId('surveyCsvMode').disabled = !csvReady;
     byId('surveyStartBtn').disabled = !ready;
     byId('surveyOfficialOpenBtn').disabled = !ready;
+    // With bundled files the manual download-and-upload path starts folded; without them it is the only path.
+    byId('surveyBundled').hidden = byId('surveyBundledSource').hidden = !bundledSurvey();
+    byId('surveyOfficialManual').open = !bundledSurvey();
+    byId('surveyOfficialManualHint').hidden = !bundledSurvey();
+    byId('surveyBundledBtn').disabled = !ready || !bundledSurvey();
+    byId('surveyBundledBtn').onclick = readBundled;
     byId('surveyStartBtn').onclick = () => { if (ready) host.startAggregate(); };
     bindFilePicker('surveyOfficialOpenBtn', 'surveyOfficialInput', readOfficial);
     bindFilePicker('surveySchoolOpenBtn', 'surveySchoolInput', files => readSchool(files[0]));
@@ -1035,7 +1058,9 @@
     byId('surveyCsvSchool').onchange = scheduleCsv;
     for (const id of ['surveyWaveDate', 'surveyWaveLabel', 'surveyWaveSchoolLabel', 'surveyWaveOwnership']) byId(id).addEventListener('input', () => { if (byId('surveyCsvMode').checked) scheduleCsv(); });
     for (const type of ['dragover', 'drop']) byId('panel-survey').addEventListener(type, event => {
-      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      if (workflowStep === 'official') byId('surveyOfficialManual').open = true;
     });
     byId('surveyOfficialApplyBtn').onclick = applyOfficial;
     byId('surveyOfficialClearBtn').onclick = () => { clearPreviews(); render(); notify(''); byId('surveyOfficialOpenBtn').focus(); };

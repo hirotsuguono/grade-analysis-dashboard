@@ -17,6 +17,7 @@ FILES = (
     'files/notify.js', 'files/import-core.js', 'files/roster-reassign.js', 'files/teaching-notes.js', 'files/teaching-notes-ui.js', 'files/paired-comparison.js', 'files/initial-import.js', 'files/onboarding.js', 'files/excel-templates.js',
     'files/manual.html', 'files/sample-data.json', 'files/sample-data.js', 'files/survey-core.js',
     'files/survey-state.js', 'files/survey-import.js', 'files/survey-templates.js', 'files/survey-csv.js', 'files/survey-ui.js', 'files/survey.css',
+    'files/national-survey-2026.js',
     'files/vendor/echarts.min.js', 'files/vendor/xlsx.full.min.js', 'files/vendor/exceljs.min.js',
     'files/vendor/echarts.LICENSE', 'files/vendor/echarts.NOTICE',
     'files/vendor/echarts.LICENSE-d3', 'files/vendor/zrender.LICENSE',
@@ -115,6 +116,9 @@ def payloads(source):
             'Sample names must be explicitly fictional')
     require(sample['settings']['adminPinHash'] is None and sample['interventions'] == [],
             'Sample must not contain a PIN or personal support records')
+    # Bundled official Excel files must decode to the reviewed bytes (publisher, URLs and SHA-256 in the generator).
+    from bundle_national_survey import RUNTIME_PATH, parse as parse_bundled_survey
+    parse_bundled_survey(data[RUNTIME_PATH])
     match = re.search(r'window\.GRADE_DASHBOARD_SAMPLE\s*=\s*(.*);\s*$',
                       data['files/sample-data.js'].decode('utf-8'), re.S)
     require(match is not None and json.loads(match.group(1)) == sample, 'Sample JSON/JS mismatch')
