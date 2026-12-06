@@ -24,6 +24,22 @@
 .survey-step h3 { margin:0 0 12px; font-size:18px; }
 .survey-step p { margin:8px 0 12px; }
 .survey-small { color:var(--text-sub); font-size:12px; line-height:1.7; }
+.survey-bundled { display:flex; align-items:center; justify-content:space-between; gap:12px 20px; margin:14px 0 6px; padding:14px 16px; border:1px solid #9cc7b6; border-radius:8px; background:#eef6f2; }
+.survey-bundled strong { display:block; color:#275945; }
+.survey-bundled p { margin:4px 0 0; }
+.survey-bundled .btn { flex:none; }
+.survey-route-label { display:inline-block; margin-bottom:4px; padding:1px 8px; border-radius:999px; background:#275945; color:white; font-size:11px; font-weight:700; }
+.survey-manual { margin:12px 0 0; border:1px solid var(--border-strong); border-radius:8px; background:white; }
+.survey-step .survey-manual > summary { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; padding:10px 16px; cursor:pointer; color:var(--primary-dark); font-size:14px; list-style:none; }
+.survey-step .survey-manual > summary::-webkit-details-marker { display:none; }
+.survey-step .survey-manual > summary::before { content:'＋'; font-weight:700; }
+.survey-step .survey-manual[open] > summary::before { content:'−'; }
+.survey-step .survey-manual > summary small { color:var(--text-sub); font-size:12px; font-weight:400; }
+.survey-manual > summary:focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:8px; }
+.survey-manual[open] > summary { border-bottom:1px solid var(--border); }
+.survey-manual > :not(summary) { margin-left:16px; margin-right:16px; }
+.survey-manual > :last-child { margin-bottom:14px; }
+.survey-manual > .survey-file-picker { width:calc(100% - 32px); }
 .survey-file-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:14px 0; }
 .survey-file-link { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:0 10px; padding:13px 15px; background:white; color:var(--text); border:1px solid var(--border-strong); border-radius:8px; text-decoration:none; }
 .survey-file-link:hover { border-color:var(--primary); background:var(--primary-light); }
@@ -156,6 +172,7 @@
   .survey-step-number { width:20px; height:20px; font-size:11px; }
   .survey-workflow strong { font-size:12px; }
   .survey-builder, .survey-file-list { grid-template-columns:minmax(0,1fr); }
+  .survey-bundled { flex-direction:column; align-items:flex-start; }
   .survey-file-link { display:flex; gap:8px; }
   .survey-file-action { margin-left:auto; }
   .survey-builder { gap:14px; }
