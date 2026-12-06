@@ -575,7 +575,14 @@
               <fieldset class="survey-format"><legend>入力するもの</legend>
                 <label><input type="radio" id="surveyIndividualMode" name="surveyInputKind" data-survey-input-kind="individual">生徒ごとの回答</label>
                 <label><input type="radio" name="surveyInputKind" data-survey-input-kind="aggregate" checked>学校の集計</label>
+                <label><input type="radio" id="surveyCsvMode" name="surveyInputKind" data-survey-input-kind="officialCsv">配布された公式CSV</label>
               </fieldset>
+              <div id="surveyCsvControls" hidden>
+                <button type="button" class="survey-file-picker" id="surveyCsvOpenBtn"><strong>学校・生徒のCSVを選ぶ</strong><small>生徒_質問・生徒_教科・学校（最大3つ）をドロップ</small></button>
+                <input type="file" id="surveyCsvInput" accept=".csv,text/csv" multiple hidden autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
+                <label id="surveyCsvSchoolLabel" hidden>読み取る学校<select id="surveyCsvSchool" autocomplete="off" translate="no"></select></label>
+                <div id="surveyCsvPreview" class="survey-preview" aria-live="polite" hidden></div>
+              </div>
               <div id="surveyParticipantControls" hidden>
                 <label>名簿に入れる生徒<select id="surveyParticipantScope" autocomplete="off" translate="no"></select></label>
                 <div id="surveyParticipantPreview" class="survey-participant-preview" aria-live="polite"></div>
@@ -1054,6 +1061,7 @@
   <script src="files/survey-state.js"></script>
   <script src="files/survey-import.js"></script>
   <script src="files/survey-templates.js"></script>
+  <script src="files/survey-csv.js"></script>
   <script src="files/survey-ui.js"></script>
   <script src="files/paired-comparison.js"></script>
   <script src="files/assessment-classification.js"></script>
