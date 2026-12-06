@@ -517,18 +517,31 @@
 
       <section id="surveyStepOfficial" class="survey-stage survey-step" data-survey-panel="official" aria-labelledby="surveyOfficialTitle">
         <h3 id="surveyOfficialTitle" tabindex="-1">全国の質問と回答割合を取り込む</h3>
-        <p class="survey-small">令和8年度・中学校　国立教育政策研究所の公式Excel</p>
-        <div class="survey-file-list">
-          <a class="survey-file-link" data-survey-reader="nier-2026-distribution" href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26m_402.xlsx" target="_blank" rel="noopener noreferrer">
-            <span class="survey-file-icon" aria-hidden="true">XLSX</span><span><strong>全国の回答割合（公立）</strong><small>26m_402.xlsx</small></span><span class="survey-file-action">ダウンロード ↗</span>
-          </a>
-          <a class="survey-file-link" data-survey-reader="nier-2026-cross" href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26m_424.xlsx" target="_blank" rel="noopener noreferrer">
-            <span class="survey-file-icon" aria-hidden="true">XLSX</span><span><strong>回答の選択肢</strong><small>26m_424.xlsx</small></span><span class="survey-file-action">ダウンロード ↗</span>
-          </a>
+        <p class="survey-small">令和8年度・中学校の全国の結果（国立教育政策研究所の公式Excel）を使います。どちらか一方の方法で取り込んでください。</p>
+        <div class="survey-bundled" id="surveyBundled" hidden>
+          <div>
+            <span class="survey-route-label">おすすめ</span>
+            <strong>アプリに収録済みの資料を使う</strong>
+            <p class="survey-small">ボタンを押すだけで読み込めます。ダウンロードは不要です。中身は公式サイトのExcel 3点と同じです。</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="surveyBundledBtn" disabled>収録済みの資料を読み込む</button>
         </div>
-        <button type="button" class="survey-file-picker" id="surveyOfficialOpenBtn">
-          <strong id="surveyOfficialPickerLabel">公式Excelを選ぶ</strong><small>2つまとめて、または1つずつドロップ</small>
-        </button>
+        <details class="survey-manual" id="surveyOfficialManual" open>
+          <summary><strong>自分でダウンロードしたExcelを読み込む</strong><small id="surveyOfficialManualHint">公式の資料が訂正されたときや、新しい年度の資料を使うとき</small></summary>
+          <p class="survey-small">① 公式サイトから2つのExcelをダウンロードし、② 下の枠で選ぶかドロップします。</p>
+          <div class="survey-file-list">
+            <a class="survey-file-link" data-survey-reader="nier-2026-distribution" href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26m_402.xlsx" target="_blank" rel="noopener noreferrer">
+              <span class="survey-file-icon" aria-hidden="true">XLSX</span><span><strong>全国の回答割合（公立）</strong><small>26m_402.xlsx</small></span><span class="survey-file-action">ダウンロード ↗</span>
+            </a>
+            <a class="survey-file-link" data-survey-reader="nier-2026-cross" href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26m_424.xlsx" target="_blank" rel="noopener noreferrer">
+              <span class="survey-file-icon" aria-hidden="true">XLSX</span><span><strong>回答の選択肢</strong><small>26m_424.xlsx</small></span><span class="survey-file-action">ダウンロード ↗</span>
+            </a>
+          </div>
+          <button type="button" class="survey-file-picker" id="surveyOfficialOpenBtn">
+            <strong id="surveyOfficialPickerLabel">公式Excelを選ぶ</strong><small>2つまとめて、または1つずつドロップ</small>
+          </button>
+          <p class="survey-small">追加資料：<a href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26pm_427.xlsx" target="_blank" rel="noopener noreferrer">選択肢別の教科平均（26pm_427.xlsx）↗</a>。資料の一覧は<a href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/middle.html" target="_blank" rel="noopener noreferrer">公式の調査結果資料（全国版／中学校）↗</a>の「4. 質問調査の結果」にあります。回答割合は全国公立、選択肢の文言はクロス集計表（全国・国公私立合計）から読み取ります。</p>
+        </details>
         <input type="file" id="surveyOfficialInput" accept=".xlsx" multiple hidden autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
         <div id="surveyOfficialPreview" class="survey-preview" hidden></div>
         <div class="survey-action-row">
@@ -537,10 +550,11 @@
           <button type="button" class="btn btn-primary" id="surveyToSchoolBtn" data-survey-go="school" hidden>質問を選ぶ →</button>
           <button type="button" class="btn btn-ghost" id="surveyViewOfficialBtn" data-survey-go="compare" hidden>全国の結果を見る</button>
         </div>
-        <details class="survey-options"><summary>出典・追加の公式資料</summary>
-          <p><a href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/middle.html" target="_blank" rel="noopener noreferrer">公式の調査結果資料（全国版／中学校）↗</a> の「4. 質問調査の結果」。検索語は「令和8年度 全国学力・学習状況調査 全国版 中学校」です。</p>
-          <p>回答割合は全国公立を使います。選択肢の文言は、同じ質問のクロス集計表（全国・国公私立合計）から読み取ります。</p>
-          <p><a href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/data/26pm_427.xlsx" target="_blank" rel="noopener noreferrer">選択肢別の教科平均（26pm_427.xlsx）をダウンロード ↗</a></p>
+        <details class="survey-options" id="surveyBundledSource"><summary>出典・利用条件</summary>
+          <p>出典：国立教育政策研究所「令和8年度 全国学力・学習状況調査 調査結果資料【全国版／中学校】」（<a href="https://www.nier.go.jp/26chousakekkahoukoku/factsheet/middle.html" target="_blank" rel="noopener noreferrer">https://www.nier.go.jp/26chousakekkahoukoku/factsheet/middle.html</a>）の 26m_402.xlsx、26m_424.xlsx、26pm_427.xlsx。2026年12月6日に取得したファイルを、内容を変えずに収録しています。</p>
+          <p>利用条件：国立教育政策研究所は、ホームページのコンテンツの利用を<a href="https://www.mext.go.jp/b_menu/1351168.htm" target="_blank" rel="noopener noreferrer">文部科学省ウェブサイト利用規約</a>に従うものとしています（<a href="https://www.nier.go.jp/11_copyright/" target="_blank" rel="noopener noreferrer">著作権、リンクについて</a>）。この規約では、出典を記載すれば複製・再配布・加工ができ、数値データや簡単な表はそもそも規約の対象外として自由に利用できます。本アプリはこの条件に沿って収録・表示しています。</p>
+          <p>加工の表示：本アプリの全国値の表・グラフ・差は、上記の資料を読み取り、本アプリが加工して作成したものです。国や国立教育政策研究所が作成・確認した分析ではありません。</p>
+          <p>収録したファイルが公式のものと同じかは、使い方ガイドに記載したSHA-256で確かめられます。資料が訂正された場合は、公式サイトからダウンロードし直して読み込んでください。</p>
         </details>
       </section>
       <section id="surveyStepSchool" class="survey-stage survey-step" data-survey-panel="school" hidden aria-labelledby="surveyWaveTitle">
@@ -1053,6 +1067,7 @@
   <script src="files/survey-core.js"></script>
   <script src="files/survey-state.js"></script>
   <script src="files/survey-import.js"></script>
+  <script src="files/national-survey-2026.js"></script>
   <script src="files/survey-templates.js"></script>
   <script src="files/survey-ui.js"></script>
   <script src="files/paired-comparison.js"></script>

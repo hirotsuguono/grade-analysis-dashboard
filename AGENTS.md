@@ -5,6 +5,7 @@
 - Edit the application only in `src/`. It runs directly from `src/Index.html` using local assets; keep file:// and offline operation.
 - Preserve all seven panels, Excel imports, printing, accessibility and JSON v1–v3 compatibility. Blank scores are not zero.
 - Keep tests and fixtures fictional. Never commit real data, user JSON/Excel, credentials, logs, browser profiles or private work notes.
+- Exception: published official aggregate statistics (no personal data) may be bundled unchanged as runtime data, such as `src/files/national-survey-2026.js`. Review the publisher's terms first, state the source, terms and processing notice in the app, guide and third-party notices, and accept the files only by reviewed size and SHA-256 in the generator script. Do not use their values in tests or fixtures; test behaviour with fictional workbooks.
 - Use Node.js 20+ and Python 3.9+. Run `npm test`, `npm run test:browser`, `npm run build`, then `npm run check` after relevant changes.
 - Install development tools with `npm ci` and `npx playwright-core install chromium`. Runtime users need none of these tools.
 - The ZIP contains only the explicit runtime allowlist in `scripts/package.py`. Keep its bytes synchronized with `src/`, including the JSON/classic-JS sample pair.
