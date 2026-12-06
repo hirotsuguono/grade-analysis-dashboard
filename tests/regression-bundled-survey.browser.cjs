@@ -1,11 +1,10 @@
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const fixtures = require('./survey-fixtures.cjs');
 
-// The official national survey files are bundled unchanged. Loading them needs no download, gives the same
-// result as uploading the same official files, and the manual download-and-upload path stays available.
+// The official national survey files are bundled unchanged. Loading the bundle needs no download, gives the same
+// result as uploading the same files, and the manual download-and-upload path stays available. The test swaps the
+// page's bundle for fictional workbooks, so no real survey values are used as fixtures.
 module.exports = async (parent, fixture) => {
   const context = await parent.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, reducedMotion: 'reduce' });
   await context.addInitScript(() => {
@@ -16,9 +15,8 @@ module.exports = async (parent, fixture) => {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'files', 'national-survey-2026.js'), 'utf8'), sandbox);
-  const files = sandbox.window.GD_BUNDLED_SURVEYS[0].files.map(f => ({ name: f.fileName, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(f.base64.join(''), 'base64') }));
+  const fictional = [402, 424, 427].map(kind => ({ fileName: `fictional-${kind}.xlsx`, buffer: Buffer.from(fixtures.officialBuffer(kind)) }));
+  const files = fictional.map(f => ({ name: f.fileName, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: f.buffer }));
   try {
     await page.goto(parent.url());
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-bundled.json', null), fixture);
@@ -39,6 +37,10 @@ module.exports = async (parent, fixture) => {
     assert.equal(await source.locator('a[href="https://www.mext.go.jp/b_menu/1351168.htm"]').count(), 1);
     assert.equal(await source.locator('a[href="https://www.nier.go.jp/11_copyright/"]').count(), 1);
 
+    // The shipped bundle is present; its contents are checked by checksum in the unit tests, not used here.
+    assert.equal(await page.evaluate(() => window.GD_BUNDLED_SURVEYS[0].files.length), 3);
+    await page.evaluate(entries => { window.GD_BUNDLED_SURVEYS = [{ ...window.GD_BUNDLED_SURVEYS[0], files: entries }]; },
+      fictional.map(f => ({ fileName: f.fileName, base64: [f.buffer.toString('base64')] })));
     await page.locator('#surveyBundledBtn').click();
     await page.locator('#surveyOfficialApplyBtn').waitFor({ state: 'visible', timeout: 120000 });
     await page.waitForFunction(() => !document.getElementById('surveyOfficialApplyBtn').disabled);
@@ -46,7 +48,7 @@ module.exports = async (parent, fixture) => {
     await page.locator('#surveyOfficialApplyBtn').click();
     await page.waitForFunction(() => data.surveys?.sources.length === 3);
     const loaded = await page.evaluate(() => ({ sources: data.surveys.sources.map(s => s.fileName), references: data.surveys.references.length, fingerprints: data.surveys.sources.map(s => JSON.stringify(s.fingerprint)) }));
-    assert.deepEqual(loaded.sources, ['26m_402.xlsx', '26m_424.xlsx', '26pm_427.xlsx']);
+    assert.deepEqual(loaded.sources, ['fictional-402.xlsx', 'fictional-424.xlsx', 'fictional-427.xlsx']);
 
     // Uploading the same official files by hand recognises them as the same sources and adds nothing.
     await page.locator('.survey-workflow [data-survey-go="official"]').click();

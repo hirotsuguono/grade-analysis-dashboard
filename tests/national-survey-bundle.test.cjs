@@ -7,9 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const root = path.join(__dirname, '..');
-const XLSX = require('../src/files/vendor/xlsx.full.min.js');
-const api = require('../src/files/survey-import.js');
-const core = require('../src/files/survey-core.js');
+// These tests check the integrity of the shipped runtime asset (sizes and SHA-256 of the publisher's files).
+// They do not use its survey values as fixtures; behaviour is tested with fictional workbooks elsewhere.
 
 // The bundled script is loaded the same way the browser loads it: a classic script assigning a global.
 function bundled() {
@@ -51,13 +50,4 @@ test('the guide lists the same checksums as the bundle', () => {
 test('the generator check accepts the bundle', () => {
   const result = spawnSync('python3', ['scripts/bundle_national_survey.py', '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
-});
-
-test('bundled files import through the same reader as a manual upload', async () => {
-  const files = bundled()[0].files.map(f => { const b = Buffer.from(f.base64.join(''), 'base64'); return { fileName: f.fileName, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; });
-  const parsed = await api.parseOfficialFiles(files, { XLSX, importedAt: '2026-12-06T00:00:00.000Z' });
-  assert.deepEqual(parsed.candidate.sources.map(s => s.reader.id), ['nier-2026-distribution', 'nier-2026-cross', 'nier-2026-means']);
-  assert.equal(parsed.candidate.instruments.filter(i => i.definitionStatus === 'codesOnly').length, 0);
-  assert.deepEqual(core.validate({ ...core.empty(), ...parsed.candidate }), []);
-  assert.ok(parsed.candidate.references.some(r => r.type === 'distribution' && r.ownership === 'public'));
 });
