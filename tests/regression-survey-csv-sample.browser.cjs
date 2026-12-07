@@ -26,12 +26,26 @@ module.exports = async (parent, fixture) => {
     await page.locator('#surveyOfficialApplyBtn').click();
     await page.locator('#surveyStepSchool').waitFor({ state: 'visible' });
 
-    await page.locator('#surveySelectVisibleBtn').click();
-    await page.locator('#surveyWaveDate').fill('2026-04-16');
+    // Pressing the sample button straight away works: with nothing chosen yet it selects the listed
+    // questions and today's date, says so, and the apply button becomes available.
+    assert.equal(await page.locator('#surveyWaveItems input[type=checkbox]:checked').count(), 0);
+    assert.equal(await page.locator('#surveyWaveDate').inputValue(), '');
     await page.locator('#surveyCsvMode').check();
     assert.equal(await page.locator('#surveyCsvControls').isVisible(), true);
     assert.equal(await page.locator('#surveyParticipantControls').isVisible(), false);
     await page.locator('#surveyCsvSampleBtn').click();
+    await page.waitForFunction(() => !document.getElementById('surveyCreateWaveBtn').disabled, null, { timeout: 60000 });
+    assert.ok(await page.locator('#surveyWaveItems input[type=checkbox]:checked').count() > 0);
+    assert.match(await page.locator('#surveyWaveDate').inputValue(), /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(await page.locator('#surveyStatus').textContent(), /質問（\d+件）を選択、自校の実施日を今日に設定しました/);
+
+    // When something is missing, the preview names exactly what is left to do.
+    await page.locator('#surveyClearSelectionBtn').click();
+    await page.waitForFunction(() => document.getElementById('surveyCsvPreview').textContent.includes('あと1つ'));
+    assert.match(await page.locator('#surveyCsvPreview').textContent(), /左の一覧で比較する質問を選ぶ/);
+    assert.equal(await page.locator('#surveyCreateWaveBtn').isDisabled(), true);
+    await page.locator('#surveySelectVisibleBtn').click();
+    await page.locator('#surveyWaveDate').fill('2026-04-16');
     await page.waitForFunction(() => !document.getElementById('surveyCreateWaveBtn').disabled, null, { timeout: 60000 });
     const preview = await page.locator('#surveyCsvPreview').textContent();
     for (const text of ['架空の学校・生徒で作ったサンプル', '架空中学校', '生徒 60名', 'サンプル_生徒_質問.csv', 'サンプル_生徒_教科.csv', 'サンプル_学校.csv']) assert.ok(preview.includes(text), text);

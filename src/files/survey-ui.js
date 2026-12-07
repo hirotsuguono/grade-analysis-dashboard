@@ -497,12 +497,24 @@
   // A generated fictional school, shaped by the national question list that is loaded.
   function readCsvSample() {
     if (!csvReady || workflowStep !== 'school' || byId('surveyWaveFields').disabled) return;
-    const data = surveys(), first = [...selectedReferences].map(id => data.references.find(ref => ref.id === id)).find(Boolean);
+    const data = surveys(), filled = [];
+    // A trial should work in one click: when nothing is chosen yet, take the listed questions and today's date.
+    if (!selectedReferences.size) {
+      filteredWaveReferences().filter(ref => usable(data, ref)).forEach(ref => selectedReferences.add(ref.id));
+      if (selectedReferences.size) { renderWaveItems(); filled.push('一覧の質問（' + selectedReferences.size + '件）を選択'); }
+    }
+    if (!byId('surveyWaveDate').value) {
+      const now = new Date(), pad = n => String(n).padStart(2, '0');
+      byId('surveyWaveDate').value = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+      filled.push('自校の実施日を今日に設定');
+    }
+    const first = [...selectedReferences].map(id => data.references.find(ref => ref.id === id)).find(Boolean);
     const definition = first ? instrument(data, first.instrumentId) : null;
     resetCsv();
     try {
       csvFiles = root.GD_SURVEY_CSV.sample(data, definition ? { year: definition.year, level: definition.schoolLevel } : {}).files; csvSample = true;
       prepareCsv();
+      if (filled.length) notify('サンプルを試せるように、' + filled.join('、') + 'しました。必要に応じて変更できます。');
     } catch (error) { previewError(byId('surveyCsvPreview'), error); }
   }
   async function prepareCsv() {
@@ -514,7 +526,11 @@
     if (!csvFiles.length) { target.replaceChildren(); target.hidden = true; return; }
     if (!selectedReferences.size || !byId('surveyWaveDate').value) {
       target.replaceChildren(); target.hidden = false;
-      paragraph(target, '比較する質問を選び、自校の実施日を入れると、取り込む内容を確認できます。');
+      const missing = [];
+      if (!selectedReferences.size) missing.push('左の一覧で比較する質問を選ぶ（「表示中を選択」でまとめて選べます）');
+      if (!byId('surveyWaveDate').value) missing.push('下の「自校の実施日」を入れる');
+      target.append(element('h4', 'CSVは読み取りました。あと' + missing.length + 'つで取り込む内容を確認できます'));
+      const list = element('ol'); missing.forEach(text => list.append(element('li', text))); target.append(list);
       return;
     }
     try {
