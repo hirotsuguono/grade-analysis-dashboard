@@ -875,10 +875,49 @@
     return row;
   }
   const overviewStatus = { comparable: '比較できる', referenceOnly: '参考のみ', blocked: '比較できない', missing: '自校の結果なし', schoolAnswer: '学校の回答' };
+  // Numbered questions ask about daily life and learning; 国・数・英 questions ask about a subject or its test.
+  const overviewCategory = item => /^[0-9０-９]/.test(String(item?.code || '')) ? 'life' : 'subject';
+  const overviewLimit = 10;
+  let overviewExpanded = false, overviewWaveId = '';
+  const questionName = item => item?.code ? (/^[0-9０-９]/.test(item.code) ? '質問' + item.code : item.code) : '';
+  const gapText = row => row.unit === 'ポイント' ? percentText(row.gap, true) + 'ポイント' : meanText(row.gap, row.digits ?? 2, true) + ' ' + row.unit;
+  function openOverviewDetail(row) {
+    groupKey = row.key; referenceId = '';
+    byId('surveyQuestionSearch').value = ''; byId('surveyTypeFilter').value = 'all';
+    renderQuestions(); renderResult();
+    byId('surveyResultTitle').scrollIntoView({ block: 'start' });
+    byId('surveyResultTitle').focus({ preventScroll: true });
+  }
+  function detailButton(row) {
+    const open = element('button', '詳しく見る', 'btn btn-ghost btn-sm'); open.type = 'button';
+    open.setAttribute('aria-label', questionName(row.item) + ' ' + (row.item?.text || '') + ' を詳しく見る');
+    open.addEventListener('click', () => openOverviewDetail(row));
+    return open;
+  }
+  // The few largest gaps, written as sentences, with how much one respondent moves a share.
+  function renderOverviewSummary(rows, benchmark) {
+    const target = byId('surveyOverviewSummary'), top = rows.filter(row => row.status === 'comparable' && numeric(row.gap))
+      .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 3);
+    target.replaceChildren(); target.hidden = !top.length;
+    if (!top.length) return;
+    target.append(element('h4', 'まず見るところ'),
+      element('p', '全国との差が大きい質問です。どちらが望ましいかは質問によって違うため、質問の内容と合わせて読んでください。', 'survey-small'));
+    const list = element('ol', undefined, 'survey-overview-top');
+    for (const row of top) {
+      const li = element('li'), line = element('div'), text = element('div');
+      text.append(element('strong', questionName(row.item) + '　' + (row.item?.text || '')),
+        element('span', (row.label === '平均' ? '平均' : '「' + row.label + '」') + 'が 自校 ' + row.own + '、' + benchmark + ' ' + row.other + '（差 ' + gapText(row) + '）'));
+      line.append(text, detailButton(row)); li.append(line); list.append(li);
+    }
+    target.append(list);
+    const people = Math.max(0, ...rows.map(row => row.respondents || 0));
+    if (people > 0) target.append(element('p', '自校の回答者は' + people + '名です。1人の違いで割合は約' + (Math.round(1000 / people) / 10) + 'ポイント動くため、差が数ポイントの質問は、わずかな人数の違いで入れ替わります。', 'survey-small survey-overview-scale'));
+  }
   function renderOverview() {
     const section = byId('surveyOverview'), wave = currentWave(), data = surveys();
     section.hidden = workflowStep !== 'compare' || !wave;
     if (section.hidden) return;
+    if (overviewWaveId !== wave.id) { overviewWaveId = wave.id; overviewExpanded = false; }
     const grouped = new Map();
     for (const ref of availableReferences()) { const key = keyFor(ref); if (!grouped.has(key)) grouped.set(key, ref); }
     // Fetch the wave's latest results and validate the dataset once, not once per question.
@@ -889,28 +928,43 @@
     const withSchool = entries.filter(entry => entry.school && listed(entry.ref));
     const compared = new Map(root.GD_SURVEY.compareMany(data, withSchool.map(entry => ({ waveId: wave.id, resultId: entry.school.id, referenceId: entry.ref.id })))
       .map((comparison, index) => [withSchool[index], comparison]));
-    const rows = entries.filter(entry => listed(entry.ref)).map(entry => overviewRow(data, entry.key, entry.ref, entry.school, compared.get(entry) || resultStatus(null, entry.ref)));
+    const all = entries.filter(entry => listed(entry.ref)).map(entry => {
+      const row = overviewRow(data, entry.key, entry.ref, entry.school, compared.get(entry) || resultStatus(null, entry.ref));
+      row.category = overviewCategory(row.item);
+      row.respondents = row.ref.type === 'distribution' ? observed(entry.school?.denominator?.count) : null;
+      return row;
+    });
+    const filter = byId('surveyOverviewFilter'), categories = new Set(all.map(row => row.category));
+    for (const option of filter.options) option.disabled = option.value !== 'all' && !categories.has(option.value);
+    if (filter.selectedOptions[0]?.disabled) filter.value = 'all';
+    const rows = all.filter(row => filter.value === 'all' || row.category === filter.value);
     const sort = byId('surveyOverviewSort').value;
     const codeOrder = row => String(row.item?.code || '');
     rows.sort((a, b) => sort === 'gap' && (numeric(a.gap) || numeric(b.gap))
       ? (numeric(b.gap) ? Math.abs(b.gap) : -1) - (numeric(a.gap) ? Math.abs(a.gap) : -1) || codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true })
       : codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true }));
-    const counted = rows.filter(row => numeric(row.gap)).length, skipped = entries.length - rows.length;
+    const counted = rows.filter(row => numeric(row.gap)).length, skipped = entries.length - all.length;
     const benchmark = rows[0]?.ref ? rows[0].ref.geography.label + '・' + display(rows[0].ref.ownership) : '全国';
-    byId('surveyOverviewNote').textContent = '差は「自校 − ' + benchmark + '」です。回答の分布は、自校と比較先で割合の差が最も大きい回答を示します（その他・無回答を除く）。'
+    renderOverviewSummary(rows, benchmark);
+    byId('surveyOverviewNote').textContent = '差は「自校 − ' + benchmark + '」です。回答の分布は、割合の差が最も大きい回答を示します（その他・無回答を除く）。'
       + ' 差を出せた質問 ' + counted + ' / ' + rows.length + '件。' + (skipped ? ' 回答別の教科平均・クロス表（' + skipped + '件）は下の詳しい画面で確認できます。' : '')
       + (counted < rows.length ? ' 参考のみ・比較できない質問は、理由を詳しい画面で確認できます。' : '');
     const maxGap = Math.max(1, ...rows.filter(row => numeric(row.gap) && row.unit === 'ポイント').map(row => Math.abs(row.gap)));
+    const shown = overviewExpanded ? rows : rows.slice(0, overviewLimit);
     const table = element('table', undefined, 'survey-overview-grid');
+    const columns = element('colgroup');
+    ['question', 'answer', 'own', 'other', 'gap', 'action'].forEach(name => { const col = element('col'); col.className = 'survey-overview-col-' + name; columns.append(col); });
     const head = element('thead'), headRow = element('tr');
-    ['質問', '比較', '差が最も大きい回答', '自校', benchmark, '差', ''].forEach(text => { const th = element('th', text); th.scope = 'col'; headRow.append(th); });
-    head.append(headRow); table.append(head);
+    ['質問', '差が最も大きい回答', '自校', benchmark, '差', ''].forEach(text => { const th = element('th', text); th.scope = 'col'; headRow.append(th); });
+    head.append(headRow); table.append(columns, head);
     const body = element('tbody');
-    for (const row of rows) {
+    for (const row of shown) {
       const tr = element('tr'); tr.dataset.status = row.status;
       const question = element('th'); question.scope = 'row';
-      question.append(element('strong', row.item?.code ? (/^[0-9０-９]/.test(row.item.code) ? '質問' + row.item.code : row.item.code) : ''), element('span', row.item?.text || row.ref.instrumentId));
-      tr.append(question, element('td', overviewStatus[row.status] || row.status, 'survey-overview-status'), element('td', row.label || '—'), element('td', row.own || '—'), element('td', row.other || '—'));
+      const text = element('span', row.item?.text || row.ref.instrumentId, 'survey-overview-text'); text.title = row.item?.text || '';
+      question.append(element('strong', questionName(row.item)), text);
+      if (row.status !== 'comparable') question.append(element('span', overviewStatus[row.status] || row.status, 'survey-overview-badge'));
+      tr.append(question, element('td', row.label || '—'), element('td', row.own || '—'), element('td', row.other || '—'));
       const gapCell = element('td', undefined, 'survey-overview-gap');
       if (numeric(row.gap)) {
         const text = row.unit === 'ポイント' ? percentText(row.gap, true) + ' pt' : meanText(row.gap, row.digits ?? 2, true) + ' ' + row.unit;
@@ -919,20 +973,15 @@
         bar.setAttribute('aria-hidden', 'true');
         gapCell.append(bar, element('span', text, 'survey-gap-text'));
       } else gapCell.append(element('span', '—', 'survey-gap-text'));
-      const open = element('button', '詳しく見る', 'btn btn-ghost btn-sm'); open.type = 'button';
-      open.setAttribute('aria-label', (row.item?.code || '') + ' ' + (row.item?.text || '') + ' を詳しく見る');
-      open.addEventListener('click', () => {
-        groupKey = row.key; referenceId = '';
-        byId('surveyQuestionSearch').value = ''; byId('surveyTypeFilter').value = 'all';
-        renderQuestions(); renderResult();
-        byId('surveyResultTitle').scrollIntoView({ block: 'start' });
-        byId('surveyResultTitle').focus({ preventScroll: true });
-      });
-      const action = element('td'); action.append(open);
+      const action = element('td'); action.append(detailButton(row));
       tr.append(gapCell, action); body.append(tr);
     }
     table.append(body);
     const target = byId('surveyOverviewTable'); target.replaceChildren(rows.length ? table : element('p', 'この調査回には一覧にできる質問がありません。', 'survey-small'));
+    const more = byId('surveyOverviewMore');
+    more.hidden = rows.length <= overviewLimit;
+    more.textContent = overviewExpanded ? '差の大きい' + overviewLimit + '問だけ表示' : 'すべて表示（' + rows.length + '問）';
+    more.setAttribute('aria-expanded', String(overviewExpanded));
   }
   function renderDistribution(table, item, school, ref, comparison) {
     const options = categories(item), diffs = comparison.status === 'comparable' ? comparison.differences?.values : null;
@@ -1135,6 +1184,8 @@
     byId('surveyTypeFilter').onchange = () => { renderQuestions(); renderResult(); };
     byId('surveyReferenceSelect').onchange = event => { referenceId = event.target.value; renderResult(); };
     byId('surveyOverviewSort').onchange = () => renderOverview();
+    byId('surveyOverviewFilter').onchange = () => renderOverview();
+    byId('surveyOverviewMore').onclick = () => { overviewExpanded = !overviewExpanded; renderOverview(); };
     byId('surveyUndoBtn').onclick = () => {
       if (!undoToken) return;
       try { const result = root.GD_SURVEY_STATE.undo(surveys(), undoToken); commit(result.surveys); notify('直前の調査の取り込みを取り消しました。通常テストや指導メモは変更していません。'); }

@@ -628,10 +628,15 @@
         <section id="surveyOverview" class="survey-overview" hidden aria-labelledby="surveyOverviewTitle">
           <div class="survey-overview-head">
             <h3 id="surveyOverviewTitle" tabindex="-1">全国との差の一覧</h3>
-            <label>並べ方<select id="surveyOverviewSort" autocomplete="off" translate="no"><option value="gap">差の大きい順</option><option value="code">質問番号順</option></select></label>
+            <div class="survey-overview-controls">
+              <label>分野<select id="surveyOverviewFilter" autocomplete="off" translate="no"><option value="all">すべて</option><option value="life">生活・学習習慣など</option><option value="subject">教科・調査について</option></select></label>
+              <label>並べ方<select id="surveyOverviewSort" autocomplete="off" translate="no"><option value="gap">差の大きい順</option><option value="code">質問番号順</option></select></label>
+            </div>
           </div>
+          <div id="surveyOverviewSummary" class="survey-overview-summary" hidden></div>
           <p id="surveyOverviewNote" class="survey-small"></p>
           <div id="surveyOverviewTable" class="table-wrap survey-overview-table" tabindex="0" role="region" aria-label="質問ごとの全国との差"></div>
+          <button type="button" class="btn btn-ghost btn-sm survey-overview-more" id="surveyOverviewMore" aria-controls="surveyOverviewTable" aria-expanded="false" hidden>すべて表示</button>
         </section>
         <div id="surveyComparisonWorkspace" class="survey-comparison-workspace" hidden>
           <aside class="survey-question-sidebar" aria-labelledby="surveyQuestionsTitle">

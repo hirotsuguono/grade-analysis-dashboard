@@ -321,8 +321,20 @@
       .sort((a, b) => b.year - a.year)[0];
     if (!target) throw fail('サンプルを作る全国資料がありません。先に全国資料を取り込んでください。');
     const { year, schoolLevel: level } = target, elementary = level === 'elementary', person = elementary ? '児童' : '生徒';
-    const pick = code => items.filter(i => i.kind === 'question' && i.year === year && i.schoolLevel === level && i.code === code)
-      .map(i => i.options.filter(o => o.responseStatus === 'answered').map(o => o.code)).sort((a, b) => b.length - a.length)[0] || [];
+    // Answer shares from the loaded national (or other published) distribution, so that the sample looks like a real school.
+    const shares = instrument => {
+      const ref = (surveys.references || []).filter(r => r.instrumentId === instrument.id && r.type === 'distribution' && Array.isArray(r.values))
+        .sort((a, b) => (b.denominator?.count?.value || 0) - (a.denominator?.count?.value || 0))[0];
+      return ref ? Object.fromEntries(ref.values.filter(v => v.value?.status === 'observed' && v.value.value > 0).map(v => [v.code, v.value.value])) : {};
+    };
+    const pick = code => {
+      const found = items.filter(i => i.kind === 'question' && i.year === year && i.schoolLevel === level && i.code === code)
+        .map(i => ({ instrument: i, codes: i.options.filter(o => o.responseStatus === 'answered').map(o => o.code) }))
+        .sort((a, b) => b.codes.length - a.codes.length);
+      const weights = Object.assign({}, ...found.map(f => shares(f.instrument)).reverse());
+      const choices = found[0]?.codes || [];
+      return Object.assign(choices, { weights: choices.map(c => weights[c] || 0) });
+    };
     const pad = n => String(n).padStart(3, '0');
     const general = codesFor(surveys, year, level).map(code => ({ code, choices: pick(code) }));
     const labels = elementary ? { japanese: '国語', mathematics: '算数', science: '理科' } : { japanese: '国語', mathematics: '数学', science: '理科', english: '英語' };
@@ -346,12 +358,28 @@
     const scored = subjects.filter(s => s.items);
     let seed = 20260417;
     const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    // Option 1 is usually the most positive answer; abler students lean towards it.
+    // Each question's shares follow the published distribution, shifted a little for this fictional school; abler
+    // students lean slightly towards option 1, usually the most positive answer. Without published shares, ability decides.
+    const tilted = new Map();
+    const schoolShares = choices => {
+      if (!tilted.has(choices)) {
+        const base = choices.weights.map(w => w * Math.exp((random() - 0.5) * 0.5)), total = base.reduce((a, b) => a + b, 0);
+        tilted.set(choices, total > 0 ? base.map(w => w / total) : null);
+      }
+      return tilted.get(choices);
+    };
     const answer = (choices, ability) => {
       const r = random();
       if (r < 0.01) return '0';
       if (r < 0.015) return '99';
       if (!choices.length) return '0';
+      const shares = choices.weights && schoolShares(choices);
+      if (shares) {
+        const lean = shares.map((w, i) => w * Math.exp((ability - 0.5) * (choices.length - 1 - 2 * i) / Math.max(1, choices.length - 1) * 0.6));
+        let point = random() * lean.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < choices.length; i++) { point -= lean[i]; if (point < 0) return choices[i]; }
+        return choices[choices.length - 1];
+      }
       const lean = Math.min(choices.length - 1, Math.max(0, Math.floor((1 - ability) * choices.length * 0.8 + random() * choices.length * 0.6)));
       return choices[lean];
     };
