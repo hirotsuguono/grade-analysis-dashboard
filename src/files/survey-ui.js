@@ -16,7 +16,7 @@
   let officialPending = null, schoolPending = null, undoToken = null, waveId = '', groupKey = '', referenceId = '';
   let selectedReferences = new Set(), waveModes = new Map(), instance = null, ready = false;
   let workflowStep = 'official', participantGrade = null;
-  let csvReady = false, csvFiles = [], csvPending = null, csvRequest = 0, csvTimer = null;
+  let csvReady = false, csvFiles = [], csvSample = false, csvPending = null, csvRequest = 0, csvTimer = null;
   const templateModes = { count: 'aggregateCount', percent: 'aggregatePercent', individual: 'individual' };
 
   function element(tag, text, className) {
@@ -467,7 +467,7 @@
   }
   // 配布された公式CSV（学校・生徒別）。読み取りと集計はこのブラウザ内だけで行い、氏名は読みません。
   function resetCsv() {
-    csvFiles = []; csvPending = null; csvRequest++;
+    csvFiles = []; csvSample = false; csvPending = null; csvRequest++;
     if (csvTimer) { root.clearTimeout(csvTimer); csvTimer = null; }
     byId('surveyCsvSchool').replaceChildren(); byId('surveyCsvSchoolLabel').hidden = true;
     byId('surveyCsvPreview').replaceChildren(); byId('surveyCsvPreview').hidden = true;
@@ -490,9 +490,20 @@
     try {
       const read = await Promise.all(files.map(async file => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
       if (id !== csvRequest) return;
-      csvFiles = read;
+      csvFiles = read; csvSample = false;
       await prepareCsv();
     } catch (error) { if (id === csvRequest) { previewError(byId('surveyCsvPreview'), error); notify('CSVを読み込めませんでした。', true); } }
+  }
+  // A generated fictional school, shaped by the national question list that is loaded.
+  function readCsvSample() {
+    if (!csvReady || workflowStep !== 'school' || byId('surveyWaveFields').disabled) return;
+    const data = surveys(), first = [...selectedReferences].map(id => data.references.find(ref => ref.id === id)).find(Boolean);
+    const definition = first ? instrument(data, first.instrumentId) : null;
+    resetCsv();
+    try {
+      csvFiles = root.GD_SURVEY_CSV.sample(data, definition ? { year: definition.year, level: definition.schoolLevel } : {}).files; csvSample = true;
+      prepareCsv();
+    } catch (error) { previewError(byId('surveyCsvPreview'), error); }
   }
   async function prepareCsv() {
     if (!csvReady || !byId('surveyCsvMode').checked) return;
@@ -527,6 +538,7 @@
       if (!result.ok) { previewError(target, result.errors); return; }
       const preview = result.preview;
       target.replaceChildren(element('h4', '取り込む内容を確認してください'));
+      if (csvSample) paragraph(target, '架空の学校・生徒で作ったサンプルです。実在の学校や生徒の結果ではありません。');
       paragraph(target, (preview.school.name || '学校名なし') + '（' + preview.school.code + '）／ ' + preview.year + '年度・' + display(preview.level) + ' ／ 生徒 ' + preview.students + '名');
       const wrap = element('div', undefined, 'table-wrap');
       dataTable(wrap, ['ファイル', '種類', '文字コード', 'この学校の行'], preview.files.map(file => [file.name, file.label, file.encoding, file.rows + '行']));
@@ -1043,6 +1055,7 @@
     byId('surveyUnavailable').hidden = ready;
     csvReady = ready && !!root.GD_SURVEY_CSV && typeof root.TextDecoder === 'function';
     byId('surveyCsvMode').disabled = !csvReady;
+    byId('surveyCsvSampleBtn').disabled = !csvReady;
     byId('surveyStartBtn').disabled = !ready;
     byId('surveyOfficialOpenBtn').disabled = !ready;
     // With bundled files the manual download-and-upload path starts folded; without them it is the only path.
@@ -1055,6 +1068,7 @@
     bindFilePicker('surveyOfficialOpenBtn', 'surveyOfficialInput', readOfficial);
     bindFilePicker('surveySchoolOpenBtn', 'surveySchoolInput', files => readSchool(files[0]));
     bindFilePicker('surveyCsvOpenBtn', 'surveyCsvInput', readCsv);
+    byId('surveyCsvSampleBtn').onclick = readCsvSample;
     byId('surveyCsvSchool').onchange = scheduleCsv;
     for (const id of ['surveyWaveDate', 'surveyWaveLabel', 'surveyWaveSchoolLabel', 'surveyWaveOwnership']) byId(id).addEventListener('input', () => { if (byId('surveyCsvMode').checked) scheduleCsv(); });
     for (const type of ['dragover', 'drop']) byId('panel-survey').addEventListener(type, event => {

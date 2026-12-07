@@ -311,5 +311,83 @@
         computed: computable.length, results: aggregated.results.length, skipped, warnings: warnings.concat(aggregated.warnings || []) } });
   }
 
-  return Object.freeze({ version, limits, kinds, decode, parseCsv, identify, prepareImport, _internal: { generalMapping, officialOrder } });
+  // A fictional school in the published layout, built from the national question list that is
+  // loaded, so that the CSV import can be tried without real data. Every value is generated:
+  // one invented school, invented answer-sheet numbers, and answers drawn from a fixed seed.
+  function sample(surveys, options = {}) {
+    const students = Number.isInteger(options.students) ? options.students : 60;
+    const items = surveys.instruments.filter(i => i.respondent === 'student' && i.definitionStatus === 'complete' && (i.kind === 'question' || i.kind === 'subject'));
+    const target = items.filter(i => (options.year == null || i.year === options.year) && (options.level == null || i.schoolLevel === options.level) && i.kind === 'question' && i.schoolLevel !== 'unknown')
+      .sort((a, b) => b.year - a.year)[0];
+    if (!target) throw fail('サンプルを作る全国資料がありません。先に全国資料を取り込んでください。');
+    const { year, schoolLevel: level } = target, elementary = level === 'elementary', person = elementary ? '児童' : '生徒';
+    const pick = code => items.filter(i => i.kind === 'question' && i.year === year && i.schoolLevel === level && i.code === code)
+      .map(i => i.options.filter(o => o.responseStatus === 'answered').map(o => o.code)).sort((a, b) => b.length - a.length)[0] || [];
+    const pad = n => String(n).padStart(3, '0');
+    const general = codesFor(surveys, year, level).map(code => ({ code, choices: pick(code) }));
+    const labels = elementary ? { japanese: '国語', mathematics: '算数', science: '理科' } : { japanese: '国語', mathematics: '数学', science: '理科', english: '英語' };
+    const subjects = [];
+    for (const [subject, label] of Object.entries(labels)) {
+      const def = items.find(i => i.kind === 'subject' && i.year === year && i.schoolLevel === level && i.subject === subject);
+      if (!def) continue;
+      // Subject-attached questions: 国1 → 国語・生徒質問回答_001, 英1-2 → 英語・生徒質問回答1_002.
+      const pattern = new RegExp('^' + questionPrefixes[label] + '(\\d+)(?:-(\\d+))?$');
+      const attached = [...new Set(items.filter(i => i.kind === 'question' && i.year === year && i.schoolLevel === level && pattern.test(i.code)).map(i => i.code))]
+        .map(code => {
+          const [, a, b] = pattern.exec(code);
+          return { code, choices: pick(code), order: [Number(a), Number(b || 0)], header: label + '・' + person + '質問回答' + (b ? a : '') + '_' + pad(Number(b || a)) };
+        })
+        .sort((x, y) => x.order[0] - y.order[0] || x.order[1] - y.order[1]);
+      // Only a percent-correct subject has the 正答数 columns that the reader averages; an IRT subject keeps its questions.
+      const scored = def.scale?.kind === 'percentCorrect' && subjectNames[label] === subject;
+      const count = Number.isSafeInteger(def.rawScoreMaximum) && def.rawScoreMaximum > 0 ? def.rawScoreMaximum : 15;
+      subjects.push({ label, items: scored ? count : 0, attached });
+    }
+    const scored = subjects.filter(s => s.items);
+    let seed = 20260417;
+    const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    // Option 1 is usually the most positive answer; abler students lean towards it.
+    const answer = (choices, ability) => {
+      const r = random();
+      if (r < 0.01) return '0';
+      if (r < 0.015) return '99';
+      if (!choices.length) return '0';
+      const lean = Math.min(choices.length - 1, Math.max(0, Math.floor((1 - ability) * choices.length * 0.8 + random() * choices.length * 0.6)));
+      return choices[lean];
+    };
+    const identity = elementary ? '小学校設置者コード' : '中学校設置者コード';
+    const head = [identity, '学校コード', '都道府県名', '設置者名', '学校種', '学校名'];
+    const school = ['7999999', 'S999999999999', '架空県', '架空市教育委員会', elementary ? '1' : '2', elementary ? '架空小学校' : '架空中学校'];
+    // One student skipped the questionnaire, one sat the tests on a later day and one missed them.
+    const people = Array.from({ length: students }, (_, i) => {
+      const ability = Math.min(0.98, Math.max(0.02, (random() + random() + random()) / 3));
+      return { number: String(9000001 + i), sex: String(1 + (i % 2)), ability, questions: i !== 7, sitting: i === 12 ? '2' : i === 21 ? '0' : '1' };
+    });
+    const csv = rows => '﻿' + rows.map(row => row.join(',')).join('\r\n') + '\r\n';
+    const questionRows = [head.concat(['答案番号', '性別', '実施_' + person + '質問'], general.map((_, i) => person + '質問_' + pad(i + 1)))]
+      .concat(people.map(p => school.concat([p.number, p.sex, p.questions ? '1' : '0'], general.map(q => p.questions ? answer(q.choices, p.ability) : ''))));
+    const subjectHead = head.concat(['答案番号', '性別'], subjects.map(s => '実施日_' + s.label), scored.map(s => '正答数_' + s.label),
+      scored.flatMap(s => Array.from({ length: s.items }, (_, i) => '解答正誤_' + s.label + '_' + (i + 1))),
+      subjects.flatMap(s => s.attached.map(q => q.header)));
+    const subjectRows = [subjectHead].concat(people.map(p => {
+      const absent = p.sitting === '0';
+      const marks = scored.map(s => Array.from({ length: s.items }, (_, i) => {
+        if (absent) return '';
+        const r = random(), difficulty = (i + 1) / (s.items + 1);
+        return r < p.ability + 0.35 - difficulty * 0.7 ? '1' : r > 0.97 ? '0' : '5';
+      }));
+      const correct = marks.map(m => absent ? '' : String(m.filter(x => x === '1').length));
+      const attached = subjects.flatMap(s => s.attached.map(q => absent ? '' : answer(q.choices, p.ability)));
+      return school.concat([p.number, p.sex], subjects.map(() => p.sitting), correct, marks.flat(), attached);
+    }));
+    const onDay = String(people.filter(p => p.sitting === '1').length);
+    const schoolRows = [head.concat(scored.map(s => '実施人数_' + s.label)), school.concat(scored.map(() => onDay))];
+    const encode = text => new TextEncoder().encode(text);
+    const files = [{ name: 'サンプル_' + person + '_質問.csv', bytes: encode(csv(questionRows)) }];
+    if (subjects.length) files.push({ name: 'サンプル_' + person + '_教科.csv', bytes: encode(csv(subjectRows)) });
+    if (scored.length) files.push({ name: 'サンプル_学校.csv', bytes: encode(csv(schoolRows)) });
+    return { year, level, files };
+  }
+
+  return Object.freeze({ version, limits, kinds, decode, parseCsv, identify, prepareImport, sample, _internal: { generalMapping, officialOrder } });
 });

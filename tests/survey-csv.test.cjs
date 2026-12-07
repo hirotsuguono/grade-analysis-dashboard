@@ -145,3 +145,29 @@ test('official CSV asks which school to read from a board file', async () => {
   assert.equal(chosen.preview.students, 1);
   assert.equal(chosen.preview.school.name, '架空中学校2');
 });
+
+test('the fictional sample CSV follows the loaded national question list and imports', async () => {
+  const data = await nationalData();
+  const first = csv.sample(data), again = csv.sample(data);
+  assert.equal(first.year, 2026);
+  assert.equal(first.level, 'lowerSecondary');
+  assert.deepEqual(first.files.map(f => f.name), ['サンプル_生徒_質問.csv', 'サンプル_生徒_教科.csv', 'サンプル_学校.csv']);
+  // The same seed gives the same files, so the sample is stable between visits.
+  assert.deepEqual(first.files.map(f => Buffer.from(f.bytes).toString('hex')), again.files.map(f => Buffer.from(f.bytes).toString('hex')));
+  const text = new TextDecoder().decode(first.files[0].bytes);
+  assert.match(text, /架空中学校/);
+  assert.equal(csv.parseCsv(text.replace(/^﻿/, '')).length, 61);
+  const q1 = ref(data, '1', 'distribution'), mean = ref(data, '1', 'conditionalMean', 'japanese'), subjectQ = ref(data, '国1', 'distribution');
+  const result = await csv.prepareImport(data, first.files, { referenceIds: [q1.id, mean.id, subjectQ.id], administeredOn: '2026-04-16', importedAt: '2026-12-07T00:00:00.000Z' });
+  assert.equal(result.ok, true);
+  assert.equal(result.preview.students, 60);
+  assert.equal(result.preview.computed, 3);
+  assert.deepEqual(result.preview.warnings, []);
+  const applied = state.apply(result.surveys, result.plan);
+  assert.deepEqual(core.validate(applied.surveys), []);
+  const wave = applied.surveys.waves.find(w => w.id === result.waveId);
+  const dist = wave.results.find(r => r.instrumentId === q1.instrumentId && r.type === 'distribution');
+  assert.equal(dist.denominator.count.value, 59);
+  const comparison = core.compare(applied.surveys, { waveId: wave.id, resultId: dist.id, referenceId: q1.id });
+  assert.equal(comparison.status, 'comparable');
+});

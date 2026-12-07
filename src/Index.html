@@ -80,7 +80,7 @@
       <div class="start-card">
         <p class="eyebrow">操作を体験する</p>
         <h3>サンプルで試す</h3>
-        <p>現2年生60名、英語10回の架空データで、入力や分析を体験できます。</p>
+        <p>現2年生60名、英語10回の架空データで、入力や分析を体験できます。「全国学力調査」タブでは、架空の学校の調査CSVも試せます。</p>
         <button class="btn btn-ghost btn-lg" id="demoBtn">サンプルで試す</button>
         <p class="start-note">関係を見やすくした架空のデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
         <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
@@ -593,6 +593,7 @@
               </fieldset>
               <div id="surveyCsvControls" hidden>
                 <button type="button" class="survey-file-picker" id="surveyCsvOpenBtn"><strong>学校・生徒のCSVを選ぶ</strong><small>生徒_質問・生徒_教科・学校（最大3つ）をドロップ</small></button>
+                <button type="button" class="btn btn-ghost btn-sm" id="surveyCsvSampleBtn">架空のサンプルCSVで試す</button>
                 <input type="file" id="surveyCsvInput" accept=".csv,text/csv" multiple hidden autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
                 <label id="surveyCsvSchoolLabel" hidden>読み取る学校<select id="surveyCsvSchool" autocomplete="off" translate="no"></select></label>
                 <div id="surveyCsvPreview" class="survey-preview" aria-live="polite" hidden></div>

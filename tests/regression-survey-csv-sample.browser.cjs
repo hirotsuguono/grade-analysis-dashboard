@@ -1,0 +1,60 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fixtures = require('./survey-fixtures.cjs');
+
+// The CSV import can be tried with a generated fictional school. The page's bundle is swapped for
+// fictional workbooks, so the sample is shaped by fictional questions and no real survey values are used.
+module.exports = async (parent, fixture) => {
+  const context = await parent.context().browser().newContext({ viewport: { width: 1400, height: 1000 }, reducedMotion: 'reduce' });
+  await context.addInitScript(() => {
+    delete window.showOpenFilePicker;
+    try { localStorage.setItem('grade-dashboard-auto-update-check', 'off'); } catch (_) {}
+  });
+  await context.setOffline(true);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const fictional = [402, 424].map(kind => ({ fileName: `fictional-${kind}.xlsx`, base64: [Buffer.from(fixtures.officialBuffer(kind)).toString('base64')] }));
+  try {
+    await page.goto(parent.url());
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-csv-sample.json', null), fixture);
+    await page.locator('[data-tab="survey"]').click();
+    await page.evaluate(entries => { window.GD_BUNDLED_SURVEYS = [{ ...window.GD_BUNDLED_SURVEYS[0], files: entries }]; }, fictional);
+    await page.locator('#surveyBundledBtn').click();
+    await page.locator('#surveyOfficialApplyBtn').waitFor({ state: 'visible', timeout: 120000 });
+    await page.waitForFunction(() => !document.getElementById('surveyOfficialApplyBtn').disabled);
+    await page.locator('#surveyOfficialApplyBtn').click();
+    await page.locator('#surveyStepSchool').waitFor({ state: 'visible' });
+
+    await page.locator('#surveySelectVisibleBtn').click();
+    await page.locator('#surveyWaveDate').fill('2026-04-16');
+    await page.locator('#surveyCsvMode').check();
+    assert.equal(await page.locator('#surveyCsvControls').isVisible(), true);
+    assert.equal(await page.locator('#surveyParticipantControls').isVisible(), false);
+    await page.locator('#surveyCsvSampleBtn').click();
+    await page.waitForFunction(() => !document.getElementById('surveyCreateWaveBtn').disabled, null, { timeout: 60000 });
+    const preview = await page.locator('#surveyCsvPreview').textContent();
+    for (const text of ['架空の学校・生徒で作ったサンプル', '架空中学校', '生徒 60名', 'サンプル_生徒_質問.csv', 'サンプル_生徒_教科.csv', 'サンプル_学校.csv']) assert.ok(preview.includes(text), text);
+    assert.equal(await page.locator('#surveyCreateWaveBtn').textContent(), 'CSVの結果を反映して比較');
+
+    await page.locator('#surveyCreateWaveBtn').click();
+    await page.locator('#surveyStepCompare').waitFor({ state: 'visible' });
+    const wave = await page.evaluate(() => {
+      const w = data.surveys.waves.at(-1), set = w.responseSets[0];
+      return { administration: w.administration, participants: w.participants.length, results: w.results.length,
+        reader: data.surveys.sources.find(s => s.id === set.sourceId).reader.id };
+    });
+    assert.equal(wave.administration, 'official');
+    assert.equal(wave.participants, 60);
+    assert.ok(wave.results > 0);
+    assert.equal(wave.reader, 'mext-official-csv');
+    const compared = await page.evaluate(() => {
+      const w = data.surveys.waves.at(-1), result = w.results.find(r => r.type === 'distribution');
+      const ref = data.surveys.references.find(r => w.referenceIds.includes(r.id) && r.instrumentId === result.instrumentId && r.type === 'distribution');
+      return GD_SURVEY.compare(data.surveys, { waveId: w.id, resultId: result.id, referenceId: ref.id }).status;
+    });
+    assert.equal(compared, 'comparable');
+    assert.deepEqual(errors, []);
+    console.log('PASS survey CSV sample: fictional school generated from the loaded questions, previewed and compared');
+  } finally { await context.close(); }
+};
