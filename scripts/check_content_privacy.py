@@ -15,9 +15,10 @@ from check_commit_email import NOREPLY
 EMAIL = re.compile(rb"[A-Za-z0-9.!#$%&*+/=?^_`{|}~\[\]-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}(?![A-Za-z0-9.-])")
 
 ROOT = Path(__file__).resolve().parent.parent
-# The project's published contact address, reviewed by the maintainer. Only its SHA-256 is kept here, and it is
-# accepted only in the user-facing pages that print it (README and the guide, in the source tree and in the ZIP).
-PUBLIC_CONTACTS = {'10152c652ce25d809a3963ae5528207c87310e1d761956bc323bd39d16eb7428'}
+# The contact address printed in the user-facing pages, reviewed by the maintainer. It is currently the sample
+# address on the reserved example.com domain, shown until the contact form is ready. Only its SHA-256 is kept
+# here, and it is accepted only in README and the guide, in the source tree and in the ZIP.
+PUBLIC_CONTACTS = {'d96f4cbfc0d99cb4f8222c3cbb6939063f6295077e3d7d44bdf2517879641887'}
 PUBLIC_CONTACT_SOURCES = {'README.md', 'src/files/manual.html'}
 PUBLIC_CONTACT_RUNTIME = {'files/manual.html'}
 CREDENTIAL = re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b')
