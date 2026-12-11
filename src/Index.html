@@ -573,7 +573,7 @@
         </details>
         <form id="surveyWaveBuilder">
           <fieldset id="surveyWaveFields" class="survey-builder">
-            <legend class="sr-only">新しい調査の入力用Excel</legend>
+            <legend class="sr-only">自校の結果を用意する</legend>
             <div class="survey-question-picker">
               <label>質問を探す<input type="search" id="surveyWaveSearch" placeholder="質問番号・キーワード" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
               <div class="survey-selection-actions"><button type="button" class="btn btn-ghost btn-sm" id="surveySelectVisibleBtn">表示中を選択</button><button type="button" class="btn btn-ghost btn-sm" id="surveyClearSelectionBtn">選択を解除</button></div>
@@ -585,7 +585,7 @@
               </details>
             </div>
             <div class="survey-issue-panel">
-              <div class="survey-issue-heading"><h4>入力用Excel</h4><span id="surveySelectedCount" role="status"></span></div>
+              <div class="survey-issue-heading"><h4 id="surveyIssueTitle">入力用Excel</h4><span id="surveySelectedCount" role="status"></span></div>
               <fieldset class="survey-format"><legend>入力するもの</legend>
                 <label><input type="radio" id="surveyIndividualMode" name="surveyInputKind" data-survey-input-kind="individual">生徒ごとの回答</label>
                 <label><input type="radio" name="surveyInputKind" data-survey-input-kind="aggregate" checked>学校の集計</label>

@@ -392,6 +392,7 @@
     byId('surveyParticipantControls').hidden = !individual;
     byId('surveyAggregateModeLabel').hidden = individual || csvMode;
     byId('surveyCsvControls').hidden = !csvMode;
+    byId('surveyIssueTitle').textContent = csvMode ? '配布されたCSVを取り込む' : '入力用Excel';
     byId('surveyCreateWaveBtn').textContent = csvMode ? 'CSVの結果を反映して比較' : individual ? '名簿入りExcelを作成' : '集計用Excelを作成';
     byId('surveyCreateWaveBtn').disabled = !ready || !selectedReferences.size || csvMode;
     if (csvMode) { scheduleCsv(); return; }

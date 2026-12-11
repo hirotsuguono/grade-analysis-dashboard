@@ -60,7 +60,7 @@
 .survey-options label + label { margin-top:10px; }
 .survey-builder { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(230px,1fr); gap:24px; align-items:start; border:0; margin:0; padding:0; min-width:0; }
 .survey-question-picker { min-width:0; }
-.survey-issue-panel { display:grid; gap:12px; padding:16px; border:1px solid var(--border); border-radius:8px; background:#f5f7fb; }
+.survey-issue-panel { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; padding:16px; border:1px solid var(--border); border-radius:8px; background:#f5f7fb; }
 .survey-issue-heading { display:flex; gap:8px; align-items:baseline; justify-content:space-between; }
 .survey-issue-heading h4 { margin:0; font-size:16px; }
 .survey-issue-heading span { font-size:13px; font-weight:600; color:var(--primary-dark); }
@@ -103,6 +103,7 @@
 .survey-preview p { margin:8px 0; overflow-wrap:anywhere; }
 .survey-preview ul { padding-left:20px; margin:8px 0; }
 .survey-preview .table-wrap { max-height:260px; margin-top:8px; }
+.survey-issue-panel .survey-preview th, .survey-issue-panel .survey-preview td { white-space:normal; overflow-wrap:anywhere; }
 .survey-preview h5 { font-size:14px; margin:14px 0 4px; }
 .survey-preview details > summary { padding:8px 0; }
 .survey-preview.is-error { border-color:#bd807b; background:#fff4f2; }
@@ -222,7 +223,7 @@
 .survey-overview-col-own, .survey-overview-col-other { width:9%; }
 .survey-overview-col-gap { width:15%; }
 .survey-overview-col-action { width:124px; }
-.survey-overview-grid th, .survey-overview-grid td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; overflow-wrap:anywhere; }
+.survey-overview-grid th, .survey-overview-grid td { white-space:normal; padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; overflow-wrap:anywhere; }
 .survey-overview-grid thead th { background:#eaf0f7; color:#33465e; font-weight:700; }
 .survey-overview-grid tbody th { font-weight:400; }
 .survey-overview-grid tbody th strong { display:block; font-size:12px; color:var(--text-sub); }

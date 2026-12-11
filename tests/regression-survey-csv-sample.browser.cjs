@@ -50,6 +50,14 @@ module.exports = async (parent, fixture) => {
     const preview = await page.locator('#surveyCsvPreview').textContent();
     for (const text of ['架空の学校・生徒で作ったサンプル', '架空中学校', '生徒 60名', 'サンプル_生徒_質問.csv', 'サンプル_生徒_教科.csv', 'サンプル_学校.csv']) assert.ok(preview.includes(text), text);
     assert.equal(await page.locator('#surveyCreateWaveBtn').textContent(), 'CSVの結果を反映して比較');
+    // The heading names the CSV import, and the preview table wraps inside the panel instead of pushing it wider.
+    assert.equal(await page.locator('#surveyIssueTitle').textContent(), '配布されたCSVを取り込む');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    assert.deepEqual(await page.locator('.survey-issue-panel').evaluate(panel => {
+      const edge = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight) + 0.5;
+      return [...panel.querySelectorAll('*')].filter(el => el.getBoundingClientRect().width && el.getBoundingClientRect().right > edge).map(el => el.tagName + '#' + el.id);
+    }), []);
+    await page.setViewportSize({ width: 1400, height: 1000 });
 
     await page.locator('#surveyCreateWaveBtn').click();
     await page.locator('#surveyStepCompare').waitFor({ state: 'visible' });
@@ -68,6 +76,10 @@ module.exports = async (parent, fixture) => {
       return GD_SURVEY.compare(data.surveys, { waveId: w.id, resultId: result.id, referenceId: ref.id }).status;
     });
     assert.equal(compared, 'comparable');
+    // Long answer labels in the overview wrap within their column instead of running over the numbers.
+    await page.locator('#surveyOverview').waitFor({ state: 'visible' });
+    assert.deepEqual(await page.locator('#surveyOverviewTable tbody tr').first().evaluate(tr => [...tr.cells].slice(0, 2).map(cell => getComputedStyle(cell).whiteSpace)), ['normal', 'normal']);
+    assert.deepEqual(await page.locator('#surveyOverviewTable td').evaluateAll(cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth + 1).map(cell => cell.textContent)), []);
     assert.deepEqual(errors, []);
     console.log('PASS survey CSV sample: fictional school generated from the loaded questions, previewed and compared');
   } finally { await context.close(); }
