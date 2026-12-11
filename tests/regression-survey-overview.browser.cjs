@@ -63,7 +63,7 @@ module.exports = async (parent, fixture) => {
     await overview.waitFor({ state: 'visible' });
     const rows = () => page.locator('#surveyOverviewTable tbody tr').evaluateAll(trs => trs.map(tr => ({
       question: tr.querySelector('th strong').textContent, status: tr.dataset.status,
-      answer: tr.cells[2].textContent, own: tr.cells[3].textContent, other: tr.cells[4].textContent, gap: tr.querySelector('.survey-gap-text').textContent,
+      answer: tr.cells[1].textContent, own: tr.cells[2].textContent, other: tr.cells[3].textContent, gap: tr.querySelector('.survey-gap-text').textContent,
     })));
     // Largest gap first: question 2 (A 80% vs 30%), question 3 (A 45% vs 30%), question 1 (A 35% vs 30%).
     assert.deepEqual(await rows(), [
@@ -72,6 +72,23 @@ module.exports = async (parent, fixture) => {
       { question: '質問1', status: 'comparable', answer: '架空の選択肢A', own: '35.0%', other: '30.0%', gap: '+5.0 pt' },
     ]);
     assert.match(await page.locator('#surveyOverviewNote').textContent(), /差を出せた質問 3 \/ 3件/);
+
+    // "まず見るところ" names the largest gaps as sentences and how far one respondent moves a share.
+    const summary = page.locator('#surveyOverviewSummary');
+    assert.equal(await summary.isVisible(), true);
+    const top = await summary.locator('.survey-overview-top li strong').allTextContents();
+    assert.equal(top.length, 3);
+    assert.match(top[0], /^質問2　架空の質問2/);
+    assert.match(await summary.locator('.survey-overview-top li span').first().textContent(), /「架空の選択肢A」が 自校 80\.0%、全国・公立 30\.0%（差 \+50\.0ポイント）/);
+    assert.match(await summary.textContent(), /自校の回答者は20名です。1人の違いで割合は約5ポイント動く/);
+    // Every question is numbered, so only the life-and-learning category can be chosen; three rows need no "show all".
+    assert.deepEqual(await page.locator('#surveyOverviewFilter option').evaluateAll(os => os.map(o => [o.value, o.disabled])), [['all', false], ['life', false], ['subject', true]]);
+    await page.locator('#surveyOverviewFilter').selectOption('life');
+    assert.equal(await page.locator('#surveyOverviewTable tbody tr').count(), 3);
+    await page.locator('#surveyOverviewFilter').selectOption('all');
+    assert.equal(await page.locator('#surveyOverviewMore').isVisible(), false);
+    await summary.locator('.survey-overview-top li').first().locator('button').click();
+    assert.match(await page.locator('#surveyResultTitle').textContent(), /架空の質問2について/);
 
     await page.locator('#surveyOverviewSort').selectOption('code');
     assert.deepEqual((await rows()).map(row => row.question), ['質問1', '質問2', '質問3']);
@@ -86,6 +103,6 @@ module.exports = async (parent, fixture) => {
     await page.locator('#surveyWaveSelect').selectOption('');
     assert.equal(await overview.isVisible(), false);
     assert.deepEqual(errors, []);
-    console.log('PASS survey difference overview: gap ranking, code order, open detail, hidden without a school wave');
+    console.log('PASS survey difference overview: summary, filter, gap ranking, code order, open detail, hidden without a school wave');
   } finally { await context.close(); }
 };

@@ -16,6 +16,7 @@
   let officialPending = null, schoolPending = null, undoToken = null, waveId = '', groupKey = '', referenceId = '';
   let selectedReferences = new Set(), waveModes = new Map(), instance = null, ready = false;
   let workflowStep = 'official', participantGrade = null;
+  let csvReady = false, csvFiles = [], csvSample = false, csvPending = null, csvRequest = 0, csvTimer = null;
   const templateModes = { count: 'aggregateCount', percent: 'aggregatePercent', individual: 'individual' };
 
   function element(tag, text, className) {
@@ -200,6 +201,7 @@
     clearPreviews();
     if (switched) {
       undoToken = null; selectedReferences = new Set(); waveModes = new Map(); groupKey = ''; referenceId = ''; participantGrade = null;
+      resetCsv();
       waveId = data?.surveys?.waves?.at(-1)?.id || '';
       const wave = data?.surveys?.waves?.at(-1);
       workflowStep = wave ? 'compare' : ready && hasPublicQuestions(surveys()) ? 'school' : 'official';
@@ -386,11 +388,14 @@
     return [];
   }
   function updateModeNote() {
-    const individual = byId('surveyIndividualMode').checked;
+    const individual = byId('surveyIndividualMode').checked, csvMode = byId('surveyCsvMode').checked;
     byId('surveyParticipantControls').hidden = !individual;
-    byId('surveyAggregateModeLabel').hidden = individual;
-    byId('surveyCreateWaveBtn').textContent = individual ? '名簿入りExcelを作成' : '集計用Excelを作成';
-    byId('surveyCreateWaveBtn').disabled = !ready || !selectedReferences.size;
+    byId('surveyAggregateModeLabel').hidden = individual || csvMode;
+    byId('surveyCsvControls').hidden = !csvMode;
+    byId('surveyIssueTitle').textContent = csvMode ? '配布されたCSVを取り込む' : '入力用Excel';
+    byId('surveyCreateWaveBtn').textContent = csvMode ? 'CSVの結果を反映して比較' : individual ? '名簿入りExcelを作成' : '集計用Excelを作成';
+    byId('surveyCreateWaveBtn').disabled = !ready || !selectedReferences.size || csvMode;
+    if (csvMode) { scheduleCsv(); return; }
     if (!individual) return;
     const values = rosterParticipants(), grade = selectedGrade(), select = byId('surveyParticipantScope'), previous = select.value;
     select.replaceChildren();
@@ -423,6 +428,7 @@
   async function createWave(event) {
     event.preventDefault();
     if (!ready || workflowStep !== 'school' || byId('surveyWaveFields').disabled || byId('surveyCreateWaveBtn').disabled) return;
+    if (byId('surveyCsvMode').checked) { applyCsv(); return; }
     clearPreviews();
     const ticket = capture();
     byId('surveyWaveFields').disabled = true;
@@ -459,6 +465,126 @@
     } finally {
       if (stillCurrent(ticket, true)) byId('surveyWaveFields').disabled = false;
     }
+  }
+  // 配布された公式CSV（学校・生徒別）。読み取りと集計はこのブラウザ内だけで行い、氏名は読みません。
+  function resetCsv() {
+    csvFiles = []; csvSample = false; csvPending = null; csvRequest++;
+    if (csvTimer) { root.clearTimeout(csvTimer); csvTimer = null; }
+    byId('surveyCsvSchool').replaceChildren(); byId('surveyCsvSchoolLabel').hidden = true;
+    byId('surveyCsvPreview').replaceChildren(); byId('surveyCsvPreview').hidden = true;
+  }
+  function scheduleCsv() {
+    csvPending = null; csvRequest++;
+    if (byId('surveyCsvMode').checked) byId('surveyCreateWaveBtn').disabled = true;
+    if (csvTimer) root.clearTimeout(csvTimer);
+    csvTimer = root.setTimeout(() => { csvTimer = null; prepareCsv(); }, 150);
+  }
+  async function readCsv(files) {
+    if (!csvReady || workflowStep !== 'school' || byId('surveyWaveFields').disabled) return;
+    const limits = root.GD_SURVEY_CSV.limits;
+    if (files.length > limits.files) { notify('CSVは学校・生徒_質問・生徒_教科の' + limits.files + 'つまで、まとめて選んでください。', true); return; }
+    if (files.some(file => !/\.csv$/i.test(file.name) || !Number.isFinite(file.size) || file.size <= 0 || file.size > limits.fileBytes)) {
+      notify('CSVファイルではないか、空のファイルか、容量が上限を超えています。配布されたCSVを選んでください。', true); return;
+    }
+    resetCsv();
+    const id = csvRequest;
+    try {
+      const read = await Promise.all(files.map(async file => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+      if (id !== csvRequest) return;
+      csvFiles = read; csvSample = false;
+      await prepareCsv();
+    } catch (error) { if (id === csvRequest) { previewError(byId('surveyCsvPreview'), error); notify('CSVを読み込めませんでした。', true); } }
+  }
+  // A generated fictional school, shaped by the national question list that is loaded.
+  function readCsvSample() {
+    if (!csvReady || workflowStep !== 'school' || byId('surveyWaveFields').disabled) return;
+    const data = surveys(), filled = [];
+    // A trial should work in one click: when nothing is chosen yet, take the listed questions and today's date.
+    if (!selectedReferences.size) {
+      filteredWaveReferences().filter(ref => usable(data, ref)).forEach(ref => selectedReferences.add(ref.id));
+      if (selectedReferences.size) { renderWaveItems(); filled.push('一覧の質問（' + selectedReferences.size + '件）を選択'); }
+    }
+    if (!byId('surveyWaveDate').value) {
+      const now = new Date(), pad = n => String(n).padStart(2, '0');
+      byId('surveyWaveDate').value = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+      filled.push('自校の実施日を今日に設定');
+    }
+    const first = [...selectedReferences].map(id => data.references.find(ref => ref.id === id)).find(Boolean);
+    const definition = first ? instrument(data, first.instrumentId) : null;
+    resetCsv();
+    try {
+      csvFiles = root.GD_SURVEY_CSV.sample(data, definition ? { year: definition.year, level: definition.schoolLevel } : {}).files; csvSample = true;
+      prepareCsv();
+      if (filled.length) notify('サンプルを試せるように、' + filled.join('、') + 'しました。必要に応じて変更できます。');
+    } catch (error) { previewError(byId('surveyCsvPreview'), error); }
+  }
+  async function prepareCsv() {
+    if (!csvReady || !byId('surveyCsvMode').checked) return;
+    const id = ++csvRequest, data = host.getData(), token = host.getDataToken(), role = host.getRole(), target = byId('surveyCsvPreview');
+    const current = () => id === csvRequest && data === host.getData() && token === host.getDataToken() && role === host.getRole();
+    csvPending = null; byId('surveyCreateWaveBtn').disabled = true;
+    target.classList.remove('is-error');
+    if (!csvFiles.length) { target.replaceChildren(); target.hidden = true; return; }
+    if (!selectedReferences.size || !byId('surveyWaveDate').value) {
+      target.replaceChildren(); target.hidden = false;
+      const missing = [];
+      if (!selectedReferences.size) missing.push('左の一覧で比較する質問を選ぶ（「表示中を選択」でまとめて選べます）');
+      if (!byId('surveyWaveDate').value) missing.push('下の「自校の実施日」を入れる');
+      target.append(element('h4', 'CSVは読み取りました。あと' + missing.length + 'つで取り込む内容を確認できます'));
+      const list = element('ol'); missing.forEach(text => list.append(element('li', text))); target.append(list);
+      return;
+    }
+    try {
+      const result = await root.GD_SURVEY_CSV.prepareImport(surveys(), csvFiles, {
+        referenceIds: [...selectedReferences], administeredOn: byId('surveyWaveDate').value, label: byId('surveyWaveLabel').value.trim() || undefined,
+        schoolLabel: byId('surveyWaveSchoolLabel').value.trim() || '自校', ownership: byId('surveyWaveOwnership').value,
+        schoolCode: byId('surveyCsvSchool').value || undefined, importedAt: stamp(),
+      });
+      if (!current()) return;
+      const select = byId('surveyCsvSchool');
+      if (result.needsSchool) {
+        select.replaceChildren();
+        const choice = (value, label) => { const option = element('option', label); option.value = value; select.append(option); };
+        choice('', '学校を選ぶ');
+        result.schools.forEach(school => choice(school.code, (school.name || '学校名なし') + '（' + school.code + '）'));
+        byId('surveyCsvSchoolLabel').hidden = false;
+        target.replaceChildren(); target.hidden = false;
+        paragraph(target, 'このCSVには' + result.schools.length + '校分のデータがあります。読み取る学校を選んでください。');
+        return;
+      }
+      if (!result.ok) { previewError(target, result.errors); return; }
+      const preview = result.preview;
+      target.replaceChildren(element('h4', '取り込む内容を確認してください'));
+      if (csvSample) paragraph(target, '架空の学校・生徒で作ったサンプルです。実在の学校や生徒の結果ではありません。');
+      paragraph(target, (preview.school.name || '学校名なし') + '（' + preview.school.code + '）／ ' + preview.year + '年度・' + display(preview.level) + ' ／ 生徒 ' + preview.students + '名');
+      const wrap = element('div', undefined, 'table-wrap');
+      dataTable(wrap, ['ファイル', '種類', '文字コード', 'この学校の行'], preview.files.map(file => [file.name, file.label, file.encoding, file.rows + '行']));
+      target.append(wrap);
+      paragraph(target, '集計できる表 ' + preview.computed + '件 ／ 集計しない表 ' + preview.skipped.length + '件');
+      if (preview.skipped.length) { const details = element('details'); details.append(element('summary', '集計しない表と理由')); messages(details, preview.skipped); target.append(details); }
+      messages(target, preview.warnings);
+      paragraph(target, '質問の列は、2025年度に公表された形式と同じく公式の質問順に並ぶものとして対応づけています（暫定）。2026年度の形式が公表されたら、届いたCSVで列の並びを確認してください。氏名の列はありません。', 'survey-small');
+      target.hidden = false;
+      csvPending = { id, data, token, role, result };
+      byId('surveyCreateWaveBtn').disabled = false;
+    } catch (error) {
+      if (!current()) return;
+      previewError(target, error);
+    }
+  }
+  function applyCsv() {
+    const pending = csvPending;
+    if (!pending || pending.id !== csvRequest || pending.data !== host.getData() || pending.token !== host.getDataToken() || pending.role !== host.getRole()) {
+      notify('条件が変わったため、CSVの内容を確認し直しています。', true); scheduleCsv(); return;
+    }
+    try {
+      const result = root.GD_SURVEY_STATE.apply(pending.result.surveys, pending.result.plan);
+      commit(result.surveys, result.undo);
+      waveId = pending.result.waveId; groupKey = ''; referenceId = ''; selectedReferences.clear(); resetCsv();
+      byId('surveySchoolImport').open = false;
+      showStep('compare');
+      notify('公式CSVから' + pending.result.preview.students + '名分の結果を反映しました。図と表で確認し、右上の「保存」でJSONを保存してください。');
+    } catch (error) { notify(error.message, true); }
   }
   function downloadTemplate(result, mode) {
     const blob = new Blob([result.buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -750,10 +876,49 @@
     return row;
   }
   const overviewStatus = { comparable: '比較できる', referenceOnly: '参考のみ', blocked: '比較できない', missing: '自校の結果なし', schoolAnswer: '学校の回答' };
+  // Numbered questions ask about daily life and learning; 国・数・英 questions ask about a subject or its test.
+  const overviewCategory = item => /^[0-9０-９]/.test(String(item?.code || '')) ? 'life' : 'subject';
+  const overviewLimit = 10;
+  let overviewExpanded = false, overviewWaveId = '';
+  const questionName = item => item?.code ? (/^[0-9０-９]/.test(item.code) ? '質問' + item.code : item.code) : '';
+  const gapText = row => row.unit === 'ポイント' ? percentText(row.gap, true) + 'ポイント' : meanText(row.gap, row.digits ?? 2, true) + ' ' + row.unit;
+  function openOverviewDetail(row) {
+    groupKey = row.key; referenceId = '';
+    byId('surveyQuestionSearch').value = ''; byId('surveyTypeFilter').value = 'all';
+    renderQuestions(); renderResult();
+    byId('surveyResultTitle').scrollIntoView({ block: 'start' });
+    byId('surveyResultTitle').focus({ preventScroll: true });
+  }
+  function detailButton(row) {
+    const open = element('button', '詳しく見る', 'btn btn-ghost btn-sm'); open.type = 'button';
+    open.setAttribute('aria-label', questionName(row.item) + ' ' + (row.item?.text || '') + ' を詳しく見る');
+    open.addEventListener('click', () => openOverviewDetail(row));
+    return open;
+  }
+  // The few largest gaps, written as sentences, with how much one respondent moves a share.
+  function renderOverviewSummary(rows, benchmark) {
+    const target = byId('surveyOverviewSummary'), top = rows.filter(row => row.status === 'comparable' && numeric(row.gap))
+      .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)).slice(0, 3);
+    target.replaceChildren(); target.hidden = !top.length;
+    if (!top.length) return;
+    target.append(element('h4', 'まず見るところ'),
+      element('p', '全国との差が大きい質問です。どちらが望ましいかは質問によって違うため、質問の内容と合わせて読んでください。', 'survey-small'));
+    const list = element('ol', undefined, 'survey-overview-top');
+    for (const row of top) {
+      const li = element('li'), line = element('div'), text = element('div');
+      text.append(element('strong', questionName(row.item) + '　' + (row.item?.text || '')),
+        element('span', (row.label === '平均' ? '平均' : '「' + row.label + '」') + 'が 自校 ' + row.own + '、' + benchmark + ' ' + row.other + '（差 ' + gapText(row) + '）'));
+      line.append(text, detailButton(row)); li.append(line); list.append(li);
+    }
+    target.append(list);
+    const people = Math.max(0, ...rows.map(row => row.respondents || 0));
+    if (people > 0) target.append(element('p', '自校の回答者は' + people + '名です。1人の違いで割合は約' + (Math.round(1000 / people) / 10) + 'ポイント動くため、差が数ポイントの質問は、わずかな人数の違いで入れ替わります。', 'survey-small survey-overview-scale'));
+  }
   function renderOverview() {
     const section = byId('surveyOverview'), wave = currentWave(), data = surveys();
     section.hidden = workflowStep !== 'compare' || !wave;
     if (section.hidden) return;
+    if (overviewWaveId !== wave.id) { overviewWaveId = wave.id; overviewExpanded = false; }
     const grouped = new Map();
     for (const ref of availableReferences()) { const key = keyFor(ref); if (!grouped.has(key)) grouped.set(key, ref); }
     // Fetch the wave's latest results and validate the dataset once, not once per question.
@@ -764,28 +929,43 @@
     const withSchool = entries.filter(entry => entry.school && listed(entry.ref));
     const compared = new Map(root.GD_SURVEY.compareMany(data, withSchool.map(entry => ({ waveId: wave.id, resultId: entry.school.id, referenceId: entry.ref.id })))
       .map((comparison, index) => [withSchool[index], comparison]));
-    const rows = entries.filter(entry => listed(entry.ref)).map(entry => overviewRow(data, entry.key, entry.ref, entry.school, compared.get(entry) || resultStatus(null, entry.ref)));
+    const all = entries.filter(entry => listed(entry.ref)).map(entry => {
+      const row = overviewRow(data, entry.key, entry.ref, entry.school, compared.get(entry) || resultStatus(null, entry.ref));
+      row.category = overviewCategory(row.item);
+      row.respondents = row.ref.type === 'distribution' ? observed(entry.school?.denominator?.count) : null;
+      return row;
+    });
+    const filter = byId('surveyOverviewFilter'), categories = new Set(all.map(row => row.category));
+    for (const option of filter.options) option.disabled = option.value !== 'all' && !categories.has(option.value);
+    if (filter.selectedOptions[0]?.disabled) filter.value = 'all';
+    const rows = all.filter(row => filter.value === 'all' || row.category === filter.value);
     const sort = byId('surveyOverviewSort').value;
     const codeOrder = row => String(row.item?.code || '');
     rows.sort((a, b) => sort === 'gap' && (numeric(a.gap) || numeric(b.gap))
       ? (numeric(b.gap) ? Math.abs(b.gap) : -1) - (numeric(a.gap) ? Math.abs(a.gap) : -1) || codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true })
       : codeOrder(a).localeCompare(codeOrder(b), 'ja', { numeric: true }));
-    const counted = rows.filter(row => numeric(row.gap)).length, skipped = entries.length - rows.length;
+    const counted = rows.filter(row => numeric(row.gap)).length, skipped = entries.length - all.length;
     const benchmark = rows[0]?.ref ? rows[0].ref.geography.label + '・' + display(rows[0].ref.ownership) : '全国';
-    byId('surveyOverviewNote').textContent = '差は「自校 − ' + benchmark + '」です。回答の分布は、自校と比較先で割合の差が最も大きい回答を示します（その他・無回答を除く）。'
+    renderOverviewSummary(rows, benchmark);
+    byId('surveyOverviewNote').textContent = '差は「自校 − ' + benchmark + '」です。回答の分布は、割合の差が最も大きい回答を示します（その他・無回答を除く）。'
       + ' 差を出せた質問 ' + counted + ' / ' + rows.length + '件。' + (skipped ? ' 回答別の教科平均・クロス表（' + skipped + '件）は下の詳しい画面で確認できます。' : '')
       + (counted < rows.length ? ' 参考のみ・比較できない質問は、理由を詳しい画面で確認できます。' : '');
     const maxGap = Math.max(1, ...rows.filter(row => numeric(row.gap) && row.unit === 'ポイント').map(row => Math.abs(row.gap)));
+    const shown = overviewExpanded ? rows : rows.slice(0, overviewLimit);
     const table = element('table', undefined, 'survey-overview-grid');
+    const columns = element('colgroup');
+    ['question', 'answer', 'own', 'other', 'gap', 'action'].forEach(name => { const col = element('col'); col.className = 'survey-overview-col-' + name; columns.append(col); });
     const head = element('thead'), headRow = element('tr');
-    ['質問', '比較', '差が最も大きい回答', '自校', benchmark, '差', ''].forEach(text => { const th = element('th', text); th.scope = 'col'; headRow.append(th); });
-    head.append(headRow); table.append(head);
+    ['質問', '差が最も大きい回答', '自校', benchmark, '差', ''].forEach(text => { const th = element('th', text); th.scope = 'col'; headRow.append(th); });
+    head.append(headRow); table.append(columns, head);
     const body = element('tbody');
-    for (const row of rows) {
+    for (const row of shown) {
       const tr = element('tr'); tr.dataset.status = row.status;
       const question = element('th'); question.scope = 'row';
-      question.append(element('strong', row.item?.code ? (/^[0-9０-９]/.test(row.item.code) ? '質問' + row.item.code : row.item.code) : ''), element('span', row.item?.text || row.ref.instrumentId));
-      tr.append(question, element('td', overviewStatus[row.status] || row.status, 'survey-overview-status'), element('td', row.label || '—'), element('td', row.own || '—'), element('td', row.other || '—'));
+      const text = element('span', row.item?.text || row.ref.instrumentId, 'survey-overview-text'); text.title = row.item?.text || '';
+      question.append(element('strong', questionName(row.item)), text);
+      if (row.status !== 'comparable') question.append(element('span', overviewStatus[row.status] || row.status, 'survey-overview-badge'));
+      tr.append(question, element('td', row.label || '—'), element('td', row.own || '—'), element('td', row.other || '—'));
       const gapCell = element('td', undefined, 'survey-overview-gap');
       if (numeric(row.gap)) {
         const text = row.unit === 'ポイント' ? percentText(row.gap, true) + ' pt' : meanText(row.gap, row.digits ?? 2, true) + ' ' + row.unit;
@@ -794,20 +974,15 @@
         bar.setAttribute('aria-hidden', 'true');
         gapCell.append(bar, element('span', text, 'survey-gap-text'));
       } else gapCell.append(element('span', '—', 'survey-gap-text'));
-      const open = element('button', '詳しく見る', 'btn btn-ghost btn-sm'); open.type = 'button';
-      open.setAttribute('aria-label', (row.item?.code || '') + ' ' + (row.item?.text || '') + ' を詳しく見る');
-      open.addEventListener('click', () => {
-        groupKey = row.key; referenceId = '';
-        byId('surveyQuestionSearch').value = ''; byId('surveyTypeFilter').value = 'all';
-        renderQuestions(); renderResult();
-        byId('surveyResultTitle').scrollIntoView({ block: 'start' });
-        byId('surveyResultTitle').focus({ preventScroll: true });
-      });
-      const action = element('td'); action.append(open);
+      const action = element('td'); action.append(detailButton(row));
       tr.append(gapCell, action); body.append(tr);
     }
     table.append(body);
     const target = byId('surveyOverviewTable'); target.replaceChildren(rows.length ? table : element('p', 'この調査回には一覧にできる質問がありません。', 'survey-small'));
+    const more = byId('surveyOverviewMore');
+    more.hidden = rows.length <= overviewLimit;
+    more.textContent = overviewExpanded ? '差の大きい' + overviewLimit + '問だけ表示' : 'すべて表示（' + rows.length + '問）';
+    more.setAttribute('aria-expanded', String(overviewExpanded));
   }
   function renderDistribution(table, item, school, ref, comparison) {
     const options = categories(item), diffs = comparison.status === 'comparable' ? comparison.differences?.values : null;
@@ -944,6 +1119,9 @@
     host = api;
     ready = !!(root.GD_SURVEY && root.GD_SURVEY_STATE && typeof root.GD_SURVEY_STATE.getAvailableReferences === 'function' && root.GD_SURVEY_IMPORT && root.GD_SURVEY_TEMPLATES && root.XLSX);
     byId('surveyUnavailable').hidden = ready;
+    csvReady = ready && !!root.GD_SURVEY_CSV && typeof root.TextDecoder === 'function';
+    byId('surveyCsvMode').disabled = !csvReady;
+    byId('surveyCsvSampleBtn').disabled = !csvReady;
     byId('surveyStartBtn').disabled = !ready;
     byId('surveyOfficialOpenBtn').disabled = !ready;
     // With bundled files the manual download-and-upload path starts folded; without them it is the only path.
@@ -955,6 +1133,10 @@
     byId('surveyStartBtn').onclick = () => { if (ready) host.startAggregate(); };
     bindFilePicker('surveyOfficialOpenBtn', 'surveyOfficialInput', readOfficial);
     bindFilePicker('surveySchoolOpenBtn', 'surveySchoolInput', files => readSchool(files[0]));
+    bindFilePicker('surveyCsvOpenBtn', 'surveyCsvInput', readCsv);
+    byId('surveyCsvSampleBtn').onclick = readCsvSample;
+    byId('surveyCsvSchool').onchange = scheduleCsv;
+    for (const id of ['surveyWaveDate', 'surveyWaveLabel', 'surveyWaveSchoolLabel', 'surveyWaveOwnership']) byId(id).addEventListener('input', () => { if (byId('surveyCsvMode').checked) scheduleCsv(); });
     for (const type of ['dragover', 'drop']) byId('panel-survey').addEventListener(type, event => {
       if (!event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
@@ -1003,6 +1185,8 @@
     byId('surveyTypeFilter').onchange = () => { renderQuestions(); renderResult(); };
     byId('surveyReferenceSelect').onchange = event => { referenceId = event.target.value; renderResult(); };
     byId('surveyOverviewSort').onchange = () => renderOverview();
+    byId('surveyOverviewFilter').onchange = () => renderOverview();
+    byId('surveyOverviewMore').onclick = () => { overviewExpanded = !overviewExpanded; renderOverview(); };
     byId('surveyUndoBtn').onclick = () => {
       if (!undoToken) return;
       try { const result = root.GD_SURVEY_STATE.undo(surveys(), undoToken); commit(result.surveys); notify('直前の調査の取り込みを取り消しました。通常テストや指導メモは変更していません。'); }
