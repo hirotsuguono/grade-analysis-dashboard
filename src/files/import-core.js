@@ -160,6 +160,41 @@
       identityColumns: splitRoster ? { id: 0, grade: 1, className: 2, number: 3, name: 4 } : null };
   }
 
+  // Five-subject workbook: shared settings in column B and one row per subject (A = subject, C = its own date).
+  const batchSubjects = ['国語', '数学', '英語', '理科', '社会'];
+  function isBatchTestWorkbook(sheetNames) {
+    return sheetNames.includes('① テスト設定') && sheetNames.some(name => batchSubjects.includes(name));
+  }
+  function batchTestSettings(settingsRows) {
+    const common = {}, dates = {}, errors = [];
+    const keys = { 'テスト名': 'テスト名', '実施日': '実施日', '実施学年': '実施学年', 'テストの種類': 'テスト種類', '単元名・試験シリーズ': '比較系列' };
+    for (const r of settingsRows || []) {
+      const label = text(r[0]).normalize('NFKC').replace(/\s*\*$/, '');
+      if (batchSubjects.includes(label)) {
+        if (Object.hasOwn(dates, label)) errors.push('「' + label + '」の行が重複しています。');
+        dates[label] = r[2];
+        continue;
+      }
+      const key = keys[label];
+      if (!key) continue;
+      if (Object.hasOwn(common, key)) errors.push('「' + label + '」の設定が重複しています。');
+      common[key] = r[1];
+    }
+    if (!Object.hasOwn(common, 'テスト名')) errors.push('「① テスト設定」のテスト名の行が見つかりません。新しい5教科用テンプレートを使ってください。');
+    // Settings rows for one subject sheet, in the label/value form testLayout() reads.
+    const rowsFor = subject => {
+      const ownDate = dates[subject];
+      const date = ownDate != null && text(ownDate) !== '' ? ownDate : common['実施日'];
+      return [['テスト名', common['テスト名'] ?? ''], ['教科', subject], ['実施日', date ?? ''], ['実施学年', common['実施学年'] ?? ''],
+        ['テストの種類', common['テスト種類'] ?? ''], ['単元名・試験シリーズ', common['比較系列'] ?? '']];
+    };
+    return { errors, common, dates, rowsFor };
+  }
+  // True when a score sheet has any score or 欠 in a student row (rows after the roster header).
+  function hasScoreEntries(rows, headerIdx, scoreStart) {
+    return rows.slice(headerIdx + 1).some(r => r.slice(scoreStart).some(v => text(v) !== ''));
+  }
+
   function createMatcher(students) {
     const byId = new Map();
     for (const s of students) {
@@ -281,5 +316,5 @@
     if (!plans.length && !errors.length) errors.push('指標の数値がまだ入力されていません。' + help);
     return { errors, plans };
   }
-  root.GD_IMPORT = { limits, isInputError, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testLayout, parseTestKind, parsePerspective };
+  root.GD_IMPORT = { limits, isInputError, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testLayout, parseTestKind, parsePerspective, batchSubjects, isBatchTestWorkbook, batchTestSettings, hasScoreEntries };
 })(typeof window !== 'undefined' ? window : globalThis);

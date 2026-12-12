@@ -3954,6 +3954,18 @@ async function issueNewTestTemplate() {
   }
 }
 
+// 5教科まとめて登録するテンプレート（共通設定＋教科ごとのシート、名簿プリフィル済み）を発行
+async function issueBatchTestTemplate() {
+  if (typeof XLSX === 'undefined' || !window.GD_EXCEL?.batchTestTemplate) { alert('Excel出力用のファイルが不足しています。配布ZIPを展開し直してください。'); return; }
+  try {
+    const wb = window.GD_EXCEL.batchTestTemplate(XLSX, sortedStudents());
+    await window.GD_EXCEL.download(wb, '新規テスト取込テンプレート_5教科.xlsx');
+    showMessage('1) 「① テスト設定」に5教科共通のテスト名・実施日などを入力します。教科ごとに実施日が違う場合は、下の表のC列に入力します。\n2) 「国語」〜「社会」の各シートの7行目に分野、8行目に評価の観点、9行目に配点、10行目に問題名、11行目以降に点数を入力します。満点は各シートの配点合計から自動計算します。\n3) 灰色のA〜E列は名簿です。変更せず、F列以降に点数を入力します。\n4) 空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。実施しない教科のシートは空欄のままにすると取り込みません。\n5) 保存して「記入後に取込」で選びます。1教科でも誤りがあれば全教科とも取り込みません。その後アプリでもJSONを保存してください。', { title: '5教科用のExcelをダウンロードしました', tone: 'info' });
+  } catch (error) {
+    alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
+  }
+}
+
 // Workbook problems the user can fix get the app's message; anything else keeps the browser alert.
 function reportImportFailure(err) {
   if (window.GD_IMPORT?.isInputError?.(err)) showMessage(err.message + '\n取込は反映していません。');
@@ -3968,43 +3980,40 @@ function importDataChanged(token) {
   return true;
 }
 
-async function importTestTemplate(file) {
-  const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
-  // The import is matched against the roster open now; drop it if another JSON is opened before it is confirmed.
-  const token = activeDataToken;
-  const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['② 点数入力', '新規テスト'], { rejectCellErrors: true });
-  const settingsNames = wb.SheetNames.filter(n => ['① テスト設定', 'テスト設定'].includes(n));
-  if (settingsNames.length > 1) { showMessage('テスト設定のシートが複数あります。1枚にしてください。'); return; }
-  if (wb.SheetNames.includes('② 点数入力') && !settingsNames.length) { showMessage('「① テスト設定」シートが見つかりません。シート名を戻すか、新しいテンプレートを発行してください。'); return; }
-  const settingsRows = settingsNames.length ? window.GD_IMPORT.selectSheet(wb, XLSX, settingsNames, { rejectCellErrors: true }).rows : null;
-  const layout = window.GD_IMPORT.testLayout(rows, settingsRows);
-  if (layout.errors.length) { showMessage(layout.errors.join('\n')); return; }
-  const { metadata, headerIdx, scoreStart, domainRow, perspectiveRow, maxRow, identityColumns } = layout;
+// Messages that point at settings cells. The single-subject and five-subject settings sheets use different cells.
+const SINGLE_TEST_HINTS = {
+  missingName: 'テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。',
+  missingDate: '「① テスト設定」の実施日（B14）を入力してください。',
+};
+const BATCH_TEST_HINTS = {
+  missingName: '「① テスト設定」のテスト名（B8）を入力してください。',
+  missingDate: '「① テスト設定」の実施日（B10）、または教科ごとの実施日（C列）を入力してください。',
+};
 
+// Reads one score sheet into a new test and its score records without changing data.
+// Returns { error } for anything the user must fix in the workbook, otherwise { test, scores, absentCount }.
+function buildTestImport(rows, layout, { id, hints }) {
+  const { metadata, headerIdx, scoreStart, domainRow, perspectiveRow, maxRow, identityColumns } = layout;
   const name = String(metadata['テスト名'] || '').trim();
   const subject = String(metadata['教科'] || '').trim();
-  if (!name || !subject) { showMessage('テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。'); return; }
-  if (data.tests.some((t) => t.name === name && t.subject === subject)) {
-    if (!(await askConfirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
-    if (importDataChanged(token)) return;
-  }
+  if (!name || !subject) return { error: hints.missingName };
 
   const header = rows[headerIdx] || [];
   const qCols = [];
   const dataWidth = Math.max(header.length, rows[domainRow]?.length || 0, rows[maxRow]?.length || 0, perspectiveRow == null ? 0 : rows[perspectiveRow]?.length || 0, ...rows.slice(headerIdx + 1).map((r) => r.length));
   for (let c = scoreStart; c < dataWidth; c++) {
     const label = String(header[c] || '').trim();
-    if (!label && (String(rows[maxRow]?.[c] ?? '').trim() || String(rows[domainRow]?.[c] ?? '').trim() || (perspectiveRow != null && String(rows[perspectiveRow]?.[c] ?? '').trim()) || rows.slice(headerIdx + 1).some((r) => String(r[c] ?? '').trim()))) { showMessage(`問題名が空欄の列に分野・評価の観点・配点・点数があります。${headerIdx + 1}行目の問題名を入力してください。`); return; }
+    if (!label && (String(rows[maxRow]?.[c] ?? '').trim() || String(rows[domainRow]?.[c] ?? '').trim() || (perspectiveRow != null && String(rows[perspectiveRow]?.[c] ?? '').trim()) || rows.slice(headerIdx + 1).some((r) => String(r[c] ?? '').trim()))) { return { error: `問題名が空欄の列に分野・評価の観点・配点・点数があります。${headerIdx + 1}行目の問題名を入力してください。` }; }
     const max = Number(rows[maxRow] ? rows[maxRow][c] : 0);
     if (window.GD_IMPORT.isIdHeader(label)) continue;
-    if (label && (!Number.isFinite(max) || max <= 0)) { showMessage(`問題「${label}」の配点は0より大きい数字で入力してください。`); return; }
+    if (label && (!Number.isFinite(max) || max <= 0)) { return { error: `問題「${label}」の配点は0より大きい数字で入力してください。` }; }
     if (label) {
       const perspective = window.GD_IMPORT.parsePerspective(perspectiveRow == null ? '' : rows[perspectiveRow]?.[c]);
-      if (perspective === null) { showMessage(`${perspectiveRow + 1}行目・${XLSX.utils.encode_col(c)}列の評価の観点は、知識・技能、思考・判断・表現、未設定から選んでください。取込は反映していません。`); return; }
+      if (perspective === null) { return { error: `${perspectiveRow + 1}行目・${XLSX.utils.encode_col(c)}列の評価の観点は、知識・技能、思考・判断・表現、未設定から選んでください。取込は反映していません。` }; }
       qCols.push({ c, label, max, domain: String(rows[domainRow] ? rows[domainRow][c] : '').trim(), perspective });
     }
   }
-  if (!qCols.length) { showMessage(`問題の列が見つかりません。${headerIdx + 1}行目の問題名と${maxRow + 1}行目の配点を確認してください。`); return; }
+  if (!qCols.length) { return { error: `問題の列が見つかりません。${headerIdx + 1}行目の問題名と${maxRow + 1}行目の配点を確認してください。` }; }
 
   const domainNames = [...new Set(qCols.map((q) => q.domain).filter(Boolean))];
   const domainKeys = new Map();
@@ -4014,7 +4023,7 @@ async function importTestTemplate(file) {
       if ([...domainKeys.values()].includes(key)) throw new Error('同じ分野の別名が含まれています。Excelの分野名を統一してください。');
       domainKeys.set(label, key);
     }
-  } catch (error) { showMessage(error.message + '\n取込は反映していません。'); return; }
+  } catch (error) { return { error: error.message + '\n取込は反映していません。' }; }
   const domains = domainNames.map((label) => ({
     key: domainKeys.get(label), label,
     max: qCols.filter((q) => q.domain === label).reduce((a, q) => a + q.max, 0),
@@ -4025,31 +4034,29 @@ async function importTestTemplate(file) {
   }));
   const declaredMax = Number(metadata['満点']);
   const questionMaxSum = qCols.reduce((a, q) => a + q.max, 0);
-  if (!layout.automaticMax && String(metadata['満点'] ?? '').trim() && (!Number.isFinite(declaredMax) || declaredMax <= 0)) { showMessage('満点は0より大きい数字、または空欄にしてください。'); return; }
+  if (!layout.automaticMax && String(metadata['満点'] ?? '').trim() && (!Number.isFinite(declaredMax) || declaredMax <= 0)) { return { error: '満点は0より大きい数字、または空欄にしてください。' }; }
   const maxScore = !layout.automaticMax && declaredMax > 0 ? declaredMax : questionMaxSum;
   if (questionMaxSum > maxScore) {
-    showMessage(`問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。`);
-    return;
+    return { error: `問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。` };
   }
   const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
-  if (!kind) { showMessage('テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。'); return; }
-  const test = { id: 't' + Date.now(), name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
+  if (!kind) { return { error: 'テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。' }; }
+  const test = { id, name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
   const gradeText = String(metadata['実施学年'] ?? '').trim();
-  if (gradeText && !/^[123]$/.test(gradeText)) { showMessage('実施学年は1〜3の整数、または空欄にしてください。'); return; }
+  if (gradeText && !/^[123]$/.test(gradeText)) { return { error: '実施学年は1〜3の整数、または空欄にしてください。' }; }
   if (gradeText) test.gradeYear = Number(gradeText);
   const rawDate = metadata['実施日'];
-  if (layout.automaticMax && String(rawDate ?? '').trim() === '') { showMessage('「① テスト設定」の実施日（B14）を入力してください。'); return; }
+  if (layout.automaticMax && String(rawDate ?? '').trim() === '') return { error: hints.missingDate };
   const date = normalizeDateValue(rawDate);
   if (rawDate !== '' && rawDate != null) {
     if (!date) {
-      showMessage('実施日は YYYY-MM-DD 形式（例：2026-09-26）で入力してください。');
-      return;
+      return { error: '実施日は YYYY-MM-DD 形式（例：2026-09-26）で入力してください。' };
     }
     test.date = date;
   }
 
   const resolved = window.GD_IMPORT.matchedRows(rows, headerIdx, data.students, qCols.map((q) => q.c), identityColumns);
-  if (resolved.errors.length) { showMessage('取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n')); return; }
+  if (resolved.errors.length) { return { error: '取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n') }; }
   const invalidScores = [];
   const newScores = [];
   let absentCount = 0;
@@ -4080,13 +4087,35 @@ async function importTestTemplate(file) {
   }
 
   if (invalidScores.length) {
-    showMessage(
+    return { error:
       `数字以外・配点の範囲外・欠席との混在が ${invalidScores.length}件あります。取込は反映していません。Excelを修正してください。\n\n` +
-      invalidScores.slice(0, 8).join('\n') + (invalidScores.length > 8 ? '\nほか' : '')
-    );
-    return;
+      invalidScores.slice(0, 8).join('\n') + (invalidScores.length > 8 ? '\nほか' : ''),
+    };
   }
+  return { test, scores: newScores, absentCount };
+}
 
+async function importTestTemplate(file) {
+  const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
+  // The import is matched against the roster open now; drop it if another JSON is opened before it is confirmed.
+  const token = activeDataToken;
+  if (window.GD_IMPORT.isBatchTestWorkbook(wb.SheetNames)) return importBatchTestTemplate(wb, token);
+  const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['② 点数入力', '新規テスト'], { rejectCellErrors: true });
+  const settingsNames = wb.SheetNames.filter(n => ['① テスト設定', 'テスト設定'].includes(n));
+  if (settingsNames.length > 1) { showMessage('テスト設定のシートが複数あります。1枚にしてください。'); return; }
+  if (wb.SheetNames.includes('② 点数入力') && !settingsNames.length) { showMessage('「① テスト設定」シートが見つかりません。シート名を戻すか、新しいテンプレートを発行してください。'); return; }
+  const settingsRows = settingsNames.length ? window.GD_IMPORT.selectSheet(wb, XLSX, settingsNames, { rejectCellErrors: true }).rows : null;
+  const layout = window.GD_IMPORT.testLayout(rows, settingsRows);
+  if (layout.errors.length) { showMessage(layout.errors.join('\n')); return; }
+
+  const built = buildTestImport(rows, layout, { id: 't' + Date.now(), hints: SINGLE_TEST_HINTS });
+  if (built.error) { showMessage(built.error); return; }
+  const { test, scores: newScores, absentCount } = built;
+  const { name, subject, maxScore, questions, domains } = test;
+  if (data.tests.some((t) => t.name === name && t.subject === subject)) {
+    if (!(await askConfirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
+    if (importDataChanged(token)) return;
+  }
   const ok = await askConfirm(
     `このテストを取り込みますか？\n\n` +
     `テスト名：${name}（${subject}・${maxScore}点満点${test.gradeYear ? `・${test.gradeYear}年時` : '・実施学年 未設定'}${test.date ? `・${test.date}` : ''}）\n` +
@@ -4103,6 +4132,56 @@ async function importTestTemplate(file) {
   markDirty();
   renderAll();
   showNotice('内容を確認して、右上の「保存」を押してください。', { title: '取込が完了しました' });
+}
+
+// Five-subject workbook: every subject sheet with scores becomes its own test. Any error stops the whole import.
+async function importBatchTestTemplate(wb, token) {
+  const subjects = window.GD_IMPORT.batchSubjects;
+  if (wb.SheetNames.includes('② 点数入力')) { showMessage('1教科用の「② 点数入力」と5教科用の教科シートが同じファイルにあります。どちらか一方のテンプレートを使ってください。'); return; }
+  const settings = window.GD_IMPORT.batchTestSettings(window.GD_IMPORT.selectSheet(wb, XLSX, ['① テスト設定'], { rejectCellErrors: true }).rows);
+  if (settings.errors.length) { showMessage(settings.errors.join('\n') + '\n取込は反映していません。'); return; }
+  const stamp = Date.now(), built = [], skipped = [];
+  for (const subject of subjects) {
+    if (!wb.SheetNames.includes(subject)) { skipped.push(subject); continue; }
+    const fail = (message) => showMessage(`「${subject}」シート：${message}\nほかの教科も取り込んでいません。Excelを修正してから、もう一度取り込んでください。`);
+    const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, [subject], { rejectCellErrors: true });
+    const layout = window.GD_IMPORT.testLayout(rows, settings.rowsFor(subject));
+    if (layout.errors.length) { fail(layout.errors.join('\n')); return; }
+    if (!window.GD_IMPORT.hasScoreEntries(rows, layout.headerIdx, layout.scoreStart)) { skipped.push(subject); continue; }
+    const result = buildTestImport(rows, layout, { id: `t${stamp}-${built.length + 1}`, hints: BATCH_TEST_HINTS });
+    if (result.error) { fail(result.error); return; }
+    built.push(result);
+  }
+  if (!built.length) { showMessage('点数が入力された教科のシートがありません。教科のシートの11行目以降に点数を入力してください。'); return; }
+
+  const duplicates = built.filter(({ test }) => data.tests.some((t) => t.name === test.name && t.subject === test.subject));
+  if (duplicates.length) {
+    const list = duplicates.map(({ test }) => `「${test.name}（${test.subject}）」`).join('\n');
+    if (!(await askConfirm(`次のテストは既に存在します。別のテストとして追加しますか？\n\n${list}`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
+    if (importDataChanged(token)) return;
+  }
+
+  const first = built[0].test;
+  const lines = built.map(({ test, scores, absentCount }) =>
+    `・${test.subject}：${test.maxScore}点満点${test.date ? `・${test.date}` : ''} ／ ${test.questions.length}問 ／ ${scores.length}名（うち欠席 ${absentCount}名）`);
+  const ok = await askConfirm(
+    `${built.length}教科のテストを取り込みますか？\n\n` +
+    `テスト名：${first.name}（${first.gradeYear ? `${first.gradeYear}年時` : '実施学年 未設定'}）\n` +
+    lines.join('\n') + '\n' +
+    (skipped.length ? `点数の入力がない教科：${skipped.join('・')}（取り込みません）\n` : '') +
+    '空欄は未入力のままです。既存テストの点数は変更しません。', { title: '5教科まとめて取り込みますか？', okLabel: '取り込む' });
+  if (!ok || importDataChanged(token)) return;
+
+  for (const { test, scores } of built) {
+    data.tests.push(test);
+    data.scores.push(...scores);
+  }
+  rebuildIndex();
+  ui.inTest = first.id;
+  if (ui.inSubject !== 'all' && ui.inSubject !== first.subject) ui.inSubject = first.subject;
+  markDirty();
+  renderAll();
+  showNotice(`${built.length}教科を取り込みました。内容を確認して、右上の「保存」を押してください。`, { title: '取込が完了しました' });
 }
 
 // 指標取込テンプレート（テスト用と同じ書式・名簿入り）を発行
@@ -4410,6 +4489,7 @@ function init() {
 
   // V2: テンプレート発行・取込
   $('newTestTplBtn').onclick = issueNewTestTemplate;
+  $('newBatchTestTplBtn').onclick = issueBatchTestTemplate;
   $('importTestBtn').onclick = () => $('testXlsxInput').click();
   $('testXlsxInput').onchange = (e) => {
     const f = e.target.files[0];
