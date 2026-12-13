@@ -1,4 +1,4 @@
-"""Verify, attach and publish an existing stable release using GitHub Actions."""
+"""Build the ZIP from the target commit, verify it, then attach and publish an existing stable release."""
 import argparse
 import hashlib
 import io
@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -14,7 +15,11 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCRIPTS = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from package import PREFIX, build_archive  # noqa: E402  (trusted copy from the workflow's main checkout)
+
+ROOT = SCRIPTS.parent
 REPOSITORY = 'hirotsuguono/grade-analysis-dashboard'
 FILENAME = 'grade-analysis-dashboard.zip'
 
@@ -68,15 +73,22 @@ def git(*args):
 
 
 def source_zip(release):
+    """Build the distribution ZIP deterministically from the target commit's committed src/ tree."""
     subprocess.run(['git', 'merge-base', '--is-ancestor', release.commit, 'origin/main'],
                    cwd=ROOT, check=True, capture_output=True)
     package = json.loads(git('show', release.commit + ':package.json'))
     require(package['version'] == release.version[1:], 'Version differs from target package.json')
-    original = git('show', release.commit + ':downloads/' + FILENAME)
-    source_files = git('ls-tree', '-r', '--name-only', '-z', release.commit, '--', 'src').decode().split('\0')
-    source_files = [name for name in source_files if name]
-    expected = {'grade-analysis-dashboard/' + name.removeprefix('src/'):
-                git('show', release.commit + ':' + name) for name in source_files}
+    expected = {}
+    for entry in filter(None, git('ls-tree', '-r', '-z', release.commit, '--', 'src').split(b'\0')):
+        meta, name = entry.split(b'\t', 1)
+        mode, kind, _ = meta.split()
+        name = name.decode()
+        require(kind == b'blob' and mode in (b'100644', b'100755'),
+                'Target source contains a symlink or submodule: ' + name)
+        require(name.startswith('src/'), 'Unexpected path outside src: ' + name)
+        expected[PREFIX + name.removeprefix('src/')] = git('show', release.commit + ':' + name)
+    require(expected, 'Target commit has no src files')
+    original = build_archive(expected)
     with zipfile.ZipFile(io.BytesIO(original)) as archive:
         names = archive.namelist()
         require(len(names) == len(set(names)) and set(names) == set(expected), 'ZIP runtime files differ')
@@ -148,7 +160,7 @@ def run_release(client, release, original, asset_path=None, publish=False, prefl
     if preflight:
         return 'Preflight passed'
     require(asset_path is not None and asset_path.read_bytes() == original,
-            'Tested artifact differs from the committed ZIP')
+            'Tested artifact differs from the ZIP built from the target commit')
     attached = verify_asset(client, before, original)
     if publish and before['draft']:
         if not attached:

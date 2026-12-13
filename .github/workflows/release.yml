@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       publish:
-        description: Attach the ZIP and publish as Latest (false verifies only)
+        description: Attach the ZIP built from target_commit and publish as Latest (false verifies only)
         required: true
         default: false
         type: boolean
@@ -77,7 +77,9 @@ jobs:
         with:
           name: offline-distribution
           path: ${{ runner.temp }}/release-input
-      - name: Verify the tested artifact and optionally publish
+      # release.py rebuilds the ZIP from the target commit's committed src/ and requires the
+      # tested artifact to match it byte for byte before anything is uploaded.
+      - name: Rebuild from the target commit, compare with the tested artifact and optionally publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
