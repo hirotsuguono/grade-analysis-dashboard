@@ -599,13 +599,25 @@ textarea:focus {
   text-align: left;
   position: sticky;
   left: 0;
-  background: inherit;
+  /* 横スクロールで下を通る点数が透けないよう、行の色に合わせた不透明な背景にする */
+  background: var(--surface);
+  box-shadow: inset -1px 0 0 var(--border);
   z-index: 1;
   font-weight: 600;
 }
 
+.score-table tbody tr:nth-child(even) td.cell-name {
+  background: var(--surface-2);
+}
+
 .score-table tbody tr:hover td.cell-name {
   background: var(--primary-light);
+}
+
+/* 氏名の見出しも左に固定し、縦・横どちらにスクロールしても最前面に出す */
+.score-table thead th.th-name {
+  left: 0;
+  z-index: 3;
 }
 
 .score-table td.cell-class,
