@@ -49,15 +49,16 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Verify the distribution ZIP and reproduce it from source
+      # The ZIP is not tracked in git. Build it from src/ here, check it, and confirm a second build is identical.
+      - name: Build the distribution ZIP from source and verify it is reproducible
         run: |
-          npm run check
-          npm run build -- --output "$RUNNER_TEMP/grade-analysis-dashboard.zip"
-          npm run check -- --output "$RUNNER_TEMP/grade-analysis-dashboard.zip"
-          cmp downloads/grade-analysis-dashboard.zip "$RUNNER_TEMP/grade-analysis-dashboard.zip"
+          npm run build -- --output "$RUNNER_TEMP/dist/grade-analysis-dashboard.zip"
+          npm run check -- --output "$RUNNER_TEMP/dist/grade-analysis-dashboard.zip"
+          npm run build -- --output "$RUNNER_TEMP/rebuild/grade-analysis-dashboard.zip"
+          cmp "$RUNNER_TEMP/dist/grade-analysis-dashboard.zip" "$RUNNER_TEMP/rebuild/grade-analysis-dashboard.zip"
 
       - name: Extract the verified distribution ZIP
-        run: python3 -m zipfile -e downloads/grade-analysis-dashboard.zip "$RUNNER_TEMP/dashboard-unpacked"
+        run: python3 -m zipfile -e "$RUNNER_TEMP/dist/grade-analysis-dashboard.zip" "$RUNNER_TEMP/dashboard-unpacked"
 
       - name: Test the extracted app with file URLs and networking disabled
         env:
@@ -109,7 +110,7 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5; verified upstream tag
         with:
           name: offline-distribution
-          path: downloads/grade-analysis-dashboard.zip
+          path: ${{ runner.temp }}/dist/grade-analysis-dashboard.zip
           if-no-files-found: error
           retention-days: 7
 

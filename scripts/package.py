@@ -1,6 +1,7 @@
 """Build or verify the offline ZIP from the explicit src runtime allowlist."""
 import argparse
 import hashlib
+import io
 import json
 import pathlib
 import posixpath
@@ -36,6 +37,8 @@ VENDOR = {
     'files/vendor/exceljs.LICENSE': '2ee88321435317a4dbf464f275b88fe2efe6968c381f5ce34b5de539200e5855',
 }
 PREFIX = 'grade-analysis-dashboard/'
+# Fixed metadata keeps the ZIP reproducible from the same source bytes (CI build and release.py).
+ZIP_DATE_TIME = (2026, 1, 1, 0, 0, 0)
 # The sole reviewed runtime network exception. Re-review and update intentionally
 # when changing this isolated, fixed-endpoint module; other app JS stays offline.
 UPDATE_CHECK_SHA256 = 'cb77da5b31f3ab80fb185548a4f03ef58ad0f4a19058b069bc381ff5aee1a24c'
@@ -125,6 +128,18 @@ def payloads(source):
     return {PREFIX + name: content for name, content in data.items()}
 
 
+def build_archive(expected):
+    """Return deterministic ZIP bytes for {archive name: content}."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, content in sorted(expected.items()):
+            info = zipfile.ZipInfo(name, date_time=ZIP_DATE_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, content)
+    return buffer.getvalue()
+
+
 def verify(output, expected):
     with zipfile.ZipFile(output) as archive:
         names = archive.namelist()
@@ -141,6 +156,7 @@ def verify(output, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=pathlib.Path, default=ROOT / 'src')
+    # downloads/ is a git-ignored local output folder; releases build their own ZIP from the target commit.
     parser.add_argument('--output', type=pathlib.Path, default=ROOT / 'downloads/grade-analysis-dashboard.zip')
     parser.add_argument('--check', action='store_true', help='Verify the existing ZIP without writing it')
     args = parser.parse_args()
@@ -153,12 +169,7 @@ def main():
         with tempfile.NamedTemporaryFile(dir=output.parent, suffix='.zip.tmp', delete=False) as handle:
             temporary = pathlib.Path(handle.name)
         try:
-            with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED) as archive:
-                for name, content in sorted(expected.items()):
-                    info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
-                    info.compress_type = zipfile.ZIP_DEFLATED
-                    info.external_attr = 0o100644 << 16
-                    archive.writestr(info, content)
+            temporary.write_bytes(build_archive(expected))
             verify(temporary, expected)
             temporary.replace(output)
         finally:
