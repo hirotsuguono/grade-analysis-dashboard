@@ -6,9 +6,9 @@
 - Preserve all seven panels, Excel imports, printing, accessibility and JSON v1–v3 compatibility. Blank scores are not zero.
 - Keep tests and fixtures fictional. Never commit real data, user JSON/Excel, credentials, logs, browser profiles or private work notes.
 - Exception: published official aggregate statistics (no personal data) may be bundled unchanged as runtime data, such as `src/files/national-survey-2026.js`. Review the publisher's terms first, state the source, terms and processing notice in the app, guide and third-party notices, and accept the files only by reviewed size and SHA-256 in the generator script. Do not use their values in tests or fixtures; test behaviour with fictional workbooks.
-- Use Node.js 20+ and Python 3.9+. Run `npm test`, `npm run test:browser`, `npm run build`, then `npm run check` after relevant changes.
+- Use Node.js 20+ and Python 3.9+. Run `npm test`, `npm run test:browser`, `npm run build`, then `npm run check` after relevant changes (the build output stays local).
 - Install development tools with `npm ci` and `npx playwright-core install chromium`. Runtime users need none of these tools.
-- The ZIP contains only the explicit runtime allowlist in `scripts/package.py`. Keep its bytes synchronized with `src/`, including the JSON/classic-JS sample pair.
+- The ZIP contains only the explicit runtime allowlist in `scripts/package.py`, including the JSON/classic-JS sample pair. It is not tracked in git: `npm run build` writes it to the ignored `downloads/` folder for local checks, CI builds it from `src/`, and `scripts/release.py` rebuilds it from the release commit. Do not commit ZIPs.
 - Retain the MIT license and separate third-party licenses/NOTICE. Review vendor checksums intentionally when updating a library.
 - Keep README brief and user-facing. Do not publish private motivations, QA reports or release checklists.
 - Publish commits, tags and Releases only when explicitly requested. Never force push, rewrite history or enable GitHub Pages. Verify a Release asset before updating the README download link.
