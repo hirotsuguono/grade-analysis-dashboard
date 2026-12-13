@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import subprocess
@@ -206,40 +207,70 @@ class SourceTests(unittest.TestCase):
         (self.root / 'src').mkdir()
         (self.root / 'src/Index.html').write_text('fictional offline app')
         (self.root / 'src/はじめに.txt').write_text('Fictional getting-started fixture')
-        (self.root / 'downloads').mkdir()
         (self.root / 'package.json').write_text(json.dumps({'version': '0.4.0'}))
-        self.zip_path = self.root / 'downloads' / automation.FILENAME
-        with zipfile.ZipFile(self.zip_path, 'w') as archive:
-            archive.writestr('grade-analysis-dashboard/Index.html', b'fictional offline app')
-            archive.writestr('grade-analysis-dashboard/はじめに.txt', b'Fictional getting-started fixture')
-        self.git('add', '.')
-        self.git('commit', '-qm', 'Fictional release fixture')
-        self.commit = self.git('rev-parse', 'HEAD').strip()
+        self.commit = self.commit_all('Fictional release fixture')
         self.git('update-ref', 'refs/remotes/origin/main', self.commit)
 
     def git(self, *args):
         return subprocess.check_output(['git', *args], cwd=self.root, stderr=subprocess.PIPE).decode()
 
-    def test_reads_exact_committed_source_zip(self):
+    def commit_all(self, message):
+        self.git('add', '.')
+        self.git('commit', '-qm', message)
+        return self.git('rev-parse', 'HEAD').strip()
+
+    def entries(self, data):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return {name: archive.read(name) for name in archive.namelist()}
+
+    def test_builds_deterministic_zip_from_committed_source(self):
         request = automation.Release('v0.4.0', self.commit, '1')
-        self.assertEqual(automation.source_zip(request), self.zip_path.read_bytes())
+        built = automation.source_zip(request)
+        self.assertEqual(self.entries(built), {
+            'grade-analysis-dashboard/Index.html': b'fictional offline app',
+            'grade-analysis-dashboard/はじめに.txt': 'Fictional getting-started fixture'.encode()})
+        self.assertEqual(automation.source_zip(request), built)
+
+    def test_uses_committed_bytes_not_the_working_tree(self):
+        (self.root / 'src/Index.html').write_text('uncommitted fictional edit')
+        (self.root / 'src/untracked.txt').write_text('untracked fictional file')
+        built = automation.source_zip(automation.Release('v0.4.0', self.commit, '1'))
+        self.assertEqual(self.entries(built)['grade-analysis-dashboard/Index.html'], b'fictional offline app')
+        self.assertNotIn('grade-analysis-dashboard/untracked.txt', self.entries(built))
+
+    def test_ignores_a_stale_tracked_downloads_zip(self):
+        (self.root / 'downloads').mkdir()
+        with zipfile.ZipFile(self.root / 'downloads' / automation.FILENAME, 'w') as archive:
+            archive.writestr('grade-analysis-dashboard/Index.html', b'stale fictional bytes')
+        commit = self.commit_all('Fictional stale ZIP')
+        self.git('update-ref', 'refs/remotes/origin/main', commit)
+        built = automation.source_zip(automation.Release('v0.4.0', commit, '1'))
+        self.assertEqual(self.entries(built)['grade-analysis-dashboard/Index.html'], b'fictional offline app')
 
     def test_rejects_version_mismatch(self):
         request = automation.Release('v0.5.0', self.commit, '1')
         with self.assertRaisesRegex(ValueError, 'Version differs'):
             automation.source_zip(request)
 
-    def test_rejects_unmerged_commit_and_stale_zip(self):
+    def test_rejects_unmerged_commit(self):
         (self.root / 'src/Index.html').write_text('changed fictional app')
-        self.git('add', '.')
-        self.git('commit', '-qm', 'Unmerged fixture change')
-        commit = self.git('rev-parse', 'HEAD').strip()
-        request = automation.Release('v0.4.0', commit, '1')
+        commit = self.commit_all('Unmerged fixture change')
         with self.assertRaises(subprocess.CalledProcessError):
-            automation.source_zip(request)
+            automation.source_zip(automation.Release('v0.4.0', commit, '1'))
+
+    def test_rejects_symlink_in_source(self):
+        (self.root / 'src/link.txt').symlink_to('Index.html')
+        commit = self.commit_all('Fictional symlink')
         self.git('update-ref', 'refs/remotes/origin/main', commit)
-        with self.assertRaisesRegex(ValueError, 'ZIP differs from target source'):
-            automation.source_zip(request)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            automation.source_zip(automation.Release('v0.4.0', commit, '1'))
+
+    def test_tested_artifact_must_match_the_source_build(self):
+        built = automation.source_zip(automation.Release('v0.4.0', self.commit, '1'))
+        asset = self.root / 'artifact.zip'
+        asset.write_bytes(built + b'tampered')
+        with self.assertRaisesRegex(ValueError, 'Tested artifact differs'):
+            automation.run_release(FakeGitHub(), REQUEST, built, asset, publish=True)
 
 
 if __name__ == '__main__':

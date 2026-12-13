@@ -1,6 +1,8 @@
 node_modules/
 test-results/
 dist/
+# Local `npm run build` output; release ZIPs are built from src/ by CI and scripts/release.py.
+downloads/
 __pycache__/
 *.pyc
 .DS_Store
