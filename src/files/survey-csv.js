@@ -223,23 +223,40 @@
       : attached.has(code) ? { file: subjectFile, ...attached.get(code), participation: subjectFile.column('実施日_' + attached.get(code).subject) } : null;
     if (questionFile && questionFile.column('実施_' + questionFile.person + '質問') < 0) throw fail('生徒_質問に「実施_' + questionFile.person + '質問」の列がありません。');
 
-    const computable = [], skipped = [];
+    const computable = [], skippedItems = [];
+    const skip = (label, reason) => skippedItems.push({ label, reason });
+    // Say which file would supply a missing column: general questions (1, 12-3) live in 生徒_質問,
+    // subject-attached ones (国1, 英1-2) and the correct-answer counts in 生徒_教科.
+    const addFile = kind => kinds[kind] + 'のCSVも一緒に選ぶと集計できます。';
+    const missingQuestion = code => /^\d/.test(code)
+      ? (questionFile ? kinds.questions + 'のCSVにこの質問の列がありません。' : addFile('questions'))
+      : (subjectFile ? kinds.subjects + 'のCSVにこの質問の列がありません。' : '教科に付いた質問の列は' + kinds.subjects + 'のCSVにあります。' + addFile('subjects'));
     for (const ref of references) {
       const item = instrument(ref.instrumentId), subject = ref.subjectInstrumentId ? instrument(ref.subjectInstrumentId) : null;
       const label = (item.kind === 'question' ? '質問' + item.code : item.text) + (subject ? ' × ' + subject.text : '');
-      if (item.respondent !== 'student') { skipped.push(label + '：学校質問は個人のCSVから集計しません。'); continue; }
-      if (ref.type === 'crossTab') { skipped.push(label + '：全国の四分位の得点境界が未公表のため、学校の生徒を全国の層へ割り当てません。'); continue; }
-      if (item.kind === 'question' && !questionColumn(item.code)) { skipped.push(label + '：この質問の列が選んだCSVにありません。'); continue; }
+      if (item.respondent !== 'student') { skip(label, '学校質問は個人のCSVから集計しません。'); continue; }
+      if (ref.type === 'crossTab') { skip(label, '全国の四分位の得点境界が未公表のため、学校の生徒を全国の層へ割り当てません。'); continue; }
+      if (item.kind === 'question' && !questionColumn(item.code)) { skip(label, missingQuestion(item.code)); continue; }
       const scoreFor = s => s && s.kind === 'subject' ? s : null, subj = scoreFor(subject) || scoreFor(item);
       if (subj) {
-        if (subj.scale.kind !== 'percentCorrect' || !scores.has(subj.subject)) { skipped.push(label + '：' + (subj.scale.kind === 'irtScore' ? 'IRTスコアは個人のCSVから計算しません。学校に返却された平均を使ってください。' : '正答数の列が選んだCSVにありません。')); continue; }
+        if (subj.scale.kind !== 'percentCorrect' || !scores.has(subj.subject)) {
+          skip(label, subj.scale.kind === 'irtScore' ? 'IRTスコアは個人のCSVから計算しません。学校に返却された平均を使ってください。'
+            : subjectFile ? kinds.subjects + 'のCSVに' + subj.subject + 'の正答数の列がありません。' : '正答数の列は' + kinds.subjects + 'のCSVにあります。' + addFile('subjects'));
+          continue;
+        }
         const score = scores.get(subj.subject);
-        if (!score.items) { skipped.push(label + '：設問ごとの解答正誤の列がなく、満点を確認できません。'); continue; }
+        if (!score.items) { skip(label, '設問ごとの解答正誤の列がなく、満点を確認できません。'); continue; }
         if (Number.isSafeInteger(subj.rawScoreMaximum) && subj.rawScoreMaximum !== score.items) throw fail(subj.text + 'の問題数が全国資料（' + subj.rawScoreMaximum + '問）とCSV（' + score.items + '問）で一致しません。年度が違うCSVの可能性があります。');
       }
       computable.push(ref);
     }
-    if (!computable.length) return freeze({ ok: false, needsSchool: false, errors: ['選んだ全国の質問のうち、このCSVから集計できるものがありません。'].concat(skipped) });
+    // One line per table for counting; one line per reason for reading (16 tables with the same fix stay one line).
+    const skipped = skippedItems.map(x => x.label + '：' + x.reason);
+    const byReason = new Map();
+    for (const x of skippedItems) byReason.set(x.reason, (byReason.get(x.reason) || []).concat(x.label));
+    const skippedSummary = [...byReason].map(([reason, labels]) => labels.length === 1 ? labels[0] + '：' + reason
+      : reason + '（' + labels.length + '件：' + labels.join('、') + '）');
+    if (!computable.length) return freeze({ ok: false, needsSchool: false, errors: ['選んだ全国の質問のうち、このCSVから集計できるものがありません。'].concat(skippedSummary) });
 
     // Participants: every student of the school in the selected student files, fixed at this point.
     const people = new Map();
@@ -308,7 +325,7 @@
     return freeze({ ok: true, surveys: candidate, waveId, plan,
       preview: { school: { code: school.code, name: school.name }, level, year, students: participants.length,
         files: read.map(f => ({ kind: f.kind, label: kinds[f.kind], name: f.name, encoding: f.encoding, rows: answered(f) })),
-        computed: computable.length, results: aggregated.results.length, skipped, warnings: warnings.concat(aggregated.warnings || []) } });
+        computed: computable.length, results: aggregated.results.length, skipped, skippedSummary, warnings: warnings.concat(aggregated.warnings || []) } });
   }
 
   // A fictional school in the published layout, built from the national question list that is
