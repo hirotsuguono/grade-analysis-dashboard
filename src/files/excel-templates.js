@@ -254,7 +254,7 @@
     band(X, settings, 5, 0, 5, 'テストの基本情報（5教科共通）　｜　＊は必須項目', style.section, 28);
     settings['!rows'][6] = { hpt: 10 };
     const fields = [[7, 'テスト名 ＊', '例：第1回実力テスト'], [9, '実施日 ＊', '例：2026/04/15。教科ごとに変える場合は下の表へ。'],
-      [11, '実施学年', '1〜3。必要な場合に指定します。'], [13, 'テストの種類', '単元・中間・期末・実力など。'],
+      [11, '実施学年', '1〜3。必要な場合に指定します。'], [13, 'テストの種類', '単元・定期・実力など。中間・期末・学年末は定期テストです。'],
       [15, '単元名・試験シリーズ', '同じ単元やシリーズを比較する場合。']];
     for (const [r, label, note] of fields) {
       cell(X, settings, r, 0, label, style.label);
@@ -265,7 +265,7 @@
     const dateRule = { type: 'date', operator: 'between', formulae: [new Date(Date.UTC(1900, 0, 1)), new Date(Date.UTC(9999, 11, 31))], promptTitle: '実施日', prompt: '2026/06/24のように入力します。', error: '実在する日付を入力してください。' };
     validation(settings, 'B10', dateRule);
     validation(settings, 'B12', { type: 'list', formulae: ['"1,2,3"'] });
-    validation(settings, 'B14', { type: 'list', formulae: ['"未分類,単元テスト,中間テスト,期末テスト,実力テスト,その他"'] });
+    validation(settings, 'B14', { type: 'list', formulae: ['"未分類,単元テスト,定期テスト,実力テスト,その他"'] });
     band(X, settings, 17, 0, 5, '教科ごとの設定　｜　点数を入力しない教科は取り込みません', style.section, 28);
     ['教科', '満点（自動）', '実施日（空欄＝共通）'].forEach((v, c) => cell(X, settings, 18, c, v, style.header));
     band(X, settings, 18, 2, 3, '実施日（空欄＝共通）', style.header, 28);
@@ -292,7 +292,7 @@
     settings['!rows'][6] = { hpt: 10 };
     const fields = [[7, '教科 ＊', 'プルダウンから選択します。'], [9, 'テスト名 ＊', '例：1学期期末テスト'],
       [11, '満点（自動）', '「② 点数入力」の配点合計です。'], [13, '実施日 ＊', '例：2026/06/24'],
-      [15, '実施学年', '1〜3。必要な場合に指定します。'], [17, 'テストの種類', '単元・中間・期末・実力など。'],
+      [15, '実施学年', '1〜3。必要な場合に指定します。'], [17, 'テストの種類', '単元・定期・実力など。中間・期末・学年末は定期テストです。'],
       [19, '単元名・試験シリーズ', '同じ単元やシリーズを比較する場合。']];
     for (const [r, label, note] of fields) {
       cell(X, settings, r, 0, label, style.label);
@@ -304,7 +304,7 @@
     validation(settings, 'B8', { type: 'list', formulae: ['"国語,数学,英語,理科,社会,その他"'], promptTitle: '教科', prompt: '教科を選択します。' });
     validation(settings, 'B14', { type: 'date', operator: 'between', formulae: [new Date(Date.UTC(1900, 0, 1)), new Date(Date.UTC(9999, 11, 31))], promptTitle: '実施日', prompt: '2026/06/24のように入力します。', error: '実在する日付を入力してください。' });
     validation(settings, 'B16', { type: 'list', formulae: ['"1,2,3"'] });
-    validation(settings, 'B18', { type: 'list', formulae: ['"未分類,単元テスト,中間テスト,期末テスト,実力テスト,その他"'] });
+    validation(settings, 'B18', { type: 'list', formulae: ['"未分類,単元テスト,定期テスト,実力テスト,その他"'] });
     band(X, settings, 21, 0, 5, '＊の項目を記入し、次のシートで分野・評価の観点・配点・点数を入力します。', style.note, 28);
     band(X, settings, 23, 0, 5, '次のシート：② 点数入力', style.steps, 30);
     testScoreSheet(X, wb, '② 点数入力', students);

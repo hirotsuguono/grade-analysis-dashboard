@@ -131,7 +131,7 @@ test('#30 テスト実ファイルの書式・配点数式・日付・選択欄�
   assert.equal(settings.getCell('B12').fill.fgColor.argb, 'FFF1F4F8');
   assert.equal(settings.getCell('B14').numFmt, 'yyyy/mm/dd');
   assert.ok(settings.getCell('B14').dataValidation.formulae.every(d => Number.isFinite(d.getTime())));
-  assert.match(settings.getCell('B18').dataValidation.formulae[0], /期末テスト/);
+  assert.match(settings.getCell('B18').dataValidation.formulae[0], /単元テスト,定期テスト,実力テスト/); assert.doesNotMatch(settings.getCell('B18').dataValidation.formulae[0], /期末/);
   assert.equal(scores.getCell('A11').fill.fgColor.argb, 'FFF1F4F8');
   assert.equal(scores.getCell('F11').fill.fgColor.argb, 'FFFFF5D6');
   assert.equal(scores.getCell('F11').dataValidation.type, 'custom');
@@ -221,7 +221,7 @@ test('#30 列を追加し満点のキャッシュが古い・未計算でも配�
     await importWorkbook(h, wb);
     const d = h.api.getData(); assert.equal(d.tests.length, 1, h.alerts.join('\n'));
     assert.equal(d.tests[0].maxScore, 110); assert.equal(d.tests[0].questions.length, 5);
-    assert.equal(d.tests[0].date, '2026-06-24'); assert.equal(d.tests[0].kind, 'final');
+    assert.equal(d.tests[0].date, '2026-06-24'); assert.equal(d.tests[0].kind, 'regular');
     assert.equal(d.tests[0].series, '架空シリーズ'); assert.equal(d.scores[0].total, 50);
     assert.equal(h.api.validateDataset(d).length, 0);
   }

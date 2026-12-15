@@ -12,18 +12,18 @@ function api(dataset) {
 }
 test('支援の基準は明示した教科・種類の直近有効回を使い、RTIの画面条件を変えない', () => {
   const d = { tests: [
-    { id: 'f1', name: '架空期末1', subject: '数学', kind: 'final', maxScore: 100, date: '2026-04-01' },
+    { id: 'f1', name: '架空期末1', subject: '数学', kind: 'regular', maxScore: 100, date: '2026-04-01' },
     { id: 'u', name: '架空単元', subject: '数学', kind: 'unit', maxScore: 100, date: '2026-05-01' },
-    { id: 'f2', name: '架空期末2', subject: '数学', kind: 'final', maxScore: 100, date: '2026-06-01' },
-    { id: 'f3', name: '架空期末3', subject: '数学', kind: 'final', maxScore: 100, date: '2026-07-01' }
+    { id: 'f2', name: '架空期末2', subject: '数学', kind: 'regular', maxScore: 100, date: '2026-06-01' },
+    { id: 'f3', name: '架空期末3', subject: '数学', kind: 'regular', maxScore: 100, date: '2026-07-01' }
   ], scores: [
     { studentId: 'a', testId: 'f1', total: 40 }, { studentId: 'a', testId: 'u', total: 90 },
     { studentId: 'a', testId: 'f2', total: 0 }, { studentId: 'a', testId: 'f3', total: 100, absent: true }
   ] };
   const a = api(d), saved = JSON.stringify(d), selected = JSON.stringify(a.ui);
-  assert.equal(a.rate('数学', 'final').rate, 0);
+  assert.equal(a.rate('数学', 'regular').rate, 0);
   assert.equal(a.rate('数学', 'unit').rate, 90);
-  assert.equal(a.rate('理科', 'final').rate, null);
+  assert.equal(a.rate('理科', 'regular').rate, null);
   assert.equal(JSON.stringify(a.ui), selected); assert.equal(JSON.stringify(d), saved);
 });
 test('支援履歴は実施中を先に並べ、状態未設定の旧記録も残して入力を並べ替えない', () => {

@@ -173,6 +173,19 @@ test('共通の実施日が空欄でも、入力した教科すべてに教科�
   assert.deepEqual(plain(d.tests.map(t => [t.subject, t.date])), [['国語', '2026-04-15'], ['数学', '2026-04-16']]);
 });
 
+test('同じテスト名でも実施学年が違えば別の回として確認なしで取り込み、学年未設定なら確認する', async () => {
+  const h = harness(), d = h.api.getData(), score = wb => { fill(wb, '国語', columns, [[50, 30]]); return wb; };
+  await importWorkbook(h, score(configured(h)));
+  h.confirms.length = 0;
+  await importWorkbook(h, score(configured(h, { B12: 2, B10: '2027/04/14' })));
+  assert.ok(h.confirms.every(message => !/既に存在します/.test(message)));
+  assert.deepEqual(plain(d.tests.map(t => t.gradeYear)), [1, 2]);
+  h.confirms.length = 0; h.context.allowImport = false;
+  await importWorkbook(h, score(configured(h, { B12: '' })));
+  assert.match(h.confirms[0], /既に存在します[\s\S]*「架空の第1回実力テスト（国語）」/);
+  assert.equal(d.tests.length, 2);
+});
+
 test('同じテスト名の教科があるときは1回だけ確認し、断ると何も追加しない', async () => {
   const h = harness(), d = h.api.getData();
   const wb = configured(h);
@@ -185,7 +198,7 @@ test('同じテスト名の教科があるときは1回だけ確認し、断る�
   h.context.allowImport = false;
   await importWorkbook(h, wb);
   assert.equal(h.confirms.length, 1);
-  assert.match(h.confirms[0], /既に存在します[\s\S]*（国語）[\s\S]*（数学）/);
+  assert.match(h.confirms[0], /既に存在します[\s\S]*「1年・架空の第1回実力テスト（国語）」[\s\S]*（数学）/);
   assert.equal(JSON.stringify(d), before);
   h.context.allowImport = true;
   await importWorkbook(h, wb);

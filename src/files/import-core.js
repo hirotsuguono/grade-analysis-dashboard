@@ -109,8 +109,10 @@
 
   function parseTestKind(value) {
     const label = text(value).normalize('NFKC');
-    const kinds = { unclassified: '未分類', unit: '単元テスト', midterm: '中間テスト', final: '期末テスト', proficiency: '実力テスト', other: 'その他' };
+    const kinds = { unclassified: '未分類', unit: '単元テスト', regular: '定期テスト', proficiency: '実力テスト', other: 'その他' };
     if (!label) return 'unclassified';
+    // Older templates offered 中間テスト・期末テスト; they are all 定期テスト now.
+    if (['中間テスト', '期末テスト', '学年末テスト', 'midterm', 'final'].includes(label)) return 'regular';
     return Object.keys(kinds).find(key => key === label || kinds[key] === label);
   }
 

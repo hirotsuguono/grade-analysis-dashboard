@@ -8,9 +8,9 @@ const source=fs.readFileSync(path.join(__dirname,'../src/files/script.js'),'utf8
 function fixture() {
   const students=Array.from({length:4},(_,i)=>({id:'s'+i,name:'架空生徒'+i,className:'1年1組',number:i+1}));
   const tests=[
-    {id:'a',name:'架空期末1',subject:'英語',kind:'final',date:'2026-05-01',maxScore:20},
+    {id:'a',name:'架空期末1',subject:'英語',kind:'regular',date:'2026-05-01',maxScore:20},
     {id:'b',name:'架空単元',subject:'英語',kind:'unit',date:'2026-06-01',maxScore:10},
-    {id:'c',name:'架空期末2',subject:'英語',kind:'final',date:'2026-07-01',maxScore:100},
+    {id:'c',name:'架空期末2',subject:'英語',kind:'regular',date:'2026-07-01',maxScore:100},
     {id:'d',name:'架空実力',subject:'英語',kind:'proficiency',date:'2026-08-01',maxScore:100},
   ];
   return {version:3,students,tests,scores:tests.flatMap(t=>students.map((s,i)=>({studentId:s.id,testId:t.id,total:t.maxScore*[0,.5,.8,1][i]}))),metrics:[],interventions:[],settings:{rti:{tier2:60,tier3:40},adminPinHash:null}};
@@ -30,7 +30,7 @@ test('単元・未分類は自動比較せず、期末は途中の単元を飛�
   assert.equal(api.comparisonTarget(d.tests[3]),null);
   delete d.tests[2].kind;
   assert.equal(api.comparisonTarget(d.tests[2]),null);
-  d.tests[2].kind='final';
+  d.tests[2].kind='regular';
   assert.deepEqual(d,before);
 });
 test('実力テストの自動比較は同一シリーズに限定し、明示した比較は変更・解除できる',()=>{
@@ -131,7 +131,7 @@ test('保存JSONの種類・系列・比較相手を検証し、旧JSONを推測
   const d=fixture();d.tests[2].compareTo='a';assert.equal(harness().api.validateDataset(d).length,0);
 });
 test('推移・支援は種類で絞り込み、支援の差は設定された比較相手を使う',()=>{
-  const {api}=harness();api.ui.trendSubject='英語';api.ui.trendKind='final';api.ui.rtiKind='final';
+  const {api}=harness();api.ui.trendSubject='英語';api.ui.trendKind='regular';api.ui.rtiKind='regular';
   assert.deepEqual(Array.from(api.trendAxis().labels),['架空期末1','架空期末2']);
   assert.equal(api.termSeriesFor('s1','英語').rates.length,2);
   assert.equal(api.rtiRateFor('s1','英語').delta,0);
@@ -141,4 +141,21 @@ test('推移・支援は種類で絞り込み、支援の差は設定された�
 test('比較相手を削除したら参照を解除し、保存可能なJSONを保つ',()=>{
   const {api}=harness(),d=api.getData();d.tests[2].compareTo='a';api.ui.inTest='a';api.run('isAdmin=true');
   api.deleteCurrentTest();assert.equal(d.tests[1].compareTo,null);assert.equal(api.validateDataset(d).length,0);
+});
+
+test('定期テストは直前の定期テストと比べ、比較系列が同じなら期末どうしで比べる',()=>{
+  const d=fixture();
+  d.tests=[{id:'m1',name:'架空の前期中間',subject:'英語',kind:'regular',date:'2026-06-01',maxScore:100},
+    {id:'f1',name:'架空の前期期末',subject:'英語',kind:'regular',series:'期末',date:'2026-09-01',maxScore:100},
+    {id:'u',name:'架空単元',subject:'英語',kind:'unit',date:'2026-10-01',maxScore:10},
+    {id:'m2',name:'架空の後期中間',subject:'英語',kind:'regular',date:'2026-11-01',maxScore:100},
+    {id:'f2',name:'架空の学年末',subject:'英語',kind:'regular',series:'期末',date:'2027-02-01',maxScore:100}];
+  d.scores=[];
+  const {api}=harness(d);
+  assert.equal(api.comparisonTarget(d.tests[3]).id,'m1');
+  assert.equal(api.comparisonTarget(d.tests[4]).id,'f1');
+  // 旧版の種類が残っていても定期テストとして比べ、絞り込みにも含める
+  d.tests[0].kind='midterm';
+  assert.equal(api.comparisonTarget(d.tests[3]).id,'m1');
+  assert.equal(api.run("testKindMatches(data.tests[0],'regular')"),true);
 });

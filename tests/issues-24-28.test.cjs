@@ -63,7 +63,7 @@ test('#24 設問得点を保持した欠席の解除でも0点と満点を復元
 });
 test('#25 同名テストを逆順登録しても未来を比較せず、正しい比較を保存再開できる', () => {
   const d = fixture();
-  d.tests = ['2026-07-01', '2026-05-01'].map((date, i) => ({ ...d.tests[0], id: ['july', 'may'][i], gradeYear: 2, kind: 'final', date }));
+  d.tests = ['2026-07-01', '2026-05-01'].map((date, i) => ({ ...d.tests[0], id: ['july', 'may'][i], gradeYear: 2, kind: 'regular', date }));
   const h = harness(d);
   assert.equal(h.run('comparisonTarget(data.tests[1])'), null);
   assert.equal(h.run('comparisonTarget(data.tests[0]).id'), 'may');
@@ -77,7 +77,7 @@ test('#25 同名テストを逆順登録しても未来を比較せず、正し�
 test('#25 比較は個別の日付順、全教科の回は従来の学年と名前でまとめる', () => {
   const d = fixture();
   d.tests = [['july','英語','2026-07-01'],['math','数学','2026-05-02'],['may','英語','2026-05-01'],['june','英語','2026-06-01']]
-    .map(([id, subject, date]) => ({ ...d.tests[0], id, subject, date, gradeYear: 2, kind: 'final' }));
+    .map(([id, subject, date]) => ({ ...d.tests[0], id, subject, date, gradeYear: 2, kind: 'regular' }));
   const h = harness(d);
   assert.deepEqual(h.read('comparisonCandidates(data.tests[0]).map(t=>t.id)'), ['may', 'june']);
   assert.equal(h.run('termOrderedList().length'), 1);
