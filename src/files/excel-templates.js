@@ -85,6 +85,21 @@
     }
     return wb;
   }
+  // Guidance for the new-class column: what to type (3 or A) and how it reads (2年3組), per destination grade.
+  function classInput(gradeClasses) {
+    const short = root.GD_ROSTER.classShortLabel, present = gradeClasses.filter(([, list]) => list.length);
+    const kinds = [...new Set(present.map(([, list]) => typeof short(list[0]) === 'number' ? '数字' : '英字'))].join('・');
+    const example = list => list[Math.min(2, list.length - 1)];
+    return {
+      section: `新しい所属　｜　組の${kinds}だけ入力（例：${short(example(present[0][1]))}）`,
+      hint: '入力例：' + present.map(([, list]) => `${short(example(list))} → ${example(list)}`).join('、'),
+      prompt: list => `組の${typeof short(list[0]) === 'number' ? '数字' : '英字'}だけを選ぶか入力します（例：${short(example(list))} → ${example(list)}）。`,
+      // A typed 3 (or A) is shown as 2年3組; the stored value stays the short label the reader expects.
+      style: (grade, list) => format(color.yellow, { center: true, numFmt: typeof short(list[0]) === 'number' ? `"${grade}年"0"組";;;@` : `0;-0;;"${grade}年"@"組"` }),
+    };
+  }
+  // An empty styled cell: no value, so a text number format does not show 「2年組」 before input.
+  function blank(X, ws, row, col, s) { ws[X.utils.encode_cell({ r: row, c: col })] = { t: 'z', s, z: s.numFmt }; }
   function reassignTemplate(X, data, config) {
     const errors = root.GD_ROSTER.configErrors(config);
     if (errors.length) throw new Error(errors.join('\n'));
@@ -98,26 +113,32 @@
       '1 新クラス・新番号を入力　→　2 読込・確認　→　3 控えを保存して反映',
       config.mode === 'partial' ? '一部変更：変更しない人は新クラス・新番号を両方空欄にします。生徒の行は削除しません。' : '対象全員：全員の新クラス・新番号を記入します。変更しない人も現在と同じ所属を記入します。');
     band(X, ws, 5, 0, 3, '現在の名簿　｜　編集不要', style.section, 28);
-    band(X, ws, 5, 4, 5, '新しい所属　｜　入力する欄', style.section, 28);
-    band(X, ws, 6, 0, 5, '新クラスは候補から選択します。名簿にない生徒は追加されません。点数・支援記録はそのままです。', style.note, 28);
-    ws['!rows'][7] = { hpt: 10 };
+    const guide = classInput([[config.grade, classes]]), classStyle = guide.style(config.grade, classes);
+    band(X, ws, 5, 4, 5, guide.section, style.section, 28);
+    band(X, ws, 6, 0, 5, '新クラスは組の数字・英字だけを選択・入力します。名簿にない生徒は追加されません。点数・支援記録はそのままです。', style.note, 28);
+    band(X, ws, 7, 4, 5, guide.hint, style.hint, 22);
     root.GD_ROSTER.headers.forEach((v, c) => cell(X, ws, 8, c, v, style.header));
     students.forEach((s, i) => {
-      [s.id, s.name, s.className || '', s.number ?? '', '', ''].forEach((v, c) => cell(X, ws, 9 + i, c, v,
+      [s.id, s.name, s.className || '', s.number ?? '', '', ''].forEach((v, c) => c === 4 ? blank(X, ws, 9 + i, c, classStyle) : cell(X, ws, 9 + i, c, v,
         c >= 4 ? style.inputCenter : c === 0 ? style.autoSmall : c === 1 ? style.auto : style.autoCenter));
     });
-    validation(ws, `E10:E${lastRow + 1}`, { type: 'list', formulae: ['ReassignClasses'], promptTitle: '新クラス', prompt: '画面で設定した移動先から選びます。', error: '新クラスは候補から選んでください。' });
+    validation(ws, `E10:E${lastRow + 1}`, { type: 'list', formulae: ['ReassignClasses'], promptTitle: '新クラス', prompt: guide.prompt(classes), error: '新クラスは候補の組から選んでください。' });
     validation(ws, `F10:F${lastRow + 1}`, { type: 'whole', operator: 'greaterThan', formulae: [0], promptTitle: '新番号', prompt: '正の整数を入力します。', error: '新番号は正の整数です。' });
     ws['!freeze'] = { rows: 9, cols: 4 };
-    const settings = makeSheet(X, wb, '発行設定', [22, 45, 3, 22], Math.max(18, classes.length + 7));
+    const settings = makeSheet(X, wb, '発行設定', [22, 45, 3, 22, 3, 16], Math.max(18, classes.length + 7));
     header(X, settings, 3, '発行設定 ／ 編集不要', '設定はアプリの画面で選び、変更する場合はExcelを発行し直します。',
       '記入する場所は「クラス替え」シートの黄色い欄です。');
     root.GD_ROSTER.metadata(config, data.name).forEach(([key, value], i) => {
       cell(X, settings, 6 + i, 0, key, style.label); cell(X, settings, 6 + i, 1, value, style.auto);
     });
     cell(X, settings, 6, 3, '新クラスの候補', style.header);
-    classes.forEach((name, i) => cell(X, settings, 7 + i, 3, name, style.autoCenter));
-    wb.Workbook = { Names: [{ Name: 'ReassignClasses', Ref: `'発行設定'!$D$8:$D$${classes.length + 7}` }] };
+    cell(X, settings, 6, 5, '入力する値', style.header);
+    classes.forEach((name, i) => {
+      cell(X, settings, 7 + i, 3, name, style.autoCenter);
+      cell(X, settings, 7 + i, 5, root.GD_ROSTER.classShortLabel(name), style.autoCenter);
+    });
+    // The Excel list offers the short labels (3, A); the reader also accepts the full names of older files.
+    wb.Workbook = { Names: [{ Name: 'ReassignClasses', Ref: `'発行設定'!$F$8:$F$${classes.length + 7}` }] };
     return wb;
   }
   function promotionTemplate(X, data, config) {
@@ -134,32 +155,38 @@
       '1 新クラス・新番号を入力　→　2 全員分を読込・確認　→　3 控えを保存して一括反映',
       '現1年→新2年、現2年→新3年、現3年→卒業。灰色の欄と生徒の行は変更しません。');
     band(X, ws, 5, 0, 4, '現在の名簿・新しい扱い　｜　編集不要', style.section, 28);
-    band(X, ws, 5, 5, 6, '新しい所属　｜　入力する欄', style.section, 28);
-    band(X, ws, 6, 0, 6, '卒業する生徒の新クラス・新番号は空欄のままです。点数・支援記録は削除しません。', style.note, 28);
-    ws['!rows'][7] = { hpt: 10 };
+    const byGrade = { 2: classes2, 3: classes3 }, promoted = [2, 3].filter(g => targets.some(t => t.action === 'promote' && t.grade === g));
+    const guide = classInput((promoted.length ? promoted : [2]).map(g => [g, byGrade[g]]));
+    band(X, ws, 5, 5, 6, guide.section, style.section, 28);
+    band(X, ws, 6, 0, 6, '新クラスは組の数字・英字だけを入力します。卒業する生徒は空欄のままです。点数・支援記録は削除しません。', style.note, 28);
+    band(X, ws, 7, 5, 6, guide.hint, style.hint, 22);
     root.GD_ROSTER.wholeHeaders.forEach((value, col) => cell(X, ws, 8, col, value, style.header));
     students.forEach((student, i) => {
       const target = targets[i], row = i + 9;
       [student.id, student.name, student.className || '', student.number ?? '', target.action === 'graduate' ? '卒業' : '進級', '', ''].forEach((value, col) =>
+        col === 5 && target.action === 'promote' ? blank(X, ws, row, col, guide.style(target.grade, byGrade[target.grade])) :
         cell(X, ws, row, col, value, col >= 5 && target.action === 'promote' ? style.inputCenter : col === 0 ? style.autoSmall : col === 1 ? style.auto : style.autoCenter));
       if (target.action === 'promote') {
-        validation(ws, 'F' + (row + 1), { type: 'list', formulae: [`ReassignGrade${target.grade}Classes`], promptTitle: `新${target.grade}年のクラス`, prompt: '発行時に設定した候補から選択します。', error: `新${target.grade}年の候補から選んでください。` });
+        validation(ws, 'F' + (row + 1), { type: 'list', formulae: [`ReassignGrade${target.grade}Classes`], promptTitle: `新${target.grade}年のクラス`, prompt: guide.prompt(byGrade[target.grade]), error: `新${target.grade}年の候補の組から選んでください。` });
         validation(ws, 'G' + (row + 1), { type: 'whole', operator: 'greaterThan', formulae: [0], promptTitle: '新番号', prompt: '正の整数を入力します。', error: '新番号は正の整数です。' });
       }
     });
     ws['!freeze'] = { rows: 9, cols: 5 };
-    const settings = makeSheet(X, wb, '発行設定', [22, 45, 3, 22, 22], Math.max(18, classes2.length + 7, classes3.length + 7));
+    const settings = makeSheet(X, wb, '発行設定', [22, 45, 3, 22, 22, 3, 16, 16], Math.max(18, classes2.length + 7, classes3.length + 7));
     header(X, settings, 4, '発行設定 ／ 編集不要', '組名・クラス数・変更日を変える場合は、画面で選び直して再発行します。',
       '記入する場所は「クラス替え」シートの黄色い欄です。');
     root.GD_ROSTER.metadata(config, data.name).forEach(([key, value], i) => {
       cell(X, settings, 6 + i, 0, key, style.label); cell(X, settings, 6 + i, 1, value, style.auto);
     });
     cell(X, settings, 6, 3, '新2年のクラス', style.header); cell(X, settings, 6, 4, '新3年のクラス', style.header);
-    classes2.forEach((name, i) => cell(X, settings, 7 + i, 3, name, style.autoCenter));
-    classes3.forEach((name, i) => cell(X, settings, 7 + i, 4, name, style.autoCenter));
+    cell(X, settings, 6, 6, '新2年の入力値', style.header); cell(X, settings, 6, 7, '新3年の入力値', style.header);
+    const short = root.GD_ROSTER.classShortLabel;
+    classes2.forEach((name, i) => { cell(X, settings, 7 + i, 3, name, style.autoCenter); cell(X, settings, 7 + i, 6, short(name), style.autoCenter); });
+    classes3.forEach((name, i) => { cell(X, settings, 7 + i, 4, name, style.autoCenter); cell(X, settings, 7 + i, 7, short(name), style.autoCenter); });
+    // The Excel lists offer the short labels (3, A); the reader also accepts the full names of older files.
     wb.Workbook = { Names: [
-      { Name: 'ReassignGrade2Classes', Ref: `'発行設定'!$D$8:$D$${classes2.length + 7}` },
-      { Name: 'ReassignGrade3Classes', Ref: `'発行設定'!$E$8:$E$${classes3.length + 7}` },
+      { Name: 'ReassignGrade2Classes', Ref: `'発行設定'!$G$8:$G$${classes2.length + 7}` },
+      { Name: 'ReassignGrade3Classes', Ref: `'発行設定'!$H$8:$H$${classes3.length + 7}` },
     ] };
     return wb;
   }

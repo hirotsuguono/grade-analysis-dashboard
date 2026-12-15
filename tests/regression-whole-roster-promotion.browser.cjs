@@ -23,13 +23,13 @@ module.exports = async (page, original) => {
     assert.equal(await page.locator('#reassignWholeFields').isVisible(),true);assert.equal(await page.locator('#reassignPartialFields').isVisible(),false);
     assert.match(await page.locator('#reassignWholeSummary').textContent(),/現在1年 2名.*現在2年 2名.*現在3年 2名/);
     const wb=await issue(), sheet=wb.getWorksheet('クラス替え');
-    for(const row of[10,11,12,13,14,15]){assert.equal(sheet.getCell('F'+row).value,'');assert.equal(sheet.getCell('G'+row).value,'');}
+    for(const row of[10,11,12,13,14,15]){assert.equal(sheet.getCell('F'+row).text,'');assert.equal(sheet.getCell('G'+row).value,'');}
     assert.equal(sheet.getCell('C12').value,'2年A組');assert.equal(sheet.getCell('D12').value,1);assert.equal(sheet.getCell('E14').value,'卒業');
     await upload(wb);assert.match(await page.locator('#reassignPreview').textContent(),/新クラス「空欄」/);assert.deepEqual(await page.evaluate(()=>data),before);assert.equal(await page.locator('#reassignCommit').isVisible(),false);
     sheet.getCell('F10').value='2年B組';await upload(wb);assert.match(await page.locator('#reassignPreview').textContent(),/10行目・G列/);assert.deepEqual(await page.evaluate(()=>data),before);
     [['2年B組',11],['2年B組',12],['3年B組',21],['3年B組',22]].forEach(([klass,number],i)=>{sheet.getCell(10+i,6).value=klass;sheet.getCell(10+i,7).value=number;});
     sheet.getCell('F10').value='2年X組<img src=x onerror=window.rosterCandidateUnsafe=1>';await upload(wb);
-    assert.match(await page.locator('#reassignPreview').textContent(),/2年X組<img.*使えるクラス：2年A組/);assert.equal(await page.locator('#reassignPreview img').count(),0);assert.equal(await page.evaluate(()=>window.rosterCandidateUnsafe),undefined);assert.deepEqual(await page.evaluate(()=>data),before);
+    assert.match(await page.locator('#reassignPreview').textContent(),/2年X組<img.*使えるクラス：A（2年A組）/);assert.equal(await page.locator('#reassignPreview img').count(),0);assert.equal(await page.evaluate(()=>window.rosterCandidateUnsafe),undefined);assert.deepEqual(await page.evaluate(()=>data),before);
     sheet.getCell('F10').value='2年B組';wb.getWorksheet('発行設定').getCell('E8').value='3年1組';sheet.getCell('F12').value='3年1組';await upload(wb);
     assert.match(await page.locator('#reassignPreview').textContent(),/発行設定・E8.*3年1組.*3年A組.*発行し直/);assert.deepEqual(await page.evaluate(()=>data),before);
     wb.getWorksheet('発行設定').getCell('E8').value='3年A組';sheet.getCell('F12').value='3年B組';

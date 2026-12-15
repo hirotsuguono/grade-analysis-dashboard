@@ -47,7 +47,11 @@ test('whole roster XLSX records each original pupil once and stores grade-specif
   assert.match(ws.getCell('A2').value, /2027年度/);
   assert.equal(ws.getCell('A10').value, 's0'); assert.equal(ws.getCell('A15').value, 's5'); assert.equal(ws.getCell('A16').value, null);
   assert.equal(ws.getCell('E10').value, '進級');
-  for (const row of [10, 11, 12, 13]) { assert.equal(ws.getCell('F' + row).value, ''); assert.equal(ws.getCell('G' + row).value, ''); }
+  for (const row of [10, 11, 12, 13]) { assert.equal(ws.getCell('F' + row).value, null); assert.equal(ws.getCell('G' + row).value, ''); }
+  // Letter classes: typing B is shown as 2年B組 / 3年B組; the guide sits right above the input columns.
+  assert.equal(ws.getCell('F10').numFmt, '0;-0;;"2年"@"組"'); assert.equal(ws.getCell('F12').numFmt, '0;-0;;"3年"@"組"');
+  assert.match(ws.getCell('F6').value, /組の英字だけ入力（例：B）/); assert.equal(ws.getCell('F8').value, '入力例：B → 2年B組、B → 3年B組');
+  assert.match(ws.getCell('F10').dataValidation.prompt, /例：B → 2年B組/);
   assert.equal(ws.getCell('C12').value, '2年A組'); assert.equal(ws.getCell('D12').value, 1);
   assert.equal(ws.getCell('F10').dataValidation.formulae[0], 'ReassignGrade2Classes');
   assert.equal(ws.getCell('F12').dataValidation.formulae[0], 'ReassignGrade3Classes');
@@ -178,11 +182,40 @@ test('a displayed class list that disagrees with the stored naming settings expl
 
 test('invalid new classes identify the typed value, valid class examples and how to change the configured classes', () => {
   const h = harness(), d = fixture(), wb = make(h, d), before = JSON.stringify(d);
-  put(wb, 'F12', 'A'); const result = plan(h, wb, d);
-  assert.match(result.errors.join(), /12行目・F列.*「A」.*新3年.*3年A組、3年B組.*アプリ.*発行し直/);
+  put(wb, 'F12', 'Z'); const result = plan(h, wb, d);
+  assert.match(result.errors.join(), /12行目・F列.*「Z」.*新3年.*A（3年A組）、B（3年B組）.*数字・英字だけ.*アプリ.*発行し直/);
   assert.equal(result.changes.length, 0); assert.equal(JSON.stringify(d), before);
   const many = make(h, d, config({ count3: 26 })); put(many, 'F12', '3年AA組');
-  const message = plan(h, many, d).errors.join(); assert.match(message, /3年A組、3年B組、3年C組 ほか23クラス/); assert.doesNotMatch(message, /3年Z組/);
+  const message = plan(h, many, d).errors.join(); assert.match(message, /A（3年A組）、B（3年B組）、C（3年C組） ほか23クラス/); assert.doesNotMatch(message, /3年Z組/);
+});
+
+test('new classes may be typed as the class number or letter only; the grade comes from the pupil row', async () => {
+  const h = harness(), d = fixture(), before = JSON.stringify(d), c = config({ naming2: 'numbers', count2: 3 });
+  const wb = h.excel.reassignTemplate(XLSX, d, c);
+  // s0,s1 → 新2年 (numbers); s2,s3 → 新3年 (letters); s4,s5 graduate.
+  [['3', 1], [2, 1], ['ｂ', 1], ['A組', 1]].forEach(([klass, n], i) => { put(wb, 'F' + (10 + i), klass); put(wb, 'G' + (10 + i), n); });
+  const read = await h.imports.readWorkbook(new Blob([await h.excel.writeBuffer(wb)]), XLSX), result = plan(h, read, d);
+  assert.deepEqual(plain(result.errors), []);
+  assert.deepEqual(plain(result.changes.filter(x => x.action === 'promote').map(x => [x.id, x.className])), [['s0', '2年3組'], ['s1', '2年2組'], ['s2', '3年B組'], ['s3', '3年A組']]);
+  put(wb, 'F10', '4'); assert.match(plan(h, wb, d).errors.join(), /10行目・F列.*「4」.*新2年.*1（2年1組）/);
+  put(wb, 'F10', '3年1組'); assert.match(plan(h, wb, d).errors.join(), /10行目・F列.*「3年1組」.*新2年/);
+  assert.equal(JSON.stringify(d), before);
+});
+
+test('the issued lists offer short class labels while the displayed full names stay for checking', async () => {
+  const h = harness(), d = fixture(), wb = h.excel.reassignTemplate(XLSX, d, config({ naming2: 'numbers', count2: 3 }));
+  const read = new ExcelJS.Workbook(); await read.xlsx.load(await h.excel.writeBuffer(wb));
+  const settings = read.getWorksheet('発行設定'), names = Object.fromEntries(read.definedNames.model.map(n => [n.name, n.ranges[0]]));
+  assert.match(names.ReassignGrade2Classes, /\$G\$8:\$G\$10/); assert.match(names.ReassignGrade3Classes, /\$H\$8:\$H\$9/);
+  assert.deepEqual([8, 9, 10].map(r => settings.getCell('D' + r).value), ['2年1組', '2年2組', '2年3組']);
+  assert.deepEqual([8, 9, 10].map(r => settings.getCell('G' + r).value), [1, 2, 3]);
+  assert.deepEqual([8, 9].map(r => settings.getCell('H' + r).value), ['A', 'B']);
+  const sheet = read.getWorksheet('クラス替え');
+  assert.match(sheet.getCell('F10').dataValidation.prompt, /組の数字だけ.*例：3 → 2年3組/);
+  assert.equal(sheet.getCell('F10').numFmt, '"2年"0"組";;;@'); assert.equal(sheet.getCell('F12').numFmt, '0;-0;;"3年"@"組"');
+  assert.match(sheet.getCell('F6').value, /組の数字・英字だけ入力（例：3）/); assert.equal(sheet.getCell('F8').value, '入力例：3 → 2年3組、B → 3年B組');
+  // Graduating rows keep the plain gray cell without a class format.
+  assert.equal(sheet.getCell('F14').value, ''); assert.equal(sheet.getCell('F14').numFmt, undefined);
 });
 
 test('missing new class or new number refuses the entire promotion batch without keeping old assignments', () => {

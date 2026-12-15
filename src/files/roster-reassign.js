@@ -58,6 +58,20 @@
     if (configErrors(c).length || ![2, 3].includes(grade)) return [];
     return Array.from({ length: c['count' + grade] }, (_, i) => `${grade}年${c['naming' + grade] === 'letters' ? String.fromCharCode(65 + i) : i + 1}組`);
   }
+  // The part of a class name between 「n年」 and 「組」: 2年3組 → 3, 2年A組 → A. Numbers come back as numbers for Excel lists.
+  function classShortLabel(name) {
+    const m = /^\d+年(.+)組$/.exec(text(name));
+    if (!m) return text(name);
+    return /^\d+$/.test(m[1]) ? Number(m[1]) : m[1];
+  }
+  // A new class may be written in full (2年3組) or by its short label (3, 3組, Ａ, a組); the grade comes from the row.
+  function resolveClass(value, candidates) {
+    const full = normalized(value);
+    if (!full || candidates.includes(full)) return full;
+    const short = full.replace(/組$/, '');
+    const key = /^\d+$/.test(short) ? String(Number(short)) : short.toUpperCase();
+    return candidates.find(c => String(classShortLabel(c)) === key) || full;
+  }
   function promotionYearErrors(students, c) {
     if (!isWhole(c)) return [];
     const errors = [];
@@ -166,12 +180,12 @@
         continue;
       }
       const classColumn = useWhole ? 5 : 4, numberColumn = useWhole ? 6 : 5;
-      const className = normalized(row[classColumn]), rawNumber = normalized(row[numberColumn]);
-      if (!className && !rawNumber && config.mode === 'partial') { unchanged++; continue; }
       const rowAllowed = useWhole ? new Set(destinationsForGrade(config, target.grade)) : allowed;
+      const className = resolveClass(row[classColumn], [...rowAllowed]), rawNumber = normalized(row[numberColumn]);
+      if (!className && !rawNumber && config.mode === 'partial') { unchanged++; continue; }
       if (!rowAllowed.has(className)) {
-        const candidates = [...rowAllowed], examples = candidates.slice(0, 3).join('、') + (candidates.length > 3 ? ` ほか${candidates.length - 3}クラス` : '');
-        add(`${at}・${useWhole ? 'F' : 'E'}列：新クラス「${className || '空欄'}」は${useWhole ? `新${target.grade}年の` : '発行時の'}候補にありません。使えるクラス：${examples}。新クラスのセルの候補から選んでください。組名・クラス数を変える場合は、アプリで設定してExcelを発行し直してください。`);
+        const candidates = [...rowAllowed], examples = candidates.slice(0, 3).map(c => `${classShortLabel(c)}（${c}）`).join('、') + (candidates.length > 3 ? ` ほか${candidates.length - 3}クラス` : '');
+        add(`${at}・${useWhole ? 'F' : 'E'}列：新クラス「${className || '空欄'}」は${useWhole ? `新${target.grade}年の` : '発行時の'}候補にありません。使えるクラス：${examples}。組の数字・英字だけで入力できます。組名・クラス数を変える場合は、アプリで設定してExcelを発行し直してください。`);
         continue;
       }
       const newNumber = number(row[numberColumn]);
@@ -215,5 +229,5 @@
       return next;
     });
   }
-  root.GD_ROSTER = { fields, headers, wholeFields, wholeHeaders, isActive, gradeOf, isWhole, configErrors, destinations, destinationsForGrade, promotionYearErrors, promotionTarget, selectedStudents, metadata, planWorkbook, changedStudents };
+  root.GD_ROSTER = { classShortLabel, resolveClass, fields, headers, wholeFields, wholeHeaders, isActive, gradeOf, isWhole, configErrors, destinations, destinationsForGrade, promotionYearErrors, promotionTarget, selectedStudents, metadata, planWorkbook, changedStudents };
 })(typeof window !== 'undefined' ? window : globalThis);
