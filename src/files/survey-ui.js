@@ -561,7 +561,7 @@
       dataTable(wrap, ['ファイル', '種類', '文字コード', 'この学校の行'], preview.files.map(file => [file.name, file.label, file.encoding, file.rows + '行']));
       target.append(wrap);
       paragraph(target, '集計できる表 ' + preview.computed + '件 ／ 集計しない表 ' + preview.skipped.length + '件');
-      if (preview.skipped.length) { const details = element('details'); details.append(element('summary', '集計しない表と理由')); messages(details, preview.skipped); target.append(details); }
+      if (preview.skipped.length) { const details = element('details'); details.append(element('summary', '集計しない表と理由')); messages(details, preview.skippedSummary || preview.skipped); target.append(details); }
       messages(target, preview.warnings);
       paragraph(target, '質問の列は、2025年度に公表された形式と同じく公式の質問順に並ぶものとして対応づけています（暫定）。2026年度の形式が公表されたら、届いたCSVで列の並びを確認してください。氏名の列はありません。', 'survey-small');
       target.hidden = false;

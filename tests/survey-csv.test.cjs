@@ -71,6 +71,25 @@ test('official CSV decodes Shift_JIS and UTF-8 and parses quoted fields', () => 
   assert.throws(() => csv.parseCsv('"open'), /引用符/);
 });
 
+test('skip reasons name the CSV to add and group tables with the same fix', async () => {
+  const data = await nationalData();
+  const attached = ['国1', '国2', '数1'].map(code => ref(data, code, 'distribution')), mean = ref(data, '1', 'conditionalMean', 'japanese');
+  const general = ref(data, '1', 'distribution');
+  const onlyQuestions = await csv.prepareImport(data, [file('q.csv', questionsCsv(students))],
+    { referenceIds: [general, ...attached, mean].map(r => r.id), administeredOn: '2026-04-23', importedAt: '2026-11-14T00:00:00.000Z', schoolLabel: '架空の自校' });
+  assert.equal(onlyQuestions.ok, true);
+  // Counting stays per table; reading is per reason.
+  assert.equal(onlyQuestions.preview.skipped.length, 4);
+  assert.deepEqual(onlyQuestions.preview.skippedSummary, [
+    '教科に付いた質問の列は生徒_教科のCSVにあります。生徒_教科のCSVも一緒に選ぶと集計できます。（3件：質問国1、質問国2、質問数1）',
+    '質問1 × 国語 平均正答率：正答数の列は生徒_教科のCSVにあります。生徒_教科のCSVも一緒に選ぶと集計できます。',
+  ]);
+  assert.doesNotMatch(onlyQuestions.preview.skippedSummary.join(), /選んだCSVにありません/);
+  const onlySubjects = await csv.prepareImport(data, [file('s.csv', subjectsCsv(students))],
+    { referenceIds: [general, attached[0]].map(r => r.id), administeredOn: '2026-04-23', importedAt: '2026-11-14T00:00:00.000Z', schoolLabel: '架空の自校' });
+  assert.deepEqual(onlySubjects.preview.skippedSummary, ['質問1：生徒_質問のCSVも一緒に選ぶと集計できます。']);
+});
+
 test('official CSV builds a school wave from the student files and compares with national data', async () => {
   const data = await nationalData();
   const q1 = ref(data, '1', 'distribution'), q2 = ref(data, '2', 'distribution'), q3 = ref(data, '3', 'distribution'), random = ref(data, '18-1', 'distribution');
