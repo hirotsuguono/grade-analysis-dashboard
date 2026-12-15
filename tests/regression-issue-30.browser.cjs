@@ -67,7 +67,7 @@ module.exports = async (page, original) => {
     const actual = await page.evaluate(() => ({ test: data.tests[0], scores: data.scores, valid: validateDataset(data).length === 0 }));
     assert.equal(actual.test.maxScore, 115); assert.equal(actual.test.questions.length, 6);
     assert.equal(actual.test.questions.at(-1).label, '問50');
-    assert.equal(actual.test.date, '2026-06-24'); assert.equal(actual.test.kind, 'final'); assert.equal(actual.test.series, '架空シリーズ');
+    assert.equal(actual.test.date, '2026-06-24'); assert.equal(actual.test.kind, 'regular'); assert.equal(actual.test.series, '架空シリーズ');
     assert.deepEqual(actual.scores.map(r => [r.studentId, r.total, !!r.absent]), [[ids[0], 85, false], [ids[1], 0, false], [ids[2], null, true]]);
     assert.equal(actual.scores[0].questions.q5, 0);
     assert.ok(actual.valid);

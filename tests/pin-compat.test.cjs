@@ -59,3 +59,18 @@ for (const [kind, hash] of Object.entries(OLD_HASHES)) {
     assert.equal(second.api.isAdmin(), false);
   });
 }
+
+test('旧版の中間・期末テストは開いたときに定期テストへまとめ、保存を促す', () => {
+  const { api } = harness(), old = fixture(null);
+  old.students = [{ id: 's1', name: '架空生徒1', className: '1年1組', number: 1 }];
+  old.tests = [{ id: 'm', name: '架空の前期中間', subject: '英語', kind: 'midterm', maxScore: 100, date: '2026-06-01' },
+    { id: 'f', name: '架空の前期期末', subject: '英語', kind: 'final', maxScore: 100, date: '2026-09-01' },
+    { id: 'u', name: '架空の単元', subject: '英語', kind: 'unit', maxScore: 20, date: '2026-10-01' }];
+  old.interventions = [{ id: 'iv', studentId: 's1', title: '架空支援', subject: '英語', kind: 'midterm', status: 'active' }];
+  assert.equal(api.applyJsonText(JSON.stringify(old), 'synthetic.json', null), true);
+  const d = api.getData();
+  assert.deepEqual(JSON.parse(JSON.stringify(d.tests.map(t => t.kind))), ['regular', 'regular', 'unit']);
+  assert.equal(d.interventions[0].kind, 'regular');
+  assert.equal(api.isDirty(), true);
+  assert.equal(api.validateDataset(d).length, 0);
+});

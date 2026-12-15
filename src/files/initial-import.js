@@ -117,7 +117,7 @@
     if (hasResults) {
       summary.testName = testName;
       if (!testName || !subject) errors.push('点数または欠席を取り込む場合は、見出しより上のテスト名と教科を入力してください。');
-      if (!empty(metadata['テスト種類']) && !global.GD_IMPORT.parseTestKind(metadata['テスト種類'])) errors.push('テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。');
+      if (!empty(metadata['テスト種類']) && !global.GD_IMPORT.parseTestKind(metadata['テスト種類'])) errors.push('テスト種類は単元テスト・定期テスト・実力テスト・その他・未分類から選んでください。');
       if (typeof metadata['満点'] === 'boolean' || !Number.isFinite(maxScore) || maxScore <= 0) errors.push('満点は0より大きい数値にしてください。');
       if (!empty(metadata['実施学年'])) {
         const g = normalized(metadata['実施学年']);

@@ -4,8 +4,8 @@ const {download,upload}=require('./issues-24-28-browser-helpers.cjs');
 module.exports=async(page,original)=>{
   const rates=[[60,50],[70,90],[80,85],[40,80],[50,60],[59.99,30],[0,10],[20,35],[39.99,60],[55,null],[null,80],[null,null],[90,95],[90,95],[90,95],[0,10]];
   const d={version:3,name:'架空の層別比較',students:rates.map((_,i)=>({id:'group-'+i,name:'架空生徒'+i,number:i+1,className:i<12?'2年A組':i<15?'2年B組':'2年C組'})),
-    tests:[{id:'before',name:'架空の事前テスト',subject:'数学',kind:'final',gradeYear:2,date:'2026-05-01',maxScore:50},
-      {id:'after',name:'架空の事後テスト',subject:'数学',kind:'final',gradeYear:2,date:'2026-07-01',maxScore:100,compareTo:'before'}],
+    tests:[{id:'before',name:'架空の事前テスト',subject:'数学',kind:'regular',gradeYear:2,date:'2026-05-01',maxScore:50},
+      {id:'after',name:'架空の事後テスト',subject:'数学',kind:'regular',gradeYear:2,date:'2026-07-01',maxScore:100,compareTo:'before'}],
     scores:[],metrics:[],interventions:[],settings:{rti:{tier2:60,tier3:40},adminPinHash:null}};
   for(let i=0;i<rates.length;i++)for(let j=0;j<2;j++)d.scores.push({studentId:d.students[i].id,testId:d.tests[j].id,total:rates[i][j]===null?50:rates[i][j]/100*d.tests[j].maxScore,absent:rates[i][j]===null});
   const reset=async()=>{await page.evaluate(v=>applyJsonText(JSON.stringify(v),'fictional-groups.json',null),d);await page.locator('[data-tab="overview"]').click();await page.locator('#ovSubject').selectOption('数学');await page.locator('#ovTest').selectOption('after');await page.locator('#ovClass').selectOption('all');};

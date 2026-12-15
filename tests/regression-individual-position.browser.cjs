@@ -5,8 +5,8 @@ module.exports = async (page, original) => {
   const d = { version: 3, name: '架空の変化の位置',
     students: rates.map((_, i) => ({ id: 'p' + i, name: '架空生徒' + i, className: i === 4 ? '架空B組' : '架空A組', number: i + 1 })),
     tests: [
-      { id: 'before', name: '架空の比較元', subject: '数学', kind: 'final', maxScore: 50, date: '2026-05-01' },
-      { id: 'after', name: '架空の今回', subject: '数学', kind: 'final', maxScore: 100, date: '2026-07-01', compareTo: 'before' }
+      { id: 'before', name: '架空の比較元', subject: '数学', kind: 'regular', maxScore: 50, date: '2026-05-01' },
+      { id: 'after', name: '架空の今回', subject: '数学', kind: 'regular', maxScore: 100, date: '2026-07-01', compareTo: 'before' }
     ], scores: [], metrics: [], interventions: [], settings: { rti: { tier2: 60, tier3: 40 }, adminPinHash: null } };
   for (const [i, ratesForStudent] of rates.entries()) for (const [j, rate] of ratesForStudent.entries()) {
     d.scores.push({ studentId: 'p' + i, testId: d.tests[j].id, total: rate / 100 * d.tests[j].maxScore });

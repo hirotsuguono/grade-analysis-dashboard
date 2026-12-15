@@ -188,7 +188,8 @@ test('test kinds and series round-trip through Excel; invalid kinds abort the wo
   rows[0][3]='テスト種類';rows[0][4]='実力テスト';rows[1][3]='比較系列';rows[1][4]='架空シリーズA';
   await h.api.importTestTemplate(fileFromSheets([['新規テスト',rows]]));
   assert.equal(d.tests[0].kind,'proficiency');assert.equal(d.tests[0].series,'架空シリーズA');
-  for (const label of ['未分類','単元テスト','中間テスト','期末テスト','実力テスト','その他']) assert.ok(h.core.parseTestKind(label));
+  for (const label of ['未分類','単元テスト','定期テスト','中間テスト','期末テスト','学年末テスト','実力テスト','その他']) assert.ok(h.core.parseTestKind(label));
+  for (const label of ['定期テスト','中間テスト','期末テスト','学年末テスト','final']) assert.equal(h.core.parseTestKind(label), 'regular');
   rows[0][4]='不正な種類';const before=JSON.stringify(d);
   await h.api.importTestTemplate(fileFromSheets([['新規テスト',rows]]));
   assert.equal(JSON.stringify(d),before);

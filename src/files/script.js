@@ -41,7 +41,18 @@ const ui = {
 let isAdmin = false; // 管理者モード（誤操作防止。本来の保護は共有フォルダの権限で行う）
 
 const SUM_KEY = '__sum__'; // 個人推移の「5教科合計」モード
-const TEST_KINDS = { unclassified: '未分類', unit: '単元テスト', midterm: '中間テスト', final: '期末テスト', proficiency: '実力テスト', other: 'その他' };
+const TEST_KINDS = { unclassified: '未分類', unit: '単元テスト', regular: '定期テスト', proficiency: '実力テスト', other: 'その他' };
+// 旧版の中間・期末テストは、まとめて定期テストとして読み込む（JSONは開いたときに移行する）。
+const LEGACY_TEST_KINDS = { midterm: 'regular', final: 'regular' };
+const kindOf = item => LEGACY_TEST_KINDS[item?.kind] || item?.kind || 'unclassified';
+const knownTestKind = kind => typeof kind === 'string' && (Object.hasOwn(TEST_KINDS, kind) || Object.hasOwn(LEGACY_TEST_KINDS, kind));
+function migrateTestKinds(parsed) {
+  let changed = false;
+  for (const item of [...parsed.tests, ...(Array.isArray(parsed.interventions) ? parsed.interventions : [])]) {
+    if (item && Object.hasOwn(LEGACY_TEST_KINDS, item.kind)) { item.kind = LEGACY_TEST_KINDS[item.kind]; changed = true; }
+  }
+  return changed;
+}
 
 let scoreIndex = new Map(); // `${studentId}:${testId}` -> score record
 
@@ -283,6 +294,12 @@ function sortTestsByTerm(tests, allTests = data.tests) {
   });
 }
 
+// 同じ回の同じ教科か。前期中間テストは毎年あるので、実施学年が違えば別の回。
+// どちらかの実施学年が未設定なら、同じ回の可能性があるとみなす。
+function isSameTermTest(a, b) {
+  return a.name === b.name && a.subject === b.subject && (!a.gradeYear || !b.gradeYear || a.gradeYear === b.gradeYear);
+}
+
 function comparisonCandidates(test, tests = data.tests) {
   const ordered = sortTestsByTerm(tests.filter(t => t.subject === test.subject), tests);
   const positions = new Map(ordered.map((t, i) => [t.id, i]));
@@ -302,13 +319,15 @@ function comparisonTarget(test) {
   if (!test) return null;
   const candidates = comparisonCandidates(test);
   if (Object.hasOwn(test, 'compareTo')) return candidates.find(t => t.id === test.compareTo) || null;
-  if (!['midterm', 'final', 'proficiency'].includes(test.kind)) return null;
-  if (test.kind === 'proficiency' && !test.series?.trim()) return null;
-  return candidates.filter(t => t.kind === test.kind && (t.series || '').trim() === (test.series || '').trim()).at(-1) || null;
+  // 定期テストは直前の定期テストと比べる。期末どうしなどは比較系列で分ける。
+  const kind = kindOf(test);
+  if (!['regular', 'proficiency'].includes(kind)) return null;
+  if (kind === 'proficiency' && !test.series?.trim()) return null;
+  return candidates.filter(t => kindOf(t) === kind && (t.series || '').trim() === (test.series || '').trim()).at(-1) || null;
 }
 
 function testKindMatches(test, kind) {
-  return !kind || kind === 'all' || (test.kind || 'unclassified') === kind;
+  return !kind || kind === 'all' || kindOf(test) === (LEGACY_TEST_KINDS[kind] || kind);
 }
 
 function fillKindSelect(id, value, filter = false) {
@@ -324,7 +343,7 @@ function refreshComparisonChoices() {
   const select = $('cfCompare');
   const current = select.value || 'auto';
   select.innerHTML = '<option value="auto">同じ種類から自動で選ぶ</option><option value="none">比較しない</option>' +
-    comparisonCandidates(test).map(t => `<option value="${esc(t.id)}">${esc(termKeyOf(t))} / ${TEST_KINDS[t.kind || 'unclassified']} / ${esc(t.date || '日付未設定')}</option>`).join('');
+    comparisonCandidates(test).map(t => `<option value="${esc(t.id)}">${esc(termKeyOf(t))} / ${TEST_KINDS[kindOf(t)]} / ${esc(t.date || '日付未設定')}</option>`).join('');
   select.value = [...select.options].some(o => o.value === current) ? current : 'none';
   const draft = { ...test, kind: $('cfKind').value, series: $('cfSeries').value.trim() };
   if (select.value === 'auto') delete draft.compareTo;
@@ -336,7 +355,7 @@ function refreshComparisonChoices() {
 function loadComparisonForm() {
   const test = testById($('cfTest').value);
   if (!test) return;
-  fillKindSelect('cfKind', test.kind);
+  fillKindSelect('cfKind', kindOf(test));
   $('cfSeries').value = test.series || '';
   $('cfCompare').innerHTML = `<option value="${esc(Object.hasOwn(test, 'compareTo') ? test.compareTo || 'none' : 'auto')}"></option>`;
   refreshComparisonChoices();
@@ -584,7 +603,7 @@ function validateDataset(parsed) {
     else { testIds.add(t.id); testsById.set(t.id, t); }
     if (typeof t.name !== 'string' || typeof t.subject !== 'string') add(`tests[${i}] のテスト名・教科は文字列にしてください。`);
     if (!Number.isFinite(t.maxScore) || t.maxScore <= 0) add(`テスト「${t.name || t.id || i}」の満点が不正です。`);
-    if (t.kind != null && (typeof t.kind !== 'string' || !Object.hasOwn(TEST_KINDS, t.kind))) add(`テスト「${t.name || t.id || i}」の種類が不正です。`);
+    if (t.kind != null && !knownTestKind(t.kind)) add(`テスト「${t.name || t.id || i}」の種類が不正です。`);
     if (t.series != null && typeof t.series !== 'string') add(`テスト「${t.name || t.id || i}」の比較系列が不正です。`);
     if (!grade(t.gradeYear)) add(`tests[${i}].gradeYear は1〜3の整数・未設定にしてください。`);
     if (!optionalText(t.date) || (t.date && normalizeDateValue(t.date) !== t.date)) add(`テスト「${t.name || t.id || i}」の実施日が不正です。`);
@@ -667,7 +686,7 @@ function validateDataset(parsed) {
   if (parsed.interventions != null && !Array.isArray(parsed.interventions)) add('interventions は配列である必要があります。');
   for (const iv of (Array.isArray(parsed.interventions) ? parsed.interventions : [])) {
     if (!object(iv)) { add('支援記録はオブジェクトにしてください。'); continue; }
-    if (iv.kind != null && iv.kind !== 'all' && (typeof iv.kind !== 'string' || !Object.hasOwn(TEST_KINDS, iv.kind))) add('支援記録のテスト種類が不正です。');
+    if (iv.kind != null && iv.kind !== 'all' && !knownTestKind(iv.kind)) add('支援記録のテスト種類が不正です。');
     if (iv && !studentIds.has(iv.studentId)) add(`支援記録「${iv.title || iv.id}」が存在しない生徒IDを参照しています。`);
     if (typeof iv.id !== 'string' || typeof iv.title !== 'string' || typeof iv.subject !== 'string') add('支援記録のID・内容・教科は文字列にしてください。');
     // 旧形式の未設定項目は許容し、指定された日付は並び替え可能な形式に限定する。
@@ -739,6 +758,7 @@ function applyJsonText(text, name, handle) {
     parsed.settings.adminPinHash = null;
     if (!Array.isArray(parsed.interventions)) { parsed.interventions = []; migrated = true; }
     if (!parsed.version || parsed.version < 3) { parsed.version = 3; migrated = true; }
+    if (migrateTestKinds(parsed)) migrated = true;
     data = parsed;
     committed = true;
     activeDataToken++;
@@ -1839,7 +1859,7 @@ function individualTestScore(sid, test) {
 }
 
 function individualTestDetail(test) {
-  return [test.subject, test.date || '日付未設定', TEST_KINDS[test.kind] || '未分類', test.series || ''].filter(Boolean).join('・');
+  return [test.subject, test.date || '日付未設定', TEST_KINDS[kindOf(test)] || '未分類', test.series || ''].filter(Boolean).join('・');
 }
 
 function useOverviewComparison() {
@@ -2038,7 +2058,7 @@ function renderTrendSupport() {
   $('trendSupportSaveHint').hidden = archived;
   const recordHtml = iv => `<article class="individual-support-record" data-iv="${esc(iv.id)}">
     <div class="individual-support-record-heading"><h4>${esc(iv.title)}</h4><span class="iv-status ${iv.status === 'active' ? 'active' : 'done'}">${iv.status === 'active' ? '実施中' : '完了'}</span></div>
-    <p class="individual-support-meta">${esc(iv.subject === 'all' ? '全教科' : iv.subject)} ／ ${esc(TEST_KINDS[iv.kind] || '全種類')} ／ 開始 ${esc(iv.startDate || '未設定')}${iv.endDate ? ' ／ 完了 ' + esc(iv.endDate) : ''}</p>
+    <p class="individual-support-meta">${esc(iv.subject === 'all' ? '全教科' : iv.subject)} ／ ${esc(TEST_KINDS[LEGACY_TEST_KINDS[iv.kind] || iv.kind] || '全種類')} ／ 開始 ${esc(iv.startDate || '未設定')}${iv.endDate ? ' ／ 完了 ' + esc(iv.endDate) : ''}</p>
     ${iv.note ? `<p class="individual-support-note">${esc(iv.note)}</p>` : ''}
     ${archived ? '' : `<div class="individual-support-actions">
       ${iv.status === 'active' ? `<button type="button" class="btn btn-ghost btn-sm iv-done-btn" data-iv="${esc(iv.id)}">完了にする</button>` : `<button type="button" class="btn btn-ghost btn-sm iv-reopen-btn" data-iv="${esc(iv.id)}">再開</button>`}
@@ -3302,7 +3322,7 @@ function renderRtiProgress() {
   if (!s || !isActiveStudent(s)) { ui.rtiSelectedIv = null; card.hidden = true; return; }
   card.hidden = false;
   $('rtiProgressTitle').textContent =
-    `${s.name}さんの推移（${iv.subject === 'all' ? '全教科' : iv.subject}・${iv.kind && iv.kind !== 'all' ? TEST_KINDS[iv.kind] : '全種類'}）— 支援「${iv.title}」開始 ${iv.startDate || ''}`;
+    `${s.name}さんの推移（${iv.subject === 'all' ? '全教科' : iv.subject}・${iv.kind && iv.kind !== 'all' ? TEST_KINDS[LEGACY_TEST_KINDS[iv.kind] || iv.kind] : '全種類'}）— 支援「${iv.title}」開始 ${iv.startDate || ''}`;
 
   // テスト回ごとの系列（全教科なら同じ回の教科平均）。テストは独立なので回単位で並べる
   const stuSeries = termSeriesFor(s.id, iv.subject, iv.kind || 'all');
@@ -4040,7 +4060,7 @@ function buildTestImport(rows, layout, { id, hints }) {
     return { error: `問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。` };
   }
   const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
-  if (!kind) { return { error: 'テスト種類は単元テスト・中間テスト・期末テスト・実力テスト・その他・未分類から選んでください。' }; }
+  if (!kind) { return { error: 'テスト種類は単元テスト・定期テスト・実力テスト・その他・未分類から選んでください。' }; }
   const test = { id, name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
   const gradeText = String(metadata['実施学年'] ?? '').trim();
   if (gradeText && !/^[123]$/.test(gradeText)) { return { error: '実施学年は1〜3の整数、または空欄にしてください。' }; }
@@ -4112,8 +4132,8 @@ async function importTestTemplate(file) {
   if (built.error) { showMessage(built.error); return; }
   const { test, scores: newScores, absentCount } = built;
   const { name, subject, maxScore, questions, domains } = test;
-  if (data.tests.some((t) => t.name === name && t.subject === subject)) {
-    if (!(await askConfirm(`「${name}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
+  if (data.tests.some((t) => isSameTermTest(t, test))) {
+    if (!(await askConfirm(`「${termKeyOf(test)}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
     if (importDataChanged(token)) return;
   }
   const ok = await askConfirm(
@@ -4154,9 +4174,9 @@ async function importBatchTestTemplate(wb, token) {
   }
   if (!built.length) { showMessage('点数が入力された教科のシートがありません。教科のシートの11行目以降に点数を入力してください。'); return; }
 
-  const duplicates = built.filter(({ test }) => data.tests.some((t) => t.name === test.name && t.subject === test.subject));
+  const duplicates = built.filter(({ test }) => data.tests.some((t) => isSameTermTest(t, test)));
   if (duplicates.length) {
-    const list = duplicates.map(({ test }) => `「${test.name}（${test.subject}）」`).join('\n');
+    const list = duplicates.map(({ test }) => `「${termKeyOf(test)}（${test.subject}）」`).join('\n');
     if (!(await askConfirm(`次のテストは既に存在します。別のテストとして追加しますか？\n\n${list}`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
     if (importDataChanged(token)) return;
   }

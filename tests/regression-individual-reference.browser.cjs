@@ -42,7 +42,7 @@ module.exports = async (page, original) => {
     await page.locator('#trendCompareFrom').selectOption(d.tests[7].id);
     assert.match(await reference.locator('.individual-reference-tests').textContent(), new RegExp(d.tests[7].name));
     assert.equal(await page.evaluate(() => data.tests.find(t => t.id === ui.ovTest).compareTo), before.id);
-    await page.locator('#trendKind').selectOption('final'); // hides this unclassified test locally
+    await page.locator('#trendKind').selectOption('regular'); // hides this unclassified test locally
     await page.locator('#trendUseOverview').click();
     assert.equal(await page.locator('#trendKind').inputValue(), 'all');
     assert.equal(await page.locator('#trendCompareTest').inputValue(), after.id);

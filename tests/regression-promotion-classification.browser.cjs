@@ -27,7 +27,7 @@ module.exports = async (page, original) => {
     const issued = page.waitForEvent('download'); await page.locator('#reassignTemplateBtn').click();
     const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(await read(issued));
     const sheet = workbook.getWorksheet('クラス替え');
-    assert.equal(sheet.getCell('F10').value, ''); assert.equal(sheet.getCell('G10').value, '');
+    assert.equal(sheet.getCell('F10').value, null); assert.equal(sheet.getCell('G10').value, '');
     sheet.getCell('F10').value = '3年A組'; sheet.getCell('G10').value = 7;
     await page.locator('#reassignXlsxInput').setInputFiles({ name: 'fictional-combined.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) });
     await page.locator('#reassignCommit').waitFor({ state: 'visible' });

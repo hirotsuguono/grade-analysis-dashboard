@@ -48,15 +48,26 @@ test('実XLSXに名簿・空の入力欄・名前付き選択肢・入力規則�
   const sheet = read.getWorksheet('クラス替え');
   assert.deepEqual(read.worksheets.map(s => s.name), ['クラス替え', '発行設定']);
   assert.equal(sheet.getCell('A10').value, 's1'); assert.equal(sheet.getCell('B10').value, '架空の同名');
-  assert.equal(sheet.getCell('E10').value, ''); assert.equal(sheet.getCell('F10').value, '');
+  assert.equal(sheet.getCell('E10').value, null); assert.equal(sheet.getCell('F10').value, '');
+  assert.equal(sheet.getCell('E10').numFmt, '"2年"0"組";;;@');
+  assert.match(sheet.getCell('E6').value, /組の数字だけ入力（例：3）/); assert.equal(sheet.getCell('E8').value, '入力例：3 → 2年3組');
   assert.equal(sheet.getCell('E10').fill.fgColor.argb, 'FFFFF5D6');
   assert.equal(sheet.getCell('A10').fill.fgColor.argb, 'FFF1F4F8');
   assert.equal(sheet.getCell('E10').dataValidation.formulae[0], 'ReassignClasses');
   assert.equal(sheet.getCell('F10').dataValidation.type, 'whole');
   assert.equal(sheet.views[0].topLeftCell, 'E10');
   assert.equal(read.definedNames.model[0].name, 'ReassignClasses');
-  assert.match(read.definedNames.model[0].ranges[0], /\$D\$8:\$D\$57/);
+  assert.match(read.definedNames.model[0].ranges[0], /\$F\$8:\$F\$57/);
   assert.equal(read.getWorksheet('発行設定').getCell('D57').value, '2年50組');
+  assert.equal(read.getWorksheet('発行設定').getCell('F57').value, 50);
+  assert.equal(JSON.stringify(d), before);
+});
+test('部分変更の新クラスは組の数字・英字だけでも、従来の組名でも読み込む', () => {
+  const h = harness(), d = fixture(), before = JSON.stringify(d), wb = h.excel.reassignTemplate(XLSX, d, config());
+  put(wb, 'E10', 'b'); put(wb, 'F10', 1); put(wb, 'E11', '２年Ｃ組'); put(wb, 'F11', 1);
+  const result = plan(h, wb, d);
+  assert.deepEqual(plain(result.errors), []); assert.deepEqual(Array.from(result.changes, c => c.className), ['2年B組', '2年C組']);
+  put(wb, 'E11', 'D'); assert.match(plan(h, wb, d).errors.join(), /11行目・E列.*「D」.*A（2年A組）/);
   assert.equal(JSON.stringify(d), before);
 });
 test('同姓同名でもIDで照合し、行順が変わっても同じ生徒へ計画する', async () => {

@@ -7,10 +7,10 @@ module.exports = async (page, original) => {
     { id: 'absent', name: '架空欠席', number: 3, className: '2年A組' },
     { id: 'blank', name: '架空未入力', number: 4, className: '2年A組' }
   ], tests: [
-    { id: 'before', name: '架空の比較元', gradeYear: 2, subject: '数学', kind: 'final', maxScore: 50, date: '2026-05-01' },
+    { id: 'before', name: '架空の比較元', gradeYear: 2, subject: '数学', kind: 'regular', maxScore: 50, date: '2026-05-01' },
     { id: 'unit', name: '架空の単元', gradeYear: 2, subject: '数学', kind: 'unit', maxScore: 10, date: '2026-06-01' },
-    { id: 'after', name: '架空の今回', gradeYear: 2, subject: '数学', kind: 'final', maxScore: 100, date: '2026-07-01' },
-    { id: 'other', name: '架空の別教科', subject: '理科', kind: 'final', maxScore: 100, date: '2026-08-01' }
+    { id: 'after', name: '架空の今回', gradeYear: 2, subject: '数学', kind: 'regular', maxScore: 100, date: '2026-07-01' },
+    { id: 'other', name: '架空の別教科', subject: '理科', kind: 'regular', maxScore: 100, date: '2026-08-01' }
   ], scores: [], metrics: [], interventions: [], settings: { rti: { tier2: 60, tier3: 40 }, adminPinHash: null } };
   for (const [studentId, b, a] of [['one', 37, 82], ['two', 0, 0], ['absent', 45, 50], ['blank', null, 30]]) {
     d.scores.push({ studentId, testId: 'before', total: b, absent: studentId === 'absent' }, { studentId, testId: 'after', total: a });
@@ -65,7 +65,7 @@ module.exports = async (page, original) => {
     assert.equal(await page.locator('#trendCompareFrom').inputValue(), ''); // unit has no automatic comparison
     await page.locator('#trendCompareFrom').selectOption('before');
     assert.match(await card.textContent(), /架空の単元/);
-    await page.locator('#trendKind').selectOption('final');
+    await page.locator('#trendKind').selectOption('regular');
     assert.deepEqual(await page.locator('#trendCompareTest option').evaluateAll(es => es.map(e => e.value)), ['before', 'after']);
     assert.equal(await page.locator('#trendCompareFrom').inputValue(), 'before');
     await page.locator('#trendSubject').selectOption('理科');
@@ -122,7 +122,7 @@ module.exports = async (page, original) => {
     await page.locator('#trendKind').selectOption('proficiency');
     assert.match(await page.locator('#trendComparisonResult').textContent(), /テストがありません/);
     assert.equal(await page.locator('#trendComparisonControls').isVisible(), false);
-    await page.locator('#trendKind').selectOption('final');
+    await page.locator('#trendKind').selectOption('regular');
     // All user-provided names and labels remain text in controls and result markup.
     await page.evaluate(() => { data.tests.find(t => t.id === 'before').name = '架空<img src=x onerror=alert(1)>'; data.students[0].name = '架空<script>bad()</script>'; renderTrend(); });
     assert.equal(await card.locator('img, script').count(), 0);
