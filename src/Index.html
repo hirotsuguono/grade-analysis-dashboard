@@ -271,7 +271,10 @@
         <div class="trend-main">
           <div class="card individual-support" id="trendSupportCard">
             <div class="individual-comparison-heading"><h3>個人への支援</h3>
-              <button type="button" class="btn btn-primary btn-sm" id="trendAddSupport" disabled>支援を追加</button>
+              <span class="individual-support-actions individual-support-heading-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="trendSupportProgress" hidden>支援の進捗を見る</button>
+                <button type="button" class="btn btn-primary btn-sm" id="trendAddSupport" disabled>支援を追加</button>
+              </span>
             </div>
             <p id="trendSupportSummary" class="card-note"></p>
             <div id="trendSupportBody" hidden>
@@ -375,6 +378,14 @@
         <h3>散布図（1人＝1点）</h3>
         <p class="card-note">点線＝傾向線、薄い十字＝各軸の平均。相関は「関係の強さ」で、因果関係を意味しません</p>
         <div class="chart chart-tall" id="corrChart"></div>
+        <div class="corr-student" id="corrStudent" hidden>
+          <label class="corr-student-pick">支援を確認する生徒<select id="corrStudentSelect"></select></label>
+          <p class="card-note" id="corrStudentInfo" role="status" aria-live="polite"></p>
+          <div class="individual-support-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="corrProgressBtn" hidden>支援の進捗を見る</button>
+            <button type="button" class="btn btn-primary btn-sm" id="corrAddSupport" hidden>支援を追加</button>
+          </div>
+        </div>
       </div>
 
       <div class="card" id="corrOutlierCard" hidden>

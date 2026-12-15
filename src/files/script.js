@@ -35,7 +35,7 @@ const ui = {
   corrX: '', corrY: '',
   listSubject: 'all', listClass: 'all', listMode: 'total', listHeat: true, listPivot: 60, listSort: null,
   listGrade: 'all', listTerm: 'all',
-  rtiSubject: 'all', rtiClass: 'all', rtiKind: 'all', rtiBasis: 'latest', rtiSelectedIv: null,
+  rtiSubject: 'all', rtiClass: 'all', rtiKind: 'all', rtiBasis: 'latest', rtiSelectedIv: null, corrStudent: '',
 };
 
 let isAdmin = false; // 管理者モード（誤操作防止。本来の保護は共有フォルダの権限で行う）
@@ -755,7 +755,7 @@ function applyJsonText(text, name, handle) {
     ui.inSubject = ui.ovSubject = ui.anSubject = ui.listSubject = 'all';
     ui.listClass = 'all'; ui.listMode = 'total'; ui.listSort = null; ui.listPivot = 60;
     ui.listGrade = 'all'; ui.listTerm = 'all';
-    ui.rtiSubject = 'all'; ui.rtiClass = 'all'; ui.rtiBasis = 'latest'; ui.rtiSelectedIv = null;
+    ui.rtiSubject = 'all'; ui.rtiClass = 'all'; ui.rtiBasis = 'latest'; ui.rtiSelectedIv = null; ui.corrStudent = '';
     ui.trendKind = ui.rtiKind = 'all';
     isAdmin = false; // ファイルを開くたびに教員モードへ戻す
     ui.trendSubject = data.tests.length ? data.tests[0].subject : '';
@@ -2011,6 +2011,17 @@ function sortedInterventions(records = data.interventions) {
   });
 }
 
+// 生徒の「支援の進捗」で開く記録：実施中のうち最も新しいもの、なければ最後に始めた完了済みのもの。
+function progressInterventionOf(sid) {
+  return sortedInterventions(data.interventions.filter(iv => iv.studentId === sid))[0] || null;
+}
+
+function showInterventionProgress(iv) {
+  ui.rtiSelectedIv = iv.id;
+  document.querySelector('.tab-btn[data-tab="rti"]').click();
+  $('rtiProgressTitle').focus();
+}
+
 function renderTrendSupport() {
   const summary = $('trendSupportSummary');
   const records = $('trendSupportRecords');
@@ -2019,6 +2030,7 @@ function renderTrendSupport() {
   $('trendSupportStatus').textContent = '';
   $('trendSupportBody').hidden = true;
   $('trendAddSupport').disabled = true;
+  $('trendSupportProgress').hidden = true;
   const student = ui.trendSelected.size === 1 && data.students.find(s => s.id === [...ui.trendSelected][0]);
   if (!student) {
     summary.textContent = '生徒を1名選ぶと、支援の追加と記録の確認ができます。';
@@ -2032,7 +2044,9 @@ function renderTrendSupport() {
   const active = ivs.filter(iv => iv.status === 'active');
   const done = ivs.filter(iv => iv.status !== 'active');
   const number = student.number == null || student.number === '' ? '' : ' ／ ' + student.number + '番';
-  summary.textContent = `${student.name}さん${archived ? '（卒業生・閲覧のみ）' : ''} ／ ${student.className || 'クラス未設定'}${number} ／ 実施中 ${active.length}件・完了 ${done.length}件`;
+  summary.textContent = `${student.name}さん${archived ? '（卒業生・閲覧のみ）' : ''} ／ ${student.className || 'クラス未設定'}${number} ／ 実施中 ${active.length}件・完了 ${done.length}件` +
+    (!ivs.length && !archived ? '。まだ支援の記録がありません。「支援を追加」から記録できます。' : '');
+  $('trendSupportProgress').hidden = archived || !ivs.length;
   $('trendSupportBody').hidden = false;
   $('trendAddSupport').disabled = archived;
   $('trendSupportSaveHint').hidden = archived;
@@ -2459,7 +2473,32 @@ function clearChiSquare() {
   $('chiResult').innerHTML = '';
 }
 
+// 散布図にいる生徒を選べるようにする。選んでいた生徒がいなくなったら選択を外す。
+function fillCorrStudents(points) {
+  const select = $('corrStudentSelect');
+  const people = [...points].sort((a, b) => a.className.localeCompare(b.className, 'ja') || String(a.name).localeCompare(String(b.name), 'ja'));
+  if (!people.some(p => p.sid === ui.corrStudent)) ui.corrStudent = '';
+  select.innerHTML = '<option value="">散布図の点をクリックするか、ここから選ぶ</option>' +
+    people.map(p => `<option value="${esc(p.sid)}">${esc(p.className ? p.className + ' ' : '')}${esc(p.name)}</option>`).join('');
+  $('corrStudent').hidden = !people.length;
+  renderCorrStudent();
+}
+
+function renderCorrStudent() {
+  const student = data.students.find(s => s.id === ui.corrStudent && isActiveStudent(s));
+  const iv = student && progressInterventionOf(student.id);
+  $('corrStudentSelect').value = student ? student.id : '';
+  $('corrProgressBtn').hidden = !iv;
+  $('corrAddSupport').hidden = !student || !!iv;
+  if (!student) { $('corrStudentInfo').textContent = '生徒を選ぶと、その生徒の支援の進捗へ移動できます。'; return; }
+  const who = `${student.name}さん（${student.className || 'クラス未設定'}${student.number == null || student.number === '' ? '' : ' ' + student.number + '番'}）`;
+  $('corrStudentInfo').textContent = iv
+    ? `${who}：${iv.status === 'active' ? '実施中' : '完了した'}の支援「${iv.title}」の進捗を開きます。`
+    : `${who}：まだ支援の記録がありません。「支援を追加」から記録できます。`;
+}
+
 function clearCorrelation() {
+  $('corrStudent').hidden = true;
   $('corrBanner').hidden = true;
   $('corrBanner').innerHTML = '';
   if (typeof echarts !== 'undefined') echarts.getInstanceByDom($('corrChart'))?.clear();
@@ -2484,13 +2523,13 @@ function renderCorrelation() {
     const xv = x.get(s.id);
     const yv = y.get(s.id);
     if (xv == null || yv == null || isNaN(xv) || isNaN(yv)) continue;
-    points.push({ x: xv, y: yv, name: s.name, className: s.className || '' });
+    points.push({ x: xv, y: yv, name: s.name, className: s.className || '', sid: s.id });
     const k = s.className || '（クラスなし）';
     if (!byClass.has(k)) byClass.set(k, []);
     // 離散値は描画座標にジッターを足す（ツールチップは実値 ox/oy を表示）
     byClass.get(k).push({
       value: [xv + (jx ? jitterFor(s.id) : 0), yv + (jy ? jitterFor(s.id) : 0)],
-      ox: xv, oy: yv, name: s.name,
+      ox: xv, oy: yv, name: s.name, sid: s.id,
     });
   }
 
@@ -2531,7 +2570,14 @@ function renderCorrelation() {
     });
   }
 
-  chart('corrChart').setOption({
+  fillCorrStudents(points);
+  const corr = chart('corrChart');
+  // 点をクリックすると、その生徒の支援を下に表示する（キーボードでは下のプルダウンから選ぶ）。
+  if (typeof corr.on === 'function') {
+    corr.off('click');
+    corr.on('click', p => { if (p.data?.sid) { ui.corrStudent = p.data.sid; renderCorrStudent(); } });
+  }
+  corr.setOption({
     grid: { ...BASE_GRID, top: 50, left: 60 },
     tooltip: {
       trigger: 'item',
@@ -3171,6 +3217,7 @@ function refreshInterventionViews(message = '') {
     renderTrendSupport();
     $('trendSupportStatus').textContent = message;
   } else if (ui.tab === 'rti') renderRti();
+  else if (ui.tab === 'metrics') renderCorrStudent();
 }
 
 function submitIvDialog(e) {
@@ -3227,12 +3274,7 @@ function handleInterventionClick(e) {
     const iv = data.interventions.find(x => x.id === action.dataset.iv);
     if (!iv || !data.students.some(s => s.id === iv.studentId && isActiveStudent(s))) return;
     if (e.currentTarget.id === 'trendSupportRecords' && (ui.trendSelected.size !== 1 || !ui.trendSelected.has(iv.studentId))) return;
-    if (progress) {
-      ui.rtiSelectedIv = iv.id;
-      document.querySelector('.tab-btn[data-tab="rti"]').click();
-      $('rtiProgressTitle').focus();
-      return;
-    }
+    if (progress) { showInterventionProgress(iv); return; }
     if (del) {
       if (!requireAdmin()) return;
       const fromTrend = ui.tab === 'trend';
@@ -4422,6 +4464,17 @@ function init() {
   $('ivCancel').onclick = () => $('ivDialog').close();
   $('ivSubject').onchange = refreshIvSummary;
   $('ivKind').onchange = refreshIvSummary;
+  $('trendSupportProgress').onclick = () => {
+    const sid = ui.trendSelected.size === 1 ? [...ui.trendSelected][0] : '';
+    const iv = sid && data.students.some(s => s.id === sid && isActiveStudent(s)) && progressInterventionOf(sid);
+    if (iv) showInterventionProgress(iv);
+  };
+  $('corrStudentSelect').onchange = e => { ui.corrStudent = e.target.value; renderCorrStudent(); };
+  $('corrProgressBtn').onclick = () => {
+    const iv = data.students.some(s => s.id === ui.corrStudent && isActiveStudent(s)) && progressInterventionOf(ui.corrStudent);
+    if (iv) showInterventionProgress(iv);
+  };
+  $('corrAddSupport').onclick = () => openIvDialog(ui.corrStudent, { subject: 'all', kind: 'all' });
   $('trendAddSupport').onclick = () => {
     if (ui.trendSelected.size !== 1) return;
     openIvDialog([...ui.trendSelected][0], { subject: ui.trendSubject === SUM_KEY ? 'all' : ui.trendSubject, kind: ui.trendKind || 'all' });
