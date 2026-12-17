@@ -13,23 +13,22 @@ module.exports = async function checkExpandableTestExcel(page, fixture) {
     } finally {
       window.GD_EXCEL.download = originalWrite;
     }
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets['② 点数入力'], { header: 1, defval: '' });
-    const identityHeader = rows[9].slice(0, 5);
-    const firstId = rows[10][0], secondId = rows[11][0], blankId = rows[12][0];
-    const settings=wb.Sheets['① テスト設定'];
-    for(const [key,value] of Object.entries({B8:'英語',B10:'架空の4分野Excel',B16:1,B14:'2026-05-22'})) settings[key]={t:typeof value==='number'?'n':'s',v:value};
-    // Simulate inserting an entire G column, including row 1, then enter four domains.
+    // 「テスト1」: settings B5 教科, E5 テスト名, B6 実施日, B7 実施学年; 分野 row 10, 配点 row 12, 問題名 row 13, pupils from row 14.
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['テスト1'], { header: 1, defval: '' });
+    const identityHeader = rows[12].slice(0, 5);
+    const firstId = rows[13][0], secondId = rows[14][0], blankId = rows[15][0];
+    rows[4][1] = '英語'; rows[4][4] = '架空の4分野Excel'; rows[5][1] = '2026-05-22'; rows[6][1] = 1;
+    // Simulate inserting an entire G column, including the settings rows, then enter four domains.
     rows.forEach(row => { while (row.length < 6) row.push(''); row.splice(6, 0, ''); });
-    for (const r of rows.slice(6)) for (let c=5;c<r.length;c++) r[c]='';
+    for (const r of rows.slice(9)) for (let c=5;c<r.length;c++) r[c]='';
     ['リスニング', '読解', 'ライティング', '文法'].forEach((domain, i) => {
-      rows[6][5 + i] = domain; rows[8][5 + i] = 25; rows[9][5 + i] = '問' + (i + 1);
-      rows[10][5 + i] = [0, 25, 20, 15][i];
+      rows[9][5 + i] = domain; rows[11][5 + i] = 25; rows[12][5 + i] = '問' + (i + 1);
+      rows[13][5 + i] = [0, 25, 20, 15][i];
     });
-    rows[11][5] = '欠';
+    rows[14][5] = '欠';
     const importRows = async input => {
       const book = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(book, settings, '① テスト設定');
-      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(input), '② 点数入力');
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(input), 'テスト1');
       await importTestTemplate(new File([XLSX.write(book, { type: 'array', bookType: 'xlsx' })], 'fictional-expandable-excel.xlsx'));
     };
     await importRows(rows);
@@ -41,12 +40,12 @@ module.exports = async function checkExpandableTestExcel(page, fixture) {
     applyJsonText(saved, 'fictional-expandable-reopened.json', null);
     const reopened = test && getScore(firstId, test.id);
     const invalid = rows.map(r => r.slice());
-    invalid[10][0] = 'fictional-unknown-id';
+    invalid[13][0] = 'fictional-unknown-id';
     dirty = true;
     const before = JSON.stringify(data);
     await importRows(invalid);
     const output = {
-      identityHeader, metadata: [settings.B10.v,settings.B8.v,settings.B16.v,settings.B14.v],
+      identityHeader, metadata: [rows[4][4], rows[4][1], rows[6][1], rows[5][1]],
       test, score, absent: absent?.absent, blankMissing: !blank,
       rosterUnchanged: JSON.stringify(data.students) === roster,
       reopenedTotal: reopened?.total, valid: validateDataset(data).length === 0,

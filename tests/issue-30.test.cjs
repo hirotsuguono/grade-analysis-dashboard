@@ -30,9 +30,15 @@ function set(wb, sheet, address, value) {
   XLSX.utils.sheet_add_aoa(ws, [[value]], { origin: address });
   if (style) ws[address].s = style;
 }
+// 「テスト1」: settings at the top (B5 教科, E5 テスト名, B6 実施日, B7 実施学年, E6 種類, E7 単元名・試験シリーズ),
+// four 25-point questions in F–I (rows 10–13) and pupils from row 14.
 function configured(h) {
   const wb = h.excel.testTemplate(XLSX, h.api.getData().students);
-  for (const [key, value] of Object.entries({ B8: '英語', B10: '架空の新形式テスト', B14: '2026/06/24', B16: 1, B18: '期末テスト', B20: '架空シリーズ' })) set(wb, '① テスト設定', key, value);
+  for (const [key, value] of Object.entries({ B5: '英語', E5: '架空の新形式テスト', B6: '2026/06/24', B7: 1, E6: '期末テスト', E7: '架空シリーズ' })) set(wb, 'テスト1', key, value);
+  ['リスニング', '読解', 'ライティング', '文法'].forEach((domain, i) => {
+    const c = 'FGHI'[i];
+    set(wb, 'テスト1', c + '10', domain); set(wb, 'テスト1', c + '12', 25); set(wb, 'テスト1', c + '13', '問' + (i + 1));
+  });
   return wb;
 }
 async function importWorkbook(h, wb) {
@@ -123,52 +129,52 @@ test('#30 名簿専用の実ファイルに統一書式・入力規則・固定�
   assert.ok(!book.worksheets.some(s => /テスト/.test(s.name)));
   assert.equal(JSON.stringify(wb), before, 'writing must not mutate the template');
 });
-test('#30 テスト実ファイルの書式・配点数式・日付・選択欄・F10固定を確認する', async () => {
+test('#30 テスト実ファイルの書式・配点数式・日付・選択欄・F14固定を確認する', async () => {
   const h = harness(), { book, bytes } = await written(h.excel, configured(h));
-  assert.deepEqual(book.worksheets.map(s => s.name), ['① テスト設定', '② 点数入力', '記入例']);
-  const settings = book.worksheets[0], scores = book.worksheets[1];
-  assert.equal(settings.getCell('B12').value.formula, "SUM('② 点数入力'!9:9)");
-  assert.equal(settings.getCell('B12').fill.fgColor.argb, 'FFF1F4F8');
-  assert.equal(settings.getCell('B14').numFmt, 'yyyy/mm/dd');
-  assert.ok(settings.getCell('B14').dataValidation.formulae.every(d => Number.isFinite(d.getTime())));
-  assert.match(settings.getCell('B18').dataValidation.formulae[0], /単元テスト,定期テスト,実力テスト/); assert.doesNotMatch(settings.getCell('B18').dataValidation.formulae[0], /期末/);
-  assert.equal(scores.getCell('A11').fill.fgColor.argb, 'FFF1F4F8');
-  assert.equal(scores.getCell('F11').fill.fgColor.argb, 'FFFFF5D6');
-  assert.equal(scores.getCell('F11').dataValidation.type, 'custom');
-  assert.equal(scores.views[0].topLeftCell, 'F11');
-  assert.equal(scores.getCell('A11').value, 'a');
-  assert.equal(scores.getCell('F11').value, '');
+  assert.deepEqual(book.worksheets.map(s => s.name), ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
+  const scores = book.getWorksheet('テスト1');
+  assert.equal(scores.getCell('B8').value.formula, 'SUM(12:12)');
+  assert.equal(scores.getCell('B8').fill.fgColor.argb, 'FFF1F4F8');
+  assert.equal(scores.getCell('B6').numFmt, 'yyyy/mm/dd');
+  assert.ok(scores.getCell('B6').dataValidation.formulae.every(d => Number.isFinite(d.getTime())));
+  assert.match(scores.getCell('E6').dataValidation.formulae[0], /単元テスト,定期テスト,実力テスト/); assert.doesNotMatch(scores.getCell('E6').dataValidation.formulae[0], /期末/);
+  assert.equal(scores.getCell('A14').fill.fgColor.argb, 'FFF1F4F8');
+  assert.equal(scores.getCell('F14').fill.fgColor.argb, 'FFFFF5D6');
+  assert.equal(scores.getCell('F14').dataValidation.type, 'custom');
+  assert.equal(scores.views[0].topLeftCell, 'F14');
+  assert.equal(scores.getCell('A14').value, 'a');
+  assert.equal(scores.getCell('F14').value, '');
   assert.equal(XLSX.read(bytes, { type: 'array' }).Workbook.CalcPr.fullCalcOnLoad, '1');
 });
 test('テストExcelの50問分に同じ列幅・書式・入力規則を保存し、未使用欄は空欄にする', async () => {
   const h = harness(), { book } = await written(h.excel, configured(h));
-  const scores = book.getWorksheet('② 点数入力');
+  const scores = book.getWorksheet('テスト1');
   assert.equal(scores.columnCount, 55);
   assert.equal(book.getWorksheet('記入例').columnCount, 10);
   for (const column of ['F', 'J', 'K', 'T', 'BC']) {
     assert.equal(scores.getColumn(column).width, 16, column);
-    for (const row of [7, 8, 9, 10, 11, 13]) {
+    for (const row of [10, 11, 12, 13, 14, 16]) {
       assert.deepEqual(scores.getCell(column + row).style, scores.getCell('F' + row).style, column + row);
     }
-    assert.equal(scores.getCell(column + '9').dataValidation.type, 'decimal');
-    const rule = scores.getCell(column + '11').dataValidation;
+    assert.equal(scores.getCell(column + '12').dataValidation.type, 'decimal');
+    const rule = scores.getCell(column + '14').dataValidation;
     assert.equal(rule.type, 'custom');
-    assert.equal(rule.formulae[0], `OR(${column}11="",${column}11="欠",AND(ISNUMBER(${column}11),ISNUMBER(${column}$9),${column}$9>0,${column}11>=0,${column}11<=${column}$9))`);
+    assert.equal(rule.formulae[0], `OR(${column}14="",${column}14="欠",AND(ISNUMBER(${column}14),ISNUMBER(${column}$12),${column}$12>0,${column}14>=0,${column}14<=${column}$12))`);
   }
   for (const column of ['J', 'K', 'T', 'BC']) {
-    for (const row of [7, 8, 9, 10, 11, 13]) assert.equal(scores.getCell(column + row).value, '', column + row);
+    for (const row of [10, 11, 12, 13, 14, 16]) assert.equal(scores.getCell(column + row).value, '', column + row);
   }
-  assert.equal(scores.views[0].topLeftCell, 'F11');
-  assert.equal(scores.pageSetup.printArea, 'A1:J13');
-  assert.equal(scores.pageSetup.printTitlesRow, '6:10');
+  assert.equal(scores.views[0].topLeftCell, 'F14');
+  assert.equal(scores.pageSetup.printArea, 'A1:J16');
+  assert.equal(scores.pageSetup.printTitlesRow, '9:13');
 });
 test('50問目の欄まで実ファイルで取り込み、途中の空き列を無視して0点も保持する', async () => {
   const h = harness(), wb = configured(h), roster = JSON.stringify(h.api.getData().students);
   for (const [address, value] of Object.entries({
-    F11: 20, G11: 10, H11: 10, I11: 10,
-    K7: '架空の追加分野', K9: 10, K10: '問6', K11: 0,
-    BC7: '架空の最終分野', BC9: 5, BC10: '問50', BC11: 5,
-  })) set(wb, '② 点数入力', address, value);
+    F14: 20, G14: 10, H14: 10, I14: 10,
+    K10: '架空の追加分野', K12: 10, K13: '問6', K14: 0,
+    BC10: '架空の最終分野', BC12: 5, BC13: '問50', BC14: 5,
+  })) set(wb, 'テスト1', address, value);
   await importWorkbook(h, wb);
   const d = h.api.getData();
   assert.equal(d.tests.length, 1, h.alerts.join('\n'));
@@ -216,8 +222,8 @@ test('#30 識別された説明行だけを飛ばし、実際の不正な生徒�
 test('#30 列を追加し満点のキャッシュが古い・未計算でも配点から取り込む', async () => {
   for (const cache of [0, 100, 9999, undefined]) {
     const h = harness(), wb = configured(h);
-    wb.Sheets['① テスト設定'].B12.v = cache;
-    for (const [address, value] of Object.entries({ F11: 20, G11: 10, H11: 10, I11: 10, K7: '読解', K9: 10, K10: '追加問題', K11: 0 })) set(wb, '② 点数入力', address, value);
+    wb.Sheets['テスト1'].B8.v = cache;
+    for (const [address, value] of Object.entries({ F14: 20, G14: 10, H14: 10, I14: 10, K10: '読解', K12: 10, K13: '追加問題', K14: 0 })) set(wb, 'テスト1', address, value);
     await importWorkbook(h, wb);
     const d = h.api.getData(); assert.equal(d.tests.length, 1, h.alerts.join('\n'));
     assert.equal(d.tests[0].maxScore, 110); assert.equal(d.tests[0].questions.length, 5);
@@ -228,7 +234,7 @@ test('#30 列を追加し満点のキャッシュが古い・未計算でも配�
 });
 test('#30 書式付きの新形式でも途中入力・0点・欠席・未入力を区別する', async () => {
   const h = harness(), wb = configured(h);
-  for (const [address, value] of Object.entries({ F11: 25, F12: 0, G12: 0, H12: 0, I12: 0, F13: '欠' })) set(wb, '② 点数入力', address, value);
+  for (const [address, value] of Object.entries({ F14: 25, F15: 0, G15: 0, H15: 0, I15: 0, F16: '欠' })) set(wb, 'テスト1', address, value);
   await importWorkbook(h, wb);
   const d = h.api.getData();
   assert.equal(d.tests.length, 1, h.alerts.join('\n'));
@@ -236,26 +242,28 @@ test('#30 書式付きの新形式でも途中入力・0点・欠席・未入力
   assert.deepEqual(Object.keys(d.scores[0].questions), ['q1']);
 });
 test('#30 新形式の必須日付・種類・照合・得点の不正値で一部反映しない', async () => {
-  for (const edit of [wb => set(wb,'① テスト設定','B14',''), wb => set(wb,'① テスト設定','B14','2026-02-30'),
-    wb => set(wb,'① テスト設定','B14',60), wb => set(wb,'① テスト設定','B18','unknown'),
-    wb => set(wb,'② 点数入力','A11','missing'), wb => set(wb,'② 点数入力','F11',26)]) {
+  for (const edit of [wb => set(wb,'テスト1','B6',''), wb => set(wb,'テスト1','B6','2026-02-30'),
+    wb => set(wb,'テスト1','B6',60), wb => set(wb,'テスト1','E6','unknown'),
+    wb => set(wb,'テスト1','A14','missing'), wb => set(wb,'テスト1','F14',26)]) {
     const h = harness(), wb = configured(h), before = JSON.stringify(h.api.getData());
-    set(wb, '② 点数入力', 'F12', 1); edit(wb); await importWorkbook(h, wb);
+    set(wb, 'テスト1', 'F15', 1); edit(wb); await importWorkbook(h, wb);
     assert.equal(JSON.stringify(h.api.getData()), before); assert.ok(h.alerts.length); assert.equal(h.confirms.length, 0);
   }
 });
-test('#30 設定シートの重複・消失と取込の取消を安全に扱う', async () => {
+test('#30 設定欄の重複・見出しの消失と取込の取消を安全に扱う', async () => {
   for (const mode of ['missing', 'duplicate', 'cancel']) {
     const h = harness(), wb = configured(h), before = JSON.stringify(h.api.getData());
-    if (mode === 'missing') { wb.SheetNames = wb.SheetNames.filter(n => n !== '① テスト設定'); delete wb.Sheets['① テスト設定']; }
-    if (mode === 'duplicate') XLSX.utils.book_append_sheet(wb, wb.Sheets['① テスト設定'], 'テスト設定');
+    set(wb, 'テスト1', 'F14', 1);
+    if (mode === 'missing') set(wb, 'テスト1', 'A6', '');
+    if (mode === 'duplicate') set(wb, 'テスト1', 'D8', 'テスト名 ＊');
     if (mode === 'cancel') h.context.allowImport = false;
-    await importWorkbook(h, wb); assert.equal(JSON.stringify(h.api.getData()), before);
+    await importWorkbook(h, wb); assert.equal(JSON.stringify(h.api.getData()), before, mode);
+    if (mode !== 'cancel') assert.match(h.alerts.join('\n'), mode === 'missing' ? /見出しが見つかりません/ : /「テスト名」の設定が重複/);
   }
 });
 test('#30 生徒名の先頭の等号をExcelの数式として書き出さない', async () => {
   const h = harness(), wb = h.excel.testTemplate(XLSX, [{ id: 'a', name: '=1+1', className: '1年1組', number: 1 }]);
   const { book } = await written(h.excel, wb);
-  assert.equal(book.worksheets[1].getCell('E11').value, '=1+1');
-  assert.notEqual(book.worksheets[1].getCell('E11').type, ExcelJS.ValueType.Formula);
+  assert.equal(book.getWorksheet('テスト1').getCell('E14').value, '=1+1');
+  assert.notEqual(book.getWorksheet('テスト1').getCell('E14').type, ExcelJS.ValueType.Formula);
 });

@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const XLSX = require('../src/files/vendor/xlsx.full.min.js');
+const { sheetRows } = require('./test-sheet-rows.cjs');
 const source = fs.readFileSync(path.join(__dirname, '../src/files/script.js'), 'utf8').replace(/\ninit\(\);\s*$/, '');
 
 function fixture() {
@@ -121,10 +122,9 @@ test('#26 分野も全設問が埋まった分野だけ集計し、完成した�
 });
 test('#26 Excel取込でも設問の未入力を保持し、明示的0点を完成とする', async () => {
   const h = harness();
-  const rows = [['テスト名','架空の部分入力'],['教科','英語'],['満点',100],['実施学年',1],['実施日','2026-05-01'],[],
-    ['分野','','','','','読解','読解'],['配点','','','','',50,50],['生徒ID','学年','クラス','出席番号','氏名','問1','問2'],
-    ['a',1,'1',1,'架空生徒1',50,''],['b',1,'1',2,'架空生徒2',50,0],['c',1,'1',3,'架空生徒3','欠','']];
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '新規テスト');
+  const rows = sheetRows({ name: '架空の部分入力', grade: 1, date: '2026-05-01' }, [['読解', '', 50, '問1'], ['読解', '', 50, '問2']],
+    [['a',1,'1',1,'架空生徒1',50,''],['b',1,'1',2,'架空生徒2',50,0],['c',1,'1',3,'架空生徒3','欠','']]);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'テスト1');
   h.ctx.importFile = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })]);
   await h.run('importTestTemplate(importFile)');
   assert.equal(h.run("getScore('a',data.tests.at(-1).id).total"), null);

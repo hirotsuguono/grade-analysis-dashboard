@@ -41,9 +41,8 @@ module.exports = async page => {
   const imported = await page.evaluate(async () => {
     const wb = GD_EXCEL.testTemplate(XLSX, data.students);
     const set = (sheet, cell, value) => XLSX.utils.sheet_add_aoa(wb.Sheets[sheet], [[value]], { origin: cell });
-    for (const [cell, value] of Object.entries({ B8: '英語', B10: '架空のExcel後続', B14: '2026-08-01' })) set('① テスト設定', cell, value);
-    for (const col of ['G', 'H', 'I']) for (const row of [7, 8, 9, 10]) set('② 点数入力', col + row, '');
-    for (const [cell, value] of Object.entries({ F7: '文章理解', F8: '知識・技能', F9: 100, F10: '架空小問', F11: 25 })) set('② 点数入力', cell, value);
+    for (const [cell, value] of Object.entries({ B5: '英語', E5: '架空のExcel後続', B6: '2026-08-01' })) set('テスト1', cell, value);
+    for (const [cell, value] of Object.entries({ F10: '文章理解', F11: '知識・技能', F12: 100, F13: '架空小問', F14: 25 })) set('テスト1', cell, value);
     const bytes = await GD_EXCEL.writeBuffer(wb);
     await importTestTemplate(new File([bytes], 'fictional-domain-continuity.xlsx'));
     window.identityWorkbook = wb;

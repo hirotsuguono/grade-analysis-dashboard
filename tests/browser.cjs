@@ -160,6 +160,60 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     }
     await page.locator('#metClass').selectOption('all');
     check('架空5段階デモ2項目のクロス集計・検定・効果量・全体/3クラスの期待度数警告');
+    // Tier：支援（RTI）と同じしきい値。すべてではTierごとの比較表と記号の違う散布図、1つ選ぶとそのTierだけ
+    assert.equal(await page.locator('#metTier').isEnabled(), true);
+    assert.equal(await page.locator('#corrTierNote').getAttribute('aria-live'), 'polite');
+    assert.match(await page.locator('#corrTierNote').textContent(), /得点率で決めています（Tier 1：60%以上、Tier 2：40%以上60%未満、Tier 3：40%未満/);
+    assert.deepEqual((await page.locator('#panel-metrics > .toolbar > label').allTextContents()).map(t => t.trim().split(/\s/)[0]),
+      ['基準', '比べるもの', 'クラス', 'Tier', 'Tierを決めるテスト']);
+    assert.match(await page.locator('#corrTierNote').textContent(), /^各生徒のTierは基準のテスト「/);
+    assert.equal(await page.locator('#corrTierCard').isVisible(), true);
+    assert.match(await page.locator('#corrTierCard').textContent(), /範囲の制限/);
+    const tierRows = await page.locator('#corrTierTableWrap tbody tr').evaluateAll(rows => rows.map(row => [...row.cells].map(c => c.textContent)));
+    assert.deepEqual(tierRows.slice(0, 3).map(r => r[0]), ['Tier 1（60%以上）', 'Tier 2（40%以上60%未満）', 'Tier 3（40%未満）']);
+    assert.equal(tierRows.at(-1)[0], '全体');
+    const expectedTop = await page.evaluate(() => {
+      const t = testById(ui.corrY.slice(2)), x = axisInfo(ui.corrX);
+      return studentsOf('all').filter(s => x.get(s.id) != null && getAttendedScore(s.id, t.id)?.total != null
+        && getAttendedScore(s.id, t.id).total / t.maxScore * 100 >= data.settings.rti.tier2).length;
+    });
+    assert.equal(Number.parseInt(tierRows[0][1], 10), expectedTop);
+    const scatterOf = () => page.evaluate(() => echarts.getInstanceByDom(document.getElementById('corrChart')).getOption().series
+      .filter(s => s.type === 'scatter').map(s => ({ name: s.name, symbol: s.symbol, n: s.data.length })));
+    const allTiers = await scatterOf();
+    assert.deepEqual(allTiers.slice(0, 3).map(s => [s.name.slice(0, 6), s.symbol]), [['Tier 1', 'triangle'], ['Tier 2', 'circle'], ['Tier 3', 'rect']]);
+    assert.equal(allTiers[0].n, expectedTop);
+    await page.locator('#metTier').selectOption('1');
+    assert.equal(await page.locator('#corrTierCard').isVisible(), false);
+    assert.match(await page.locator('#corrBanner').textContent(), /（Tier 1：60%以上）/);
+    assert.equal((await scatterOf()).reduce((a, s) => a + s.n, 0), expectedTop);
+    await page.locator('#metTier').selectOption('all');
+    // 基準をアンケートにすると、アンケート同士の相関を見られ、Tierは「Tierを決めるテスト」（初期値＝最新のテスト）で決まる
+    assert.equal(await page.locator('#metTierTest').isVisible(), false);
+    const testBase = await page.locator('#corrY').inputValue();
+    const compared = await page.locator('#corrX').inputValue();
+    await page.locator('#corrY').selectOption('m:' + fixture.metrics.find(m => 'm:' + m.id !== compared).id);
+    assert.equal(await page.locator('#metTierTest').isVisible(), true);
+    assert.equal(await page.locator('#metTierTest').inputValue(), '');
+    assert.match(await page.locator('#metTierTest option').first().textContent(), /^最新のテスト（/);
+    assert.equal(await page.locator('#metTier').isEnabled(), true);
+    assert.match(await page.locator('#corrTierNote').textContent(), /^各生徒のTierは「/);
+    assert.equal(await page.locator('#corrTierCard').isVisible(), true);
+    assert.match(await page.locator('#corrBanner').textContent(), /相関係数/);
+    const olderTest = await page.locator('#metTierTest option').nth(1).getAttribute('value');
+    await page.locator('#metTierTest').selectOption(olderTest);
+    assert.match(await page.locator('#corrTierNote').textContent(), new RegExp('「' + (await page.evaluate(id => tierTestLabel(testById(id)), olderTest)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '」'));
+    // 比べるものがテストなら、Tierはそのテストで決まり、「Tierを決めるテスト」は出さない
+    await page.locator('#corrX').selectOption(testBase);
+    assert.equal(await page.locator('#metTierTest').isVisible(), false);
+    assert.match(await page.locator('#corrTierNote').textContent(), /^各生徒のTierは比べるもののテスト「/);
+    await page.locator('#corrX').selectOption(compared);
+    await page.locator('#corrY').selectOption(testBase);
+    assert.equal(await page.locator('#metTierTest').isVisible(), false);
+    assert.match(await page.locator('#corrTierNote').textContent(), /^各生徒のTierは基準のテスト「/);
+    assert.equal(await page.locator('#corrTierCard').isVisible(), true);
+    await page.locator('#corrTierCard').screenshot({ path: path.join(output, 'corr-tier-table.png') });
+    check('相関分析のTier（RTIと同じしきい値）の比較表と絞り込み');
     await page.locator('#addMetricBtn').click();
     await page.locator('#mfLabel').fill('架空の指標');
     await page.locator('#metricForm button[type=submit]').click();
@@ -242,10 +296,13 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     const tplPath = await downloadWorkbook('#newTestTplBtn');
     const XLSX = require('../src/files/vendor/xlsx.full.min.js');
     let wb = XLSX.read(fs.readFileSync(tplPath), { type: 'buffer' });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets['② 点数入力'], { header: 1, defval: '' });
-    for (const [key,value] of Object.entries({B8:'国語',B10:'架空Excel取込',B16:1,B14:'2026-10-15'})) wb.Sheets['① テスト設定'][key]={t:typeof value==='number'?'n':'s',v:value};
-    rows[10][5] = 4; rows[10][6] = 5; rows[10][7] = 6; rows[10][8] = 0;
-    wb.Sheets['② 点数入力'] = XLSX.utils.aoa_to_sheet(rows);
+    const { R, setting } = require('./test-sheet-rows.cjs');
+    assert.deepEqual(wb.SheetNames, ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['テスト1'], { header: 1, defval: '' });
+    for (const [key, value] of Object.entries({ subject: '国語', name: '架空Excel取込', grade: 1, date: '2026-10-15' })) setting(rows, key, value);
+    for (let c = 5; c < 9; c++) { rows[R.max][c] = 10; rows[R.header][c] = '問' + (c - 4); }
+    rows[R.first][5] = 4; rows[R.first][6] = 5; rows[R.first][7] = 6; rows[R.first][8] = 0;
+    wb.Sheets['テスト1'] = XLSX.utils.aoa_to_sheet(rows);
     const buf = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
     await page.locator('#testXlsxInput').setInputFiles({ name: 'synthetic-test.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buf });
     await page.waitForFunction(() => data.tests.some(t => t.name === '架空Excel取込'));
@@ -326,7 +383,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|batch-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }

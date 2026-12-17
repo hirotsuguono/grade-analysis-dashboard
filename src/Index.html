@@ -121,7 +121,7 @@
       <h2 id="prepareTitle">データの準備と分析</h2>
       <ol class="prepare-steps"><li id="prepareStep1">1 生徒登録</li><li id="prepareStep2">2 テスト・アンケートを追加</li><li id="prepareStep3">3 分析</li></ol>
       <p id="prepareStatus" role="status" aria-live="polite"></p>
-      <div class="prepare-actions"><button type="button" class="btn btn-ghost" id="prepareTestTemplateBtn">テスト用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareBatchTestTemplateBtn">5教科まとめて発行</button><button type="button" class="btn btn-ghost" id="prepareTestImportBtn">テストを取り込む</button><button type="button" class="btn btn-ghost" id="prepareMetricTemplateBtn">アンケート用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareMetricImportBtn">アンケートを取り込む</button><button type="button" class="btn btn-primary" id="prepareAnalyzeBtn">分析を見る</button></div>
+      <div class="prepare-actions"><button type="button" class="btn btn-ghost" id="prepareTestTemplateBtn" title="1つのExcelに10テスト分のシートがあります。使うシートだけに記入します">テスト用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareTestImportBtn">テストを取り込む</button><button type="button" class="btn btn-ghost" id="prepareMetricTemplateBtn">アンケート用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareMetricImportBtn">アンケートを取り込む</button><button type="button" class="btn btn-primary" id="prepareAnalyzeBtn">分析を見る</button></div>
       <p class="prepare-hint">名簿入りのExcelに点数・回答だけを記入して、今開いているデータへ追加します。取り込み後は「保存」してください。</p>
     </section>
 
@@ -234,8 +234,7 @@
         <button type="button" class="btn btn-ghost" id="editClassificationBtn">問題の分類を編集</button>
         <span class="btn-group" title="新しいテストをExcelでまとめて登録する場合はこちら">
           <span class="btn-group-label">新しいテストをExcelで登録</span>
-          <button class="btn btn-ghost btn-sm" id="newTestTplBtn">① テンプレを発行</button>
-          <button class="btn btn-ghost btn-sm" id="newBatchTestTplBtn" title="国語・数学・英語・理科・社会を1つのExcelで登録します">① 5教科まとめて発行</button>
+          <button class="btn btn-ghost btn-sm" id="newTestTplBtn" title="1つのExcelに10テスト分のシートがあります。5教科・9教科や、実施日の違う単元テストもまとめて記入できます">① テスト用Excelを発行</button>
           <button class="btn btn-ghost btn-sm" id="importTestBtn">② 記入後に取込</button>
         </span>
         <button class="btn btn-danger-ghost admin-only" id="deleteTestBtn">このテストを削除</button>
@@ -360,18 +359,31 @@
 
     <!-- ===== 相関分析 ===== -->
     <section class="tab-panel" id="panel-metrics">
-      <p class="privacy-note" id="sampleAssociationNote" hidden><strong>関係を見やすくした架空のデモデータです。</strong>実際の教育効果や因果関係を示すものではありません。横軸（X）で［5段階］の計画・復習アンケート、縦軸（Y）でテストを選ぶとクロス集計を確認できます。全体60名でも期待度数が小さいマスがあり、検定結果は参考です。クラス別はさらに人数が少ないため、結果とともに下の注意表示を確認してください。</p>
+      <p class="privacy-note" id="sampleAssociationNote" hidden><strong>関係を見やすくした架空のデモデータです。</strong>実際の教育効果や因果関係を示すものではありません。基準でテスト、比べるもので［5段階］の計画・復習アンケートを選ぶとクロス集計を確認できます。全体60名でも期待度数が小さいマスがあり、検定結果は参考です。クラス別はさらに人数が少ないため、結果とともに下の注意表示を確認してください。</p>
       <div class="toolbar">
-        <label>横軸（X）
-          <select id="corrX"></select>
+        <label>基準
+          <select id="corrY" aria-describedby="corrAxisHelp"></select>
         </label>
-        <label>縦軸（Y）
-          <select id="corrY"></select>
+        <label>比べるもの
+          <select id="corrX" aria-describedby="corrAxisHelp"></select>
         </label>
         <label>クラス
           <select id="metClass"></select>
         </label>
+        <label>Tier
+          <select id="metTier">
+            <option value="all">すべて</option>
+            <option value="1">Tier 1</option>
+            <option value="2">Tier 2</option>
+            <option value="3">Tier 3</option>
+          </select>
+        </label>
+        <label id="metTierTestField" hidden>Tierを決めるテスト
+          <select id="metTierTest"></select>
+        </label>
       </div>
+      <p class="card-note corr-tier-note" id="corrAxisHelp">基準：注目するテストやアンケート（散布図の縦軸）。比べるもの：基準との関係を見たいテストやアンケート（横軸）。Tierは、選んだ2つのうちテストの得点率で決まります（両方テストなら基準のテスト）。アンケート同士のときだけ「Tierを決めるテスト」で選びます。</p>
+      <p class="card-note corr-tier-note" id="corrTierNote" role="status" aria-live="polite" hidden></p>
 
       <div class="corr-banner" id="corrBanner" hidden></div>
 
@@ -387,6 +399,13 @@
             <button type="button" class="btn btn-primary btn-sm" id="corrAddSupport" hidden>支援を追加</button>
           </div>
         </div>
+      </div>
+
+      <div class="card" id="corrTierCard" hidden>
+        <h3>Tierごとの比較</h3>
+        <p class="card-note">Tierは選んだテスト（両方テストなら基準、アンケート同士なら「Tierを決めるテスト」）の得点率で、支援（RTI）と同じしきい値で分けています。そのテストが未受験・空欄の生徒は「Tierなし」とし、0点としては扱いません。人数が0名のTierもそのまま表示します。</p>
+        <div class="table-wrap" id="corrTierTableWrap"></div>
+        <p class="card-note corr-tier-caution"><strong>注意：</strong>Tierで分けると、Tierの中では点数の幅がせまくなるため、Tierごとの相関係数は全体より弱く（0に近く）出やすくなります（範囲の制限）。Tierごとの r が小さくても、関係がないとは言い切れません。人数が10名未満の r は参考程度に見てください。</p>
       </div>
 
       <div class="card" id="corrOutlierCard" hidden>

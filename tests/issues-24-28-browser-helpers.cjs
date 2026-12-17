@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const XLSX = require('../src/files/vendor/xlsx.full.min.js');
+const { sheetRows } = require('./test-sheet-rows.cjs');
 function dataset(withQuestions = false) {
   const d = {
     version: 3, name: '架空のブラウザ動作確認',
@@ -28,19 +29,16 @@ async function download(page) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 function workbook(rows, name) {
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), '新規テスト');
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'テスト1');
   return { name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })) };
 }
 function rows(name, date = '2026-05-01', secondQuestion = true) {
-  return [
-    ['テスト名', name, '', 'テスト種類', '期末テスト'], ['教科', '英語'], ['満点', 100], ['実施学年', 1], ['実施日', date], [],
-    ['分野', '', '', '', '', '読解', ...(secondQuestion ? ['読解'] : [])],
-    ['配点', '', '', '', '', secondQuestion ? 50 : 100, ...(secondQuestion ? [50] : [])],
-    ['生徒ID', '学年', 'クラス', '出席番号', '氏名', '問1', ...(secondQuestion ? ['問2'] : [])],
-    ['a', 1, '1', 1, '架空生徒1', 50, ...(secondQuestion ? [''] : [])],
-    ['b', 1, '1', 2, '架空生徒2', 50, ...(secondQuestion ? [0] : [])],
-    ['c', 1, '1', 3, '架空生徒3', '欠', ...(secondQuestion ? [''] : [])],
-  ];
+  const two = secondQuestion;
+  return sheetRows({ name, date, kind: '期末テスト', grade: 1 },
+    two ? [['読解', '', 50, '問1'], ['読解', '', 50, '問2']] : [['読解', '', 100, '問1']],
+    [['a', 1, '1', 1, '架空生徒1', 50, ...(two ? [''] : [])],
+      ['b', 1, '1', 2, '架空生徒2', 50, ...(two ? [0] : [])],
+      ['c', 1, '1', 3, '架空生徒3', '欠', ...(two ? [''] : [])]]);
 }
 async function paste(locator, text) {
   await locator.evaluate((el, text) => {

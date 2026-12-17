@@ -31,8 +31,8 @@ const ui = {
   trendClass: 'all', trendSearch: '', trendSubject: '', trendKind: 'all',
   trendSelected: new Set(), trendIncludeGraduated: false,
   trendCompareTest: '', trendCompareFrom: null, trendComparisonStarted: false,
-  metClass: 'all', metricId: '',
-  corrX: '', corrY: '',
+  metClass: 'all', metricId: '', metTier: 'all', metTierTest: '',
+  corrX: '', corrY: '', // corrY＝基準（縦軸）、corrX＝比べるもの（横軸）
   listSubject: 'all', listClass: 'all', listMode: 'total', listHeat: true, listPivot: 60, listSort: null,
   listGrade: 'all', listTerm: 'all',
   rtiSubject: 'all', rtiClass: 'all', rtiKind: 'all', rtiBasis: 'latest', rtiSelectedIv: null, corrStudent: '',
@@ -775,6 +775,7 @@ function applyJsonText(text, name, handle) {
 
     // 選択状態を初期化
     ui.ovClass = ui.inClass = ui.anClass = ui.trendClass = ui.metClass = 'all';
+    ui.metTier = 'all'; ui.metTierTest = '';
     ui.anAxis = 'domain';
     ui.inSubject = ui.ovSubject = ui.anSubject = ui.listSubject = 'all';
     ui.listClass = 'all'; ui.listMode = 'total'; ui.listSort = null; ui.listPivot = 60;
@@ -791,7 +792,9 @@ function applyJsonText(text, name, handle) {
     ui.trendSearch = '';
     ui.metricId = data.metrics.length ? data.metrics[0].id : '';
     ui.corrX = data.metrics.length ? 'm:' + data.metrics[0].id : (lastTest ? 't:' + lastTest : '');
-    ui.corrY = lastTest ? 't:' + lastTest : '';
+    // 基準＝最新のテスト（Tierもこのテストで決まる）
+    const newestTest = sortTestsByTerm(data.tests).at(-1);
+    ui.corrY = newestTest ? 't:' + newestTest.id : '';
 
     $('emptyState').hidden = true;
     $('appMain').hidden = false;
@@ -2338,11 +2341,17 @@ function renderQuestionBar(test, students) {
   return result;
 }
 
+// Chart tooltips use ECharts rich text (drawn in the canvas, never parsed as HTML): lines are joined with \n,
+// and braces are replaced so names cannot be read as rich-text style markup.
+function tooltipText(value) {
+  return String(value ?? '').replace(/[{}]/g, c => (c === '{' ? '｛' : '｝'));
+}
+
 function formatBoxTooltip(params) {
   const values = Array.isArray(params.data) ? params.data : params.value;
   if (!Array.isArray(values) || values[0] == null) return params.name + ': データ不足';
   const [min, q1, med, q3, max] = values;
-  return `${params.name}<br>最小 ${min}% ／ 第1四分位 ${q1}%<br>中央値 ${med}%<br>第3四分位 ${q3}% ／ 最大 ${max}%`;
+  return [params.name, `最小 ${min}% ／ 第1四分位 ${q1}%`, `中央値 ${med}%`, `第3四分位 ${q3}% ／ 最大 ${max}%`].map(tooltipText).join('\n');
 }
 
 function renderQuestionBox(test, students) {
@@ -2482,6 +2491,127 @@ function jitterFor(sid) {
   return ((h % 1000) / 1000 - 0.5) * 0.36;
 }
 
+/* ---- 相関分析のTier（支援（RTI）と同じしきい値） ---- */
+// 形でも区別できるよう、Tierごとに記号を変える（色だけに頼らない）
+const CORR_TIERS = [
+  { tier: 1, symbol: 'triangle', color: PALETTE[0] },
+  { tier: 2, symbol: 'circle', color: PALETTE[2] },
+  { tier: 3, symbol: 'rect', color: PALETTE[4] },
+];
+const CORR_SMALL_N = 10;     // これ未満の相関係数は「参考」と表示する
+
+// 支援（RTI）と同じ区分：Tier 1＝tier2%以上、Tier 2＝tier3%以上tier2%未満、Tier 3＝tier3%未満
+function tierRangeText(tier, { tier2, tier3 }) {
+  return tier === 1 ? `${tier2}%以上` : tier === 2 ? `${tier3}%以上${tier2}%未満` : `${tier3}%未満`;
+}
+
+// entries: [{ id, rate }]（rate＝得点率％）。rate が null（未受験・空欄）の生徒はTierなし（0点扱いしない）。
+function assignCorrTiers(entries, { tier2, tier3 }) {
+  const tierOf = new Map();
+  const counts = { 1: 0, 2: 0, 3: 0 };
+  let missing = 0;
+  for (const e of entries) {
+    if (typeof e.rate !== 'number' || !Number.isFinite(e.rate)) { missing++; continue; }
+    const tier = e.rate < tier3 ? 3 : e.rate < tier2 ? 2 : 1;
+    tierOf.set(e.id, tier);
+    counts[tier]++;
+  }
+  return { tierOf, counts, scored: entries.length - missing, missing };
+}
+
+function tierTestLabel(t) {
+  return `${termKeyOf(t)}・${t.subject}`;
+}
+
+// Tierを決めるテスト：基準がテストならそのテスト。基準が指標で比べるものがテストなら、比べるもののテスト。
+// どちらも指標（アンケート同士）のときだけ「Tierを決めるテスト」を出して選ぶ（値 '' は最新のテスト）。
+function corrTierTest() {
+  const field = $('metTierTestField'), sel = $('metTierTest');
+  const testOf = key => (key && key.startsWith('t:') ? testById(key.slice(2)) : null);
+  const pairTest = testOf(ui.corrY) || testOf(ui.corrX);
+  const latest = sortTestsByTerm(data.tests).at(-1) || null;
+  const choose = !pairTest && !!latest;
+  if (field) field.hidden = !choose;
+  if (!choose) {
+    if (sel) sel.innerHTML = '';
+    return pairTest;
+  }
+  if (ui.metTierTest && (!testById(ui.metTierTest) || ui.metTierTest === latest.id)) ui.metTierTest = '';
+  sel.innerHTML = `<option value="">最新のテスト（${esc(tierTestLabel(latest))}）</option>` +
+    sortTestsByTerm(data.tests).filter(t => t !== latest).reverse()
+      .map(t => `<option value="${esc(t.id)}">${esc(tierTestLabel(t))}</option>`).join('');
+  sel.value = ui.metTierTest;
+  return ui.metTierTest ? testById(ui.metTierTest) : latest;
+}
+
+// 支援（RTI）と同じしきい値で、テストの得点率からTierを決め、ツールバー下の説明を更新する
+function computeCorrTiers(scope) {
+  const test = corrTierTest();
+  const note = $('corrTierNote');
+  const th = data.settings.rti;
+  const tierSel = $('metTier');
+  tierSel.innerHTML = '<option value="all">すべて</option>' +
+    CORR_TIERS.map(t => `<option value="${t.tier}">Tier ${t.tier}（${tierRangeText(t.tier, th)}）</option>`).join('');
+  if (!test) ui.metTier = 'all';
+  tierSel.value = ui.metTier;
+  tierSel.disabled = !test;
+  if (!test) {
+    note.textContent = 'Tierで分けるには、テストの得点を入力してください。';
+    note.hidden = false;
+    return null;
+  }
+  const info = assignCorrTiers(scope.map(s => {
+    const r = getAttendedScore(s.id, test.id);
+    const ok = r && r.total != null && r.total !== '' && test.maxScore > 0;
+    return { id: s.id, rate: ok ? Number(r.total) / test.maxScore * 100 : null };
+  }), th);
+  const role = ui.corrY === 't:' + test.id ? '基準のテスト' : ui.corrX === 't:' + test.id ? '比べるもののテスト' : '';
+  note.textContent = `各生徒のTierは${role}「${tierTestLabel(test)}」の得点率で決めています` +
+    `（${CORR_TIERS.map(t => `Tier ${t.tier}：${tierRangeText(t.tier, th)}`).join('、')}。支援（RTI）と同じ区分です）。` +
+    (info.missing ? `このテストが未受験・空欄の${info.missing}名はTierなしとし、0点としては扱いません。` : '') +
+    'しきい値は、支援（RTI）タブの「しきい値の設定」（管理者）で変えられます。';
+  note.hidden = false;
+  return { test, ...info };
+}
+
+const tierLabelOf = tier => (tier ? `Tier ${tier}` : '');
+
+function formatCorrR(r, n) {
+  if (n < 3) return '計算できません（3名未満）';
+  if (r == null) return '計算できません（値に差がありません）';
+  const txt = `${r >= 0 ? '+' : ''}${(Math.round(r * 100) / 100).toFixed(2)}`;
+  return `${txt}（${corrStrength(r)}${n < CORR_SMALL_N ? '・人数が少ないため参考' : ''}）`;
+}
+
+// Tierごとの人数・平均・相関係数の表（Tier＝すべてのときだけ）
+function renderCorrTierTable(points, x, y, tiers) {
+  const card = $('corrTierCard');
+  if (!tiers || ui.metTier !== 'all') { clearCorrTierTable(); return; }
+  const th = data.settings.rti;
+  const row = (label, pts) => {
+    const r = pearson(pts.map(p => [p.x, p.y]));
+    const avg = vals => vals.length ? round1(mean(vals)) : '—';
+    return `<tr><td class="cell-name">${esc(label)}</td><td>${pts.length}名</td>` +
+      `<td>${avg(pts.map(p => p.y))}</td><td>${avg(pts.map(p => p.x))}</td>` +
+      `<td>${esc(formatCorrR(r, pts.length))}</td></tr>`;
+  };
+  const untiered = points.filter(p => !p.tier).length;
+  $('corrTierTableWrap').innerHTML =
+    '<table class="score-table corr-tier-table"><caption class="sr-only">Tierごとの人数・平均・相関係数</caption><thead><tr>' +
+    `<th scope="col">Tier</th><th scope="col">人数</th><th scope="col">基準の平均<span class="th-max">${esc(y.label)}</span></th>` +
+    `<th scope="col">比べるものの平均<span class="th-max">${esc(x.label)}</span></th><th scope="col">相関係数 r</th></tr></thead><tbody>` +
+    CORR_TIERS.map(t => row(`Tier ${t.tier}（${tierRangeText(t.tier, th)}）`, points.filter(p => p.tier === t.tier))).join('') +
+    (untiered ? row('Tierなし（未受験・空欄）', points.filter(p => !p.tier)) : '') +
+    row('全体', points) +
+    '</tbody></table>';
+  card.hidden = false;
+}
+
+function clearCorrTierTable() {
+  $('corrTierCard').hidden = true;
+  $('corrTierTableWrap').innerHTML = '';
+}
+
 function renderMetricsTab() {
   renderMetricTable();
   renderCorrelation();
@@ -2526,6 +2656,9 @@ function clearCorrelation() {
   $('corrStudent').hidden = true;
   $('corrBanner').hidden = true;
   $('corrBanner').innerHTML = '';
+  $('corrTierNote').hidden = true;
+  $('corrTierNote').textContent = '';
+  clearCorrTierTable();
   if (typeof echarts !== 'undefined') echarts.getInstanceByDom($('corrChart'))?.clear();
   clearCorrOutliers();
   clearChiSquare();
@@ -2540,31 +2673,48 @@ function renderCorrelation() {
     return;
   }
 
-  const scope = studentsOf(ui.metClass);
+  const classScope = studentsOf(ui.metClass);
+  const tiers = computeCorrTiers(classScope);
+  const tierFilter = tiers && ui.metTier !== 'all' ? Number(ui.metTier) : null;
+  const scope = tierFilter ? classScope.filter(s => tiers.tierOf.get(s.id) === tierFilter) : classScope;
+  // Tier＝すべてのときは、点をTierごとに色と形で分ける。1つのTierを選んだときはクラスごとに色分けする。
+  const groupByTier = !!tiers && !tierFilter;
   const jx = !!x.isScale, jy = !!y.isScale;
-  const points = []; // {x,y,name,className}（xyは実値）
-  const byClass = new Map();
+  const points = []; // {x,y,name,className,tier}（xyは実値）
+  const groups = new Map();
   for (const s of scope) {
     const xv = x.get(s.id);
     const yv = y.get(s.id);
     if (xv == null || yv == null || isNaN(xv) || isNaN(yv)) continue;
-    points.push({ x: xv, y: yv, name: s.name, className: s.className || '', sid: s.id });
-    const k = s.className || '（クラスなし）';
-    if (!byClass.has(k)) byClass.set(k, []);
+    const tier = tiers ? tiers.tierOf.get(s.id) || 0 : 0;
+    points.push({ x: xv, y: yv, name: s.name, className: s.className || '', sid: s.id, tier });
+    const k = groupByTier ? tier : s.className || '（クラスなし）';
+    if (!groups.has(k)) groups.set(k, []);
     // 離散値は描画座標にジッターを足す（ツールチップは実値 ox/oy を表示）
-    byClass.get(k).push({
+    groups.get(k).push({
       value: [xv + (jx ? jitterFor(s.id) : 0), yv + (jy ? jitterFor(s.id) : 0)],
-      ox: xv, oy: yv, name: s.name, sid: s.id,
+      ox: xv, oy: yv, name: s.name, sid: s.id, className: s.className || '', tierLabel: tierLabelOf(tier),
     });
   }
 
-  const series = [...byClass].map(([klass, pts], i) => ({
-    name: klass,
-    type: 'scatter',
-    symbolSize: 11,
-    data: pts,
-    itemStyle: { color: PALETTE[i % PALETTE.length], opacity: 0.7 },
-  }));
+  const series = groupByTier
+    ? [...CORR_TIERS, { tier: 0, symbol: 'diamond', color: AVG_COLOR }]
+      .filter(t => groups.has(t.tier))
+      .map(t => ({
+        name: t.tier ? `Tier ${t.tier}（${tierRangeText(t.tier, data.settings.rti)}）` : 'Tierなし（未受験・空欄）',
+        type: 'scatter',
+        symbol: t.symbol,
+        symbolSize: 12,
+        data: groups.get(t.tier),
+        itemStyle: { color: t.color, opacity: 0.75 },
+      }))
+    : [...groups].map(([klass, pts], i) => ({
+      name: klass,
+      type: 'scatter',
+      symbolSize: 11,
+      data: pts,
+      itemStyle: { color: PALETTE[i % PALETTE.length], opacity: 0.7 },
+    }));
 
   const r = pearson(points.map((p) => [p.x, p.y]));
   let mx = null, my = null, slope = 0;
@@ -2609,31 +2759,33 @@ function renderCorrelation() {
       formatter: (p) => {
         if (p.seriesName === '傾向線') return '';
         const d = p.data || {};
-        return `<strong>${esc(p.name)}</strong>（${esc(p.seriesName)}）<br>${esc(x.label)}: ${d.ox}<br>${esc(y.label)}: ${d.oy}`;
+        const where = [d.className, d.tierLabel].filter(Boolean).join('・') || p.seriesName;
+        return [`${p.name}（${where}）`, `基準 ${y.label}: ${d.oy}`, `比べるもの ${x.label}: ${d.ox}`].map(tooltipText).join('\n');
       },
     },
     legend: { top: 0, type: 'scroll' },
-    xAxis: { type: 'value', name: x.label, nameLocation: 'middle', nameGap: 28, scale: true },
-    yAxis: { type: 'value', name: y.label, scale: true },
+    xAxis: { type: 'value', name: `比べるもの：${x.label}`, nameLocation: 'middle', nameGap: 28, scale: true },
+    yAxis: { type: 'value', name: `基準：${y.label}`, scale: true },
     series,
   }, true);
 
   // バナー：係数＋強さバー＋平易な解釈
   if (r == null) {
-    banner.innerHTML = `データが足りません（両方の値がある生徒が3名以上必要です。現在 ${points.length} 名）`;
+    banner.innerHTML = `データが足りません（両方の値がある生徒が3名以上必要です。現在 ${points.length} 名${tierFilter ? `・${tierLabelOf(tierFilter)}` : ''}）`;
     banner.hidden = false;
   } else {
     const rTxt = `${r >= 0 ? '+' : ''}${(Math.round(r * 100) / 100).toFixed(2)}`;
     const pct = Math.round(Math.abs(r) * 100);
     const barColor = Math.abs(r) >= 0.7 ? 'var(--primary)' : Math.abs(r) >= 0.4 ? 'var(--warn)' : 'var(--text-faint)';
     banner.innerHTML =
-      `<div class="corr-head"><strong>${esc(x.label)} × ${esc(y.label)}</strong>　相関係数 <strong>r = ${rTxt}</strong></div>` +
+      `<div class="corr-head">基準 <strong>${esc(y.label)}</strong> × 比べるもの <strong>${esc(x.label)}</strong>${tierFilter ? `（${tierLabelOf(tierFilter)}：${tierRangeText(tierFilter, data.settings.rti)}）` : ''}　相関係数 <strong>r = ${rTxt}</strong></div>` +
       `<div class="corr-strength"><div class="corr-bar"><span style="width:${pct}%;background:${barColor}"></span></div>` +
-      `<span class="corr-strength-label">${corrStrength(r)}・対象 ${points.length} 名</span></div>` +
+      `<span class="corr-strength-label">${corrStrength(r)}・対象 ${points.length} 名${points.length < CORR_SMALL_N ? '・人数が少ないため参考' : ''}</span></div>` +
       `<div class="corr-interp">${esc(corrInterpretation(x.label, y.label, r))}</div>`;
     banner.hidden = false;
   }
 
+  renderCorrTierTable(points, x, y, tiers);
   renderCorrOutliers(points, x, y, r, mx, my, slope);
   renderChiSquare(points, x, y);
 }
@@ -3101,6 +3253,7 @@ function submitSettingsDialog(e) {
   if (ui.tab === 'rti') renderRti();
   else if (ui.tab === 'overview') renderOverview();
   else if (ui.tab === 'trend') renderTrendComparison();
+  else if (ui.tab === 'metrics') renderCorrelation();
 }
 
 /* ========== 支援（RTI）タブ ========== */
@@ -3869,43 +4022,26 @@ function printKarte(options = defaultKarteOptions) {
 }
 
 /* ========== 入力用Excelテンプレート発行 ========== */
-function exportTemplate() {
+// 今のテストを、テスト用Excelと同じ形式（「テスト1」に記入済み）で出力する。同じ取込で読み戻せる。
+async function exportTemplate() {
   const test = testById(ui.inTest);
   if (!test) {
     showMessage('先にテストを選択（または追加）してください。');
     return;
   }
-  if (typeof XLSX === 'undefined') {
+  if (typeof XLSX === 'undefined' || !window.GD_EXCEL) {
     alert('Excel出力ライブラリの読み込みに失敗しました。ファイル一式がそろっているか確認してください。');
     return;
   }
   const students = studentsOf(ui.inClass);
-  const qs = test.questions || [];
-  const header = ['出席番号', '氏名', 'クラス'];
-  if (qs.length) for (const q of qs) header.push(`${q.label}(${q.max})`);
-  else header.push(`合計(${test.maxScore})`);
-  header.push('生徒ID');
-
-  const rows = [header];
-  for (const s of students) {
-    const rec = getScore(s.id, test.id);
-    const row = [s.number != null ? s.number : '', s.name, s.className || ''];
-    if (qs.length) {
-      for (const q of qs) row.push(rec && rec.questions && rec.questions[q.key] != null ? rec.questions[q.key] : '');
-    } else {
-      row.push(rec && rec.total != null ? rec.total : '');
-    }
-    row.push(s.id);
-    rows.push(row);
-  }
-
-  const ws = XLSX.utils.aoa_to_sheet(safeExcelRows(rows));
-  ws['!cols'] = header.map((h, i) => ({ wch: i === 1 ? 14 : Math.max(8, h.length + 2) }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '点数入力');
   const cls = ui.inClass === 'all' ? '全クラス' : ui.inClass;
   const safe = `${test.name}_${cls}`.replace(/[\\/:*?"<>|]/g, '_');
-  XLSX.writeFile(wb, `${safe}_入力用.xlsx`);
+  try {
+    const wb = window.GD_EXCEL.testTemplate(XLSX, students, { test, scoreOf: (id) => getScore(id, test.id) });
+    await window.GD_EXCEL.download(wb, `${safe}_入力用.xlsx`);
+  } catch (error) {
+    alert('Excelを出力できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
+  }
 }
 
 /* ========== V2: カイ二乗検定（クロス集計） ========== */
@@ -4009,25 +4145,13 @@ function renderChiSquare(points, x, y) {
 }
 
 /* ========== V2: テンプレート発行・取込 ========== */
-// 新規テスト取込テンプレート（名簿プリフィル済み）を発行
+// テスト用Excel（「テスト1」〜「テスト10」、名簿プリフィル済み）を発行
 async function issueNewTestTemplate() {
   if (typeof XLSX === 'undefined' || !window.GD_EXCEL) { alert('Excel出力用のファイルが不足しています。配布ZIPを展開し直してください。'); return; }
   try {
     const wb = window.GD_EXCEL.testTemplate(XLSX, sortedStudents());
-    await window.GD_EXCEL.download(wb, '新規テスト取込テンプレート.xlsx');
-    showMessage('1) 「① テスト設定」の黄色い欄に教科・テスト名・実施日などを入力します。\n2) 「② 点数入力」の7行目に分野、8行目に評価の観点、9行目に配点、10行目に問題名、11行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n3) 灰色のA〜E列は名簿です。変更せず、F列以降に点数を入力します。列を増やすときは直前の列全体をコピーして追加してください。\n4) 空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
-  } catch (error) {
-    alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
-  }
-}
-
-// 5教科まとめて登録するテンプレート（共通設定＋教科ごとのシート、名簿プリフィル済み）を発行
-async function issueBatchTestTemplate() {
-  if (typeof XLSX === 'undefined' || !window.GD_EXCEL?.batchTestTemplate) { alert('Excel出力用のファイルが不足しています。配布ZIPを展開し直してください。'); return; }
-  try {
-    const wb = window.GD_EXCEL.batchTestTemplate(XLSX, sortedStudents());
-    await window.GD_EXCEL.download(wb, '新規テスト取込テンプレート_5教科.xlsx');
-    showMessage('1) 「① テスト設定」に5教科共通のテスト名・実施日などを入力します。教科ごとに実施日が違う場合は、下の表のC列に入力します。\n2) 「国語」〜「社会」の各シートの7行目に分野、8行目に評価の観点、9行目に配点、10行目に問題名、11行目以降に点数を入力します。満点は各シートの配点合計から自動計算します。\n3) 灰色のA〜E列は名簿です。変更せず、F列以降に点数を入力します。\n4) 空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。実施しない教科のシートは空欄のままにすると取り込みません。\n5) 保存して「記入後に取込」で選びます。1教科でも誤りがあれば全教科とも取り込みません。その後アプリでもJSONを保存してください。', { title: '5教科用のExcelをダウンロードしました', tone: 'info' });
+    await window.GD_EXCEL.download(wb, 'テスト取込テンプレート.xlsx');
+    showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と、種類・実施学年・単元名を入力します。\n3) 10行目に分野、11行目に評価の観点、12行目に配点、13行目に問題名、14行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
@@ -4047,23 +4171,15 @@ function importDataChanged(token) {
   return true;
 }
 
-// Messages that point at settings cells. The single-subject and five-subject settings sheets use different cells.
-const SINGLE_TEST_HINTS = {
-  missingName: 'テスト名・教科が空欄です。「① テスト設定」のB8・B10へ入力してください（従来形式のExcelでは元の設定欄を使用します）。',
-  missingDate: '「① テスト設定」の実施日（B14）を入力してください。',
-};
-const BATCH_TEST_HINTS = {
-  missingName: '「① テスト設定」のテスト名（B8）を入力してください。',
-  missingDate: '「① テスト設定」の実施日（B10）、または教科ごとの実施日（C列）を入力してください。',
-};
-
-// Reads one score sheet into a new test and its score records without changing data.
+// Reads one test sheet into a new test and its score records without changing data.
 // Returns { error } for anything the user must fix in the workbook, otherwise { test, scores, absentCount }.
-function buildTestImport(rows, layout, { id, hints }) {
+function buildTestImport(rows, layout, { id }) {
   const { metadata, headerIdx, scoreStart, domainRow, perspectiveRow, maxRow, identityColumns } = layout;
-  const name = String(metadata['テスト名'] || '').trim();
-  const subject = String(metadata['教科'] || '').trim();
-  if (!name || !subject) return { error: hints.missingName };
+  const name = String(metadata['テスト名'] ?? '').trim();
+  const subject = String(metadata['教科'] ?? '').trim();
+  if (!subject) return { error: '上の設定欄の「教科」（B5）を入力してください。' };
+  if (!name) return { error: '上の設定欄の「テスト名」（E5）を入力してください。' };
+  if (String(metadata['実施日'] ?? '').trim() === '') return { error: '上の設定欄の「実施日」（B6）を入力してください。' };
 
   const header = rows[headerIdx] || [];
   const qCols = [];
@@ -4099,28 +4215,17 @@ function buildTestImport(rows, layout, { id, hints }) {
     key: 'q' + (i + 1), label: q.label, max: q.max,
     domain: domainKeys.get(q.domain) || undefined, perspective: q.perspective || undefined,
   }));
-  const declaredMax = Number(metadata['満点']);
-  const questionMaxSum = qCols.reduce((a, q) => a + q.max, 0);
-  if (!layout.automaticMax && String(metadata['満点'] ?? '').trim() && (!Number.isFinite(declaredMax) || declaredMax <= 0)) { return { error: '満点は0より大きい数字、または空欄にしてください。' }; }
-  const maxScore = !layout.automaticMax && declaredMax > 0 ? declaredMax : questionMaxSum;
-  if (questionMaxSum > maxScore) {
-    return { error: `問題の配点合計（${questionMaxSum}点）がテストの満点（${maxScore}点）を超えています。Excelを修正してください。` };
-  }
+  // 満点 is always the sum of the 配点 row; the cached formula result in the workbook is not trusted.
+  const maxScore = qCols.reduce((a, q) => a + q.max, 0);
   const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
   if (!kind) { return { error: 'テスト種類は単元テスト・定期テスト・実力テスト・その他・未分類から選んでください。' }; }
   const test = { id, name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
   const gradeText = String(metadata['実施学年'] ?? '').trim();
   if (gradeText && !/^[123]$/.test(gradeText)) { return { error: '実施学年は1〜3の整数、または空欄にしてください。' }; }
   if (gradeText) test.gradeYear = Number(gradeText);
-  const rawDate = metadata['実施日'];
-  if (layout.automaticMax && String(rawDate ?? '').trim() === '') return { error: hints.missingDate };
-  const date = normalizeDateValue(rawDate);
-  if (rawDate !== '' && rawDate != null) {
-    if (!date) {
-      return { error: '実施日は YYYY-MM-DD 形式（例：2026-09-26）で入力してください。' };
-    }
-    test.date = date;
-  }
+  const date = normalizeDateValue(metadata['実施日']);
+  if (!date) return { error: '実施日は 2026/09/26 のような実在する日付で入力してください。' };
+  test.date = date;
 
   const resolved = window.GD_IMPORT.matchedRows(rows, headerIdx, data.students, qCols.map((q) => q.c), identityColumns);
   if (resolved.errors.length) { return { error: '取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n') }; }
@@ -4162,93 +4267,61 @@ function buildTestImport(rows, layout, { id, hints }) {
   return { test, scores: newScores, absentCount };
 }
 
+// テスト用Excelを取込。シートごとに1つのテストとして、点数のあるシートをまとめて追加する。
+// 1枚でも誤りがあれば、どのシートも取り込まない。
 async function importTestTemplate(file) {
   const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
   // The import is matched against the roster open now; drop it if another JSON is opened before it is confirmed.
   const token = activeDataToken;
-  if (window.GD_IMPORT.isBatchTestWorkbook(wb.SheetNames)) return importBatchTestTemplate(wb, token);
-  const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, ['② 点数入力', '新規テスト'], { rejectCellErrors: true });
-  const settingsNames = wb.SheetNames.filter(n => ['① テスト設定', 'テスト設定'].includes(n));
-  if (settingsNames.length > 1) { showMessage('テスト設定のシートが複数あります。1枚にしてください。'); return; }
-  if (wb.SheetNames.includes('② 点数入力') && !settingsNames.length) { showMessage('「① テスト設定」シートが見つかりません。シート名を戻すか、新しいテンプレートを発行してください。'); return; }
-  const settingsRows = settingsNames.length ? window.GD_IMPORT.selectSheet(wb, XLSX, settingsNames, { rejectCellErrors: true }).rows : null;
-  const layout = window.GD_IMPORT.testLayout(rows, settingsRows);
-  if (layout.errors.length) { showMessage(layout.errors.join('\n')); return; }
-
-  const built = buildTestImport(rows, layout, { id: 't' + Date.now(), hints: SINGLE_TEST_HINTS });
-  if (built.error) { showMessage(built.error); return; }
-  const { test, scores: newScores, absentCount } = built;
-  const { name, subject, maxScore, questions, domains } = test;
-  if (data.tests.some((t) => isSameTermTest(t, test))) {
-    if (!(await askConfirm(`「${termKeyOf(test)}（${subject}）」は既に存在します。別のテストとして追加しますか？`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
-    if (importDataChanged(token)) return;
-  }
-  const ok = await askConfirm(
-    `このテストを取り込みますか？\n\n` +
-    `テスト名：${name}（${subject}・${maxScore}点満点${test.gradeYear ? `・${test.gradeYear}年時` : '・実施学年 未設定'}${test.date ? `・${test.date}` : ''}）\n` +
-    `問題：${questions.length}問 ／ 分野：${domains.length}\n` +
-    `点数を取り込む生徒：${newScores.length}名（うち欠席 ${absentCount}名）\n` +
-    '空欄は未入力のままです。既存テストの点数は変更しません。', { title: 'テストを取り込みますか？', okLabel: '取り込む' });
-  if (!ok || importDataChanged(token)) return;
-
-  data.tests.push(test);
-  data.scores.push(...newScores);
-  rebuildIndex();
-  ui.inTest = test.id;
-  if (ui.inSubject !== 'all' && ui.inSubject !== subject) ui.inSubject = subject;
-  markDirty();
-  renderAll();
-  showNotice('内容を確認して、右上の「保存」を押してください。', { title: '取込が完了しました' });
-}
-
-// Five-subject workbook: every subject sheet with scores becomes its own test. Any error stops the whole import.
-async function importBatchTestTemplate(wb, token) {
-  const subjects = window.GD_IMPORT.batchSubjects;
-  if (wb.SheetNames.includes('② 点数入力')) { showMessage('1教科用の「② 点数入力」と5教科用の教科シートが同じファイルにあります。どちらか一方のテンプレートを使ってください。'); return; }
-  const settings = window.GD_IMPORT.batchTestSettings(window.GD_IMPORT.selectSheet(wb, XLSX, ['① テスト設定'], { rejectCellErrors: true }).rows);
-  if (settings.errors.length) { showMessage(settings.errors.join('\n') + '\n取込は反映していません。'); return; }
-  const stamp = Date.now(), built = [], skipped = [];
-  for (const subject of subjects) {
-    if (!wb.SheetNames.includes(subject)) { skipped.push(subject); continue; }
-    const fail = (message) => showMessage(`「${subject}」シート：${message}\nほかの教科も取り込んでいません。Excelを修正してから、もう一度取り込んでください。`);
-    const { rows } = window.GD_IMPORT.selectSheet(wb, XLSX, [subject], { rejectCellErrors: true });
-    const layout = window.GD_IMPORT.testLayout(rows, settings.rowsFor(subject));
+  const sheets = window.GD_IMPORT.testSheets(wb, XLSX);
+  const stamp = Date.now(), built = [], settingsOnly = [];
+  for (const { name: sheet, rows } of sheets) {
+    const fail = (message) => showMessage(`「${sheet}」シート：${message}\n${sheets.length > 1 ? 'ほかのシートも取り込んでいません。' : '取込は反映していません。'}Excelを修正してから、もう一度取り込んでください。`);
+    const layout = window.GD_IMPORT.testSheetLayout(rows);
     if (layout.errors.length) { fail(layout.errors.join('\n')); return; }
-    if (!window.GD_IMPORT.hasScoreEntries(rows, layout.headerIdx, layout.scoreStart)) { skipped.push(subject); continue; }
-    const result = buildTestImport(rows, layout, { id: `t${stamp}-${built.length + 1}`, hints: BATCH_TEST_HINTS });
+    if (!window.GD_IMPORT.hasScoreEntries(rows, layout)) {
+      if (window.GD_IMPORT.hasTestEntries(rows, layout)) settingsOnly.push(sheet);
+      continue;
+    }
+    const result = buildTestImport(rows, layout, { id: `t${stamp}-${built.length + 1}` });
     if (result.error) { fail(result.error); return; }
-    built.push(result);
+    built.push({ sheet, ...result });
   }
-  if (!built.length) { showMessage('点数が入力された教科のシートがありません。教科のシートの11行目以降に点数を入力してください。'); return; }
+  if (!built.length) {
+    showMessage('点数が入力されたシートがありません。各シートの14行目以降に点数を入力してください。' +
+      (settingsOnly.length ? `\n設定・問題だけのシート：${settingsOnly.join('・')}（点数がないため取り込みません）` : ''));
+    return;
+  }
 
-  const duplicates = built.filter(({ test }) => data.tests.some((t) => isSameTermTest(t, test)));
+  // The same test twice (already registered, or two sheets of this file) needs one confirmation.
+  const duplicates = built.filter(({ test }, i) => data.tests.some((t) => isSameTermTest(t, test)) || built.some((other, j) => j < i && isSameTermTest(other.test, test)));
   if (duplicates.length) {
-    const list = duplicates.map(({ test }) => `「${termKeyOf(test)}（${test.subject}）」`).join('\n');
-    if (!(await askConfirm(`次のテストは既に存在します。別のテストとして追加しますか？\n\n${list}`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
+    const list = duplicates.map(({ sheet, test }) => `「${termKeyOf(test)}（${test.subject}）」…${sheet}`).join('\n');
+    if (!(await askConfirm(`次のテストは既に存在するか、このExcelの中で重複しています。別のテストとして追加しますか？\n\n${list}`, { title: '同じ名前のテストがあります', okLabel: '別のテストとして追加' }))) return;
     if (importDataChanged(token)) return;
   }
 
-  const first = built[0].test;
-  const lines = built.map(({ test, scores, absentCount }) =>
-    `・${test.subject}：${test.maxScore}点満点${test.date ? `・${test.date}` : ''} ／ ${test.questions.length}問 ／ ${scores.length}名（うち欠席 ${absentCount}名）`);
+  const kindLabel = (kind) => window.GD_IMPORT.testKinds[kind] || '未分類';
+  const lines = built.map(({ sheet, test, scores, absentCount }) =>
+    `・${sheet}：${test.subject}「${test.name}」 ${test.date} ／ ${kindLabel(test.kind)}${test.gradeYear ? `・${test.gradeYear}年時` : ''}\n` +
+    `　　${test.maxScore}点満点・${test.questions.length}問 ／ 点数のある生徒 ${scores.length - absentCount}名${absentCount ? `・欠席 ${absentCount}名` : ''}`);
   const ok = await askConfirm(
-    `${built.length}教科のテストを取り込みますか？\n\n` +
-    `テスト名：${first.name}（${first.gradeYear ? `${first.gradeYear}年時` : '実施学年 未設定'}）\n` +
-    lines.join('\n') + '\n' +
-    (skipped.length ? `点数の入力がない教科：${skipped.join('・')}（取り込みません）\n` : '') +
-    '空欄は未入力のままです。既存テストの点数は変更しません。', { title: '5教科まとめて取り込みますか？', okLabel: '取り込む' });
+    `${built.length}件のテストを取り込みますか？\n\n` + lines.join('\n') + '\n' +
+    (settingsOnly.length ? `\n${settingsOnly.join('・')}：点数がないため取り込みません\n` : '') +
+    '\n空欄は未入力のままです。既存テストの点数は変更しません。', { title: 'テストを取り込みますか？', okLabel: '取り込む' });
   if (!ok || importDataChanged(token)) return;
 
   for (const { test, scores } of built) {
     data.tests.push(test);
     data.scores.push(...scores);
   }
+  const first = built[0].test;
   rebuildIndex();
   ui.inTest = first.id;
   if (ui.inSubject !== 'all' && ui.inSubject !== first.subject) ui.inSubject = first.subject;
   markDirty();
   renderAll();
-  showNotice(`${built.length}教科を取り込みました。内容を確認して、右上の「保存」を押してください。`, { title: '取込が完了しました' });
+  showNotice(`${built.length}件のテストを取り込みました。内容を確認して、右上の「保存」を押してください。`, { title: '取込が完了しました' });
 }
 
 // 指標取込テンプレート（テスト用と同じ書式・名簿入り）を発行
@@ -4443,6 +4516,8 @@ function init() {
   $('corrX').onchange = (e) => { ui.corrX = e.target.value; renderCorrelation(); resizeCharts(); };
   $('corrY').onchange = (e) => { ui.corrY = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metClass').onchange = (e) => { ui.metClass = e.target.value; renderMetricsTab(); resizeCharts(); };
+  $('metTier').onchange = (e) => { ui.metTier = e.target.value; renderCorrelation(); resizeCharts(); };
+  $('metTierTest').onchange = (e) => { ui.metTierTest = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metricSel').onchange = (e) => { ui.metricId = e.target.value; renderMetricTable(); };
   $('addMetricBtn').onclick = () => { $('mfLabel').value = ''; $('mfType').value = 'number'; $('metricDialog').showModal(); };
   $('deleteMetricBtn').onclick = deleteCurrentMetric;
@@ -4567,7 +4642,6 @@ function init() {
 
   // V2: テンプレート発行・取込
   $('newTestTplBtn').onclick = issueNewTestTemplate;
-  $('newBatchTestTplBtn').onclick = issueBatchTestTemplate;
   $('importTestBtn').onclick = () => $('testXlsxInput').click();
   $('testXlsxInput').onchange = (e) => {
     const f = e.target.files[0];
