@@ -326,7 +326,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|batch-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|batch-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }
@@ -375,14 +375,14 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     await page.screenshot({ path: path.join(output, '02-overview-desktop.png'), fullPage: true });
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const name of ['overview', 'input', 'trend', 'analysis', 'metrics', 'rti', 'list', 'survey']) {
+      for (const name of ['overview', 'input', 'trend', 'analysis', 'metrics', 'rti', 'list', 'survey', 'meeting']) {
         await tab(name);
         if (!baseline) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${width}px ${name} horizontal overflow`);
       }
       await tab('overview');
       await page.screenshot({ path: path.join(output, `03-overview-${width}.png`), fullPage: true });
     }
-    check('320/390/768/1280pxで全8画面の表示', baseline ? '元版の比較記録' : 'ページ横はみ出しなし');
+    check('320/390/768/1280pxで全9画面の表示', baseline ? '元版の比較記録' : 'ページ横はみ出しなし');
     if (!baseline) {
       const demoPage = await context.newPage();
       demoPage.on('pageerror', err => errors.push(err.message));
