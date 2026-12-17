@@ -22,11 +22,13 @@ module.exports = async function checkExcelDateValidation(page, fixture) {
       ]);
       const initialPlan = window.GD_INITIAL.planWorkbook(initial, XLSX);
       const student = data.students[0];
-      const wb = makeWorkbook('新規テスト', [
-        ['テスト名→', '架空の日付テスト', '教科→', '架空教科', '満点→', 10, '実施学年→', 2, '実施日→', value],
-        ['分野→', '', '', '語彙'], ['配点→', '', '', 10],
-        ['出席番号', '氏名', 'クラス', '問1', '生徒ID'],
-        [student.number, student.name, student.className, 0, student.id],
+      const wb = makeWorkbook('テスト1', [
+        ['テスト1　点数入力'], [''], [''], ['このシートのテスト設定'],
+        ['教科 ＊', '架空教科', '', 'テスト名 ＊', '架空の日付テスト'], ['実施日 ＊', value, '', 'テストの種類', ''],
+        ['実施学年', 2, '', '単元名・試験シリーズ', ''], ['満点（自動）', 10], [''],
+        ['1 分野名 →', '', '', '', '', '語彙'], ['2 評価の観点 →'], ['3 配点（この列の満点） →', '', '', '', '', 10],
+        ['生徒ID', '学年', 'クラス', '出席番号', '氏名', '問1'],
+        [student.id, '', '', '', student.name, 0],
       ]);
       const file = new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], 'fictional-excel-dates.xlsx');
       await importTestTemplate(file);

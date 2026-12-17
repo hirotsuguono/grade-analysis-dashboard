@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 const root = process.env.DASHBOARD_ROOT || path.join(__dirname, '..', 'src', 'files');
 const XLSX = require(path.join(root, 'vendor/xlsx.full.min.js'));
+const { R, setting } = require('./test-sheet-rows.cjs');
 const sandbox = { window: { crypto: webcrypto } };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'import-core.js'), 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync(path.join(root, 'excel-templates.js'), 'utf8'), sandbox);
@@ -176,16 +177,17 @@ test('split-grade roster flows into test Excel, history matching and JSON save/r
     globalThis.api = { load(v) {data = v; rebuildIndex();}, current() {return data;}, issueNewTestTemplate, importTestTemplate, validateDataset, gradeOf };
   `, context);
   context.api.load(data); context.api.issueNewTestTemplate();
-  const wb = downloads[0], rows = XLSX.utils.sheet_to_json(wb.Sheets['② 点数入力'], {header:1, defval:''});
-  assert.deepEqual(rows[10].slice(0, 5), [data.students[0].id, '1', '1', '1', '架空 同名']);
-  assert.deepEqual(rows[11].slice(0, 5), [data.students[1].id, '2', '1', '1', '架空 同名']);
-  wb.Sheets['① テスト設定'].B8 = {t:'s',v:'英語'}; wb.Sheets['① テスト設定'].B10 = {t:'s',v:'架空の追加'}; wb.Sheets['① テスト設定'].B14 = {t:'s',v:'2026-05-22'};
-  rows[10][5] = 0; rows[11][5] = 8;
+  const wb = downloads[0], rows = XLSX.utils.sheet_to_json(wb.Sheets['テスト1'], {header:1, defval:''});
+  assert.deepEqual(rows[R.first].slice(0, 5), [data.students[0].id, '1', '1', '1', '架空 同名']);
+  assert.deepEqual(rows[R.first + 1].slice(0, 5), [data.students[1].id, '2', '1', '1', '架空 同名']);
+  for (const [key, value] of Object.entries({ subject: '英語', name: '架空の追加', date: '2026-05-22' })) setting(rows, key, value);
+  for (let c = 5; c < 9; c++) { rows[R.max][c] = 10; rows[R.header][c] = '問' + (c - 4); }
+  rows[R.first][5] = 0; rows[R.first + 1][5] = 8;
   // Complete the remaining questions explicitly; this test verifies identity, not partial totals.
-  for (const row of [rows[10], rows[11]]) for (let c = 6; c < 9; c++) row[c] = 0;
+  for (const row of [rows[R.first], rows[R.first + 1]]) for (let c = 6; c < 9; c++) row[c] = 0;
   data.students[0].classHistory = [{className: data.students[0].className, number: data.students[0].number}];
   data.students[0].className = '2年A組'; data.students[0].number = '5';
-  wb.Sheets['② 点数入力'] = XLSX.utils.aoa_to_sheet(rows);
+  wb.Sheets['テスト1'] = XLSX.utils.aoa_to_sheet(rows);
   const bytes = XLSX.write(wb, {type:'buffer', bookType:'xlsx'});
   await context.api.importTestTemplate(new Blob([bytes]));
   assert.equal(data.tests.length, 1, alerts.join('\n'));
