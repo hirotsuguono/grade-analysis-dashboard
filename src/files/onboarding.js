@@ -125,7 +125,6 @@
 
   function selectTab(name) { document.querySelector(`[data-tab="${name}"]`).click(); }
   byId('prepareTestTemplateBtn').onclick = () => { if (data) { selectTab('input'); issueNewTestTemplate(); } };
-  byId('prepareBatchTestTemplateBtn').onclick = () => { if (data) { selectTab('input'); issueBatchTestTemplate(); } };
   byId('prepareTestImportBtn').onclick = () => { if (data) { selectTab('input'); byId('testXlsxInput').click(); } };
   byId('prepareMetricTemplateBtn').onclick = () => { if (data) { selectTab('metrics'); issueMetricTemplate(); } };
   byId('prepareMetricImportBtn').onclick = () => { if (data) { selectTab('metrics'); byId('metricXlsxInput').click(); } };
@@ -142,7 +141,7 @@
     byId('prepareStep2').classList.toggle('is-current', count > 0 && !tests && !metrics);
     byId('prepareStep2').classList.toggle('is-complete', tests + metrics > 0);
     byId('prepareStep3').classList.toggle('is-current', tests + metrics > 0);
-    ['prepareTestTemplateBtn', 'prepareBatchTestTemplateBtn', 'prepareTestImportBtn', 'prepareMetricTemplateBtn', 'prepareMetricImportBtn'].forEach(id => { byId(id).disabled = count === 0; });
+    ['prepareTestTemplateBtn', 'prepareTestImportBtn', 'prepareMetricTemplateBtn', 'prepareMetricImportBtn'].forEach(id => { byId(id).disabled = count === 0; });
     byId('prepareAnalyzeBtn').disabled = !tests && !metrics;
   }
   new MutationObserver(updatePrepare).observe(document.body, { childList: true, subtree: true });
