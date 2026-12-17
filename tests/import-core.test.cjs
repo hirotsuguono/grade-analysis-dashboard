@@ -320,7 +320,7 @@ test('150 new Excel metrics coexist with existing IDs and survive saving and reo
   assert.equal(d.metrics[1].values.s1, 7);
   assert.deepEqual(d.metrics.slice(2).map(m => m.label), labels);
 
-  for (const id of ['saveResult', 'saveStatus', 'downloadConfirmBtn', 'emptyState', 'appMain', 'saveBtn', 'rosterBtn', 'backupBtn', 'roleBtn', 'datasetName', 'corrBanner', 'corrOutlierCard', 'corrOutliers', 'corrChiCard', 'chiTableWrap', 'chiResult', 'corrChart', 'corrStudent']) h.elements[id] = {};
+  for (const id of ['saveResult', 'saveStatus', 'downloadConfirmBtn', 'emptyState', 'appMain', 'saveBtn', 'rosterBtn', 'backupBtn', 'roleBtn', 'datasetName', 'corrBanner', 'corrOutlierCard', 'corrOutliers', 'corrChiCard', 'chiTableWrap', 'chiResult', 'corrChart', 'corrStudent', 'corrTierNote', 'corrTierCard', 'corrTierTableWrap', 'metTier', 'corrAxisHelp', 'metTierTest', 'metTierTestField']) h.elements[id] = {};
   h.elements.saveDownloadName = { value: 'synthetic-metrics.json' };
   await h.api.saveJson();
   assert.equal(h.downloads.length, 1);

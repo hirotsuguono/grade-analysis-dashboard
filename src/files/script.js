@@ -31,8 +31,8 @@ const ui = {
   trendClass: 'all', trendSearch: '', trendSubject: '', trendKind: 'all',
   trendSelected: new Set(), trendIncludeGraduated: false,
   trendCompareTest: '', trendCompareFrom: null, trendComparisonStarted: false,
-  metClass: 'all', metricId: '',
-  corrX: '', corrY: '',
+  metClass: 'all', metricId: '', metTier: 'all', metTierTest: '',
+  corrX: '', corrY: '', // corrY＝基準（縦軸）、corrX＝比べるもの（横軸）
   listSubject: 'all', listClass: 'all', listMode: 'total', listHeat: true, listPivot: 60, listSort: null,
   listGrade: 'all', listTerm: 'all',
   rtiSubject: 'all', rtiClass: 'all', rtiKind: 'all', rtiBasis: 'latest', rtiSelectedIv: null, corrStudent: '',
@@ -771,6 +771,7 @@ function applyJsonText(text, name, handle) {
 
     // 選択状態を初期化
     ui.ovClass = ui.inClass = ui.anClass = ui.trendClass = ui.metClass = 'all';
+    ui.metTier = 'all'; ui.metTierTest = '';
     ui.anAxis = 'domain';
     ui.inSubject = ui.ovSubject = ui.anSubject = ui.listSubject = 'all';
     ui.listClass = 'all'; ui.listMode = 'total'; ui.listSort = null; ui.listPivot = 60;
@@ -787,7 +788,9 @@ function applyJsonText(text, name, handle) {
     ui.trendSearch = '';
     ui.metricId = data.metrics.length ? data.metrics[0].id : '';
     ui.corrX = data.metrics.length ? 'm:' + data.metrics[0].id : (lastTest ? 't:' + lastTest : '');
-    ui.corrY = lastTest ? 't:' + lastTest : '';
+    // 基準＝最新のテスト（Tierもこのテストで決まる）
+    const newestTest = sortTestsByTerm(data.tests).at(-1);
+    ui.corrY = newestTest ? 't:' + newestTest.id : '';
 
     $('emptyState').hidden = true;
     $('appMain').hidden = false;
@@ -2333,11 +2336,17 @@ function renderQuestionBar(test, students) {
   return result;
 }
 
+// Chart tooltips use ECharts rich text (drawn in the canvas, never parsed as HTML): lines are joined with \n,
+// and braces are replaced so names cannot be read as rich-text style markup.
+function tooltipText(value) {
+  return String(value ?? '').replace(/[{}]/g, c => (c === '{' ? '｛' : '｝'));
+}
+
 function formatBoxTooltip(params) {
   const values = Array.isArray(params.data) ? params.data : params.value;
   if (!Array.isArray(values) || values[0] == null) return params.name + ': データ不足';
   const [min, q1, med, q3, max] = values;
-  return `${params.name}<br>最小 ${min}% ／ 第1四分位 ${q1}%<br>中央値 ${med}%<br>第3四分位 ${q3}% ／ 最大 ${max}%`;
+  return [params.name, `最小 ${min}% ／ 第1四分位 ${q1}%`, `中央値 ${med}%`, `第3四分位 ${q3}% ／ 最大 ${max}%`].map(tooltipText).join('\n');
 }
 
 function renderQuestionBox(test, students) {
@@ -2477,6 +2486,127 @@ function jitterFor(sid) {
   return ((h % 1000) / 1000 - 0.5) * 0.36;
 }
 
+/* ---- 相関分析のTier（支援（RTI）と同じしきい値） ---- */
+// 形でも区別できるよう、Tierごとに記号を変える（色だけに頼らない）
+const CORR_TIERS = [
+  { tier: 1, symbol: 'triangle', color: PALETTE[0] },
+  { tier: 2, symbol: 'circle', color: PALETTE[2] },
+  { tier: 3, symbol: 'rect', color: PALETTE[4] },
+];
+const CORR_SMALL_N = 10;     // これ未満の相関係数は「参考」と表示する
+
+// 支援（RTI）と同じ区分：Tier 1＝tier2%以上、Tier 2＝tier3%以上tier2%未満、Tier 3＝tier3%未満
+function tierRangeText(tier, { tier2, tier3 }) {
+  return tier === 1 ? `${tier2}%以上` : tier === 2 ? `${tier3}%以上${tier2}%未満` : `${tier3}%未満`;
+}
+
+// entries: [{ id, rate }]（rate＝得点率％）。rate が null（未受験・空欄）の生徒はTierなし（0点扱いしない）。
+function assignCorrTiers(entries, { tier2, tier3 }) {
+  const tierOf = new Map();
+  const counts = { 1: 0, 2: 0, 3: 0 };
+  let missing = 0;
+  for (const e of entries) {
+    if (typeof e.rate !== 'number' || !Number.isFinite(e.rate)) { missing++; continue; }
+    const tier = e.rate < tier3 ? 3 : e.rate < tier2 ? 2 : 1;
+    tierOf.set(e.id, tier);
+    counts[tier]++;
+  }
+  return { tierOf, counts, scored: entries.length - missing, missing };
+}
+
+function tierTestLabel(t) {
+  return `${termKeyOf(t)}・${t.subject}`;
+}
+
+// Tierを決めるテスト：基準がテストならそのテスト。基準が指標で比べるものがテストなら、比べるもののテスト。
+// どちらも指標（アンケート同士）のときだけ「Tierを決めるテスト」を出して選ぶ（値 '' は最新のテスト）。
+function corrTierTest() {
+  const field = $('metTierTestField'), sel = $('metTierTest');
+  const testOf = key => (key && key.startsWith('t:') ? testById(key.slice(2)) : null);
+  const pairTest = testOf(ui.corrY) || testOf(ui.corrX);
+  const latest = sortTestsByTerm(data.tests).at(-1) || null;
+  const choose = !pairTest && !!latest;
+  if (field) field.hidden = !choose;
+  if (!choose) {
+    if (sel) sel.innerHTML = '';
+    return pairTest;
+  }
+  if (ui.metTierTest && (!testById(ui.metTierTest) || ui.metTierTest === latest.id)) ui.metTierTest = '';
+  sel.innerHTML = `<option value="">最新のテスト（${esc(tierTestLabel(latest))}）</option>` +
+    sortTestsByTerm(data.tests).filter(t => t !== latest).reverse()
+      .map(t => `<option value="${esc(t.id)}">${esc(tierTestLabel(t))}</option>`).join('');
+  sel.value = ui.metTierTest;
+  return ui.metTierTest ? testById(ui.metTierTest) : latest;
+}
+
+// 支援（RTI）と同じしきい値で、テストの得点率からTierを決め、ツールバー下の説明を更新する
+function computeCorrTiers(scope) {
+  const test = corrTierTest();
+  const note = $('corrTierNote');
+  const th = data.settings.rti;
+  const tierSel = $('metTier');
+  tierSel.innerHTML = '<option value="all">すべて</option>' +
+    CORR_TIERS.map(t => `<option value="${t.tier}">Tier ${t.tier}（${tierRangeText(t.tier, th)}）</option>`).join('');
+  if (!test) ui.metTier = 'all';
+  tierSel.value = ui.metTier;
+  tierSel.disabled = !test;
+  if (!test) {
+    note.textContent = 'Tierで分けるには、テストの得点を入力してください。';
+    note.hidden = false;
+    return null;
+  }
+  const info = assignCorrTiers(scope.map(s => {
+    const r = getAttendedScore(s.id, test.id);
+    const ok = r && r.total != null && r.total !== '' && test.maxScore > 0;
+    return { id: s.id, rate: ok ? Number(r.total) / test.maxScore * 100 : null };
+  }), th);
+  const role = ui.corrY === 't:' + test.id ? '基準のテスト' : ui.corrX === 't:' + test.id ? '比べるもののテスト' : '';
+  note.textContent = `各生徒のTierは${role}「${tierTestLabel(test)}」の得点率で決めています` +
+    `（${CORR_TIERS.map(t => `Tier ${t.tier}：${tierRangeText(t.tier, th)}`).join('、')}。支援（RTI）と同じ区分です）。` +
+    (info.missing ? `このテストが未受験・空欄の${info.missing}名はTierなしとし、0点としては扱いません。` : '') +
+    'しきい値は、支援（RTI）タブの「しきい値の設定」（管理者）で変えられます。';
+  note.hidden = false;
+  return { test, ...info };
+}
+
+const tierLabelOf = tier => (tier ? `Tier ${tier}` : '');
+
+function formatCorrR(r, n) {
+  if (n < 3) return '計算できません（3名未満）';
+  if (r == null) return '計算できません（値に差がありません）';
+  const txt = `${r >= 0 ? '+' : ''}${(Math.round(r * 100) / 100).toFixed(2)}`;
+  return `${txt}（${corrStrength(r)}${n < CORR_SMALL_N ? '・人数が少ないため参考' : ''}）`;
+}
+
+// Tierごとの人数・平均・相関係数の表（Tier＝すべてのときだけ）
+function renderCorrTierTable(points, x, y, tiers) {
+  const card = $('corrTierCard');
+  if (!tiers || ui.metTier !== 'all') { clearCorrTierTable(); return; }
+  const th = data.settings.rti;
+  const row = (label, pts) => {
+    const r = pearson(pts.map(p => [p.x, p.y]));
+    const avg = vals => vals.length ? round1(mean(vals)) : '—';
+    return `<tr><td class="cell-name">${esc(label)}</td><td>${pts.length}名</td>` +
+      `<td>${avg(pts.map(p => p.y))}</td><td>${avg(pts.map(p => p.x))}</td>` +
+      `<td>${esc(formatCorrR(r, pts.length))}</td></tr>`;
+  };
+  const untiered = points.filter(p => !p.tier).length;
+  $('corrTierTableWrap').innerHTML =
+    '<table class="score-table corr-tier-table"><caption class="sr-only">Tierごとの人数・平均・相関係数</caption><thead><tr>' +
+    `<th scope="col">Tier</th><th scope="col">人数</th><th scope="col">基準の平均<span class="th-max">${esc(y.label)}</span></th>` +
+    `<th scope="col">比べるものの平均<span class="th-max">${esc(x.label)}</span></th><th scope="col">相関係数 r</th></tr></thead><tbody>` +
+    CORR_TIERS.map(t => row(`Tier ${t.tier}（${tierRangeText(t.tier, th)}）`, points.filter(p => p.tier === t.tier))).join('') +
+    (untiered ? row('Tierなし（未受験・空欄）', points.filter(p => !p.tier)) : '') +
+    row('全体', points) +
+    '</tbody></table>';
+  card.hidden = false;
+}
+
+function clearCorrTierTable() {
+  $('corrTierCard').hidden = true;
+  $('corrTierTableWrap').innerHTML = '';
+}
+
 function renderMetricsTab() {
   renderMetricTable();
   renderCorrelation();
@@ -2521,6 +2651,9 @@ function clearCorrelation() {
   $('corrStudent').hidden = true;
   $('corrBanner').hidden = true;
   $('corrBanner').innerHTML = '';
+  $('corrTierNote').hidden = true;
+  $('corrTierNote').textContent = '';
+  clearCorrTierTable();
   if (typeof echarts !== 'undefined') echarts.getInstanceByDom($('corrChart'))?.clear();
   clearCorrOutliers();
   clearChiSquare();
@@ -2535,31 +2668,48 @@ function renderCorrelation() {
     return;
   }
 
-  const scope = studentsOf(ui.metClass);
+  const classScope = studentsOf(ui.metClass);
+  const tiers = computeCorrTiers(classScope);
+  const tierFilter = tiers && ui.metTier !== 'all' ? Number(ui.metTier) : null;
+  const scope = tierFilter ? classScope.filter(s => tiers.tierOf.get(s.id) === tierFilter) : classScope;
+  // Tier＝すべてのときは、点をTierごとに色と形で分ける。1つのTierを選んだときはクラスごとに色分けする。
+  const groupByTier = !!tiers && !tierFilter;
   const jx = !!x.isScale, jy = !!y.isScale;
-  const points = []; // {x,y,name,className}（xyは実値）
-  const byClass = new Map();
+  const points = []; // {x,y,name,className,tier}（xyは実値）
+  const groups = new Map();
   for (const s of scope) {
     const xv = x.get(s.id);
     const yv = y.get(s.id);
     if (xv == null || yv == null || isNaN(xv) || isNaN(yv)) continue;
-    points.push({ x: xv, y: yv, name: s.name, className: s.className || '', sid: s.id });
-    const k = s.className || '（クラスなし）';
-    if (!byClass.has(k)) byClass.set(k, []);
+    const tier = tiers ? tiers.tierOf.get(s.id) || 0 : 0;
+    points.push({ x: xv, y: yv, name: s.name, className: s.className || '', sid: s.id, tier });
+    const k = groupByTier ? tier : s.className || '（クラスなし）';
+    if (!groups.has(k)) groups.set(k, []);
     // 離散値は描画座標にジッターを足す（ツールチップは実値 ox/oy を表示）
-    byClass.get(k).push({
+    groups.get(k).push({
       value: [xv + (jx ? jitterFor(s.id) : 0), yv + (jy ? jitterFor(s.id) : 0)],
-      ox: xv, oy: yv, name: s.name, sid: s.id,
+      ox: xv, oy: yv, name: s.name, sid: s.id, className: s.className || '', tierLabel: tierLabelOf(tier),
     });
   }
 
-  const series = [...byClass].map(([klass, pts], i) => ({
-    name: klass,
-    type: 'scatter',
-    symbolSize: 11,
-    data: pts,
-    itemStyle: { color: PALETTE[i % PALETTE.length], opacity: 0.7 },
-  }));
+  const series = groupByTier
+    ? [...CORR_TIERS, { tier: 0, symbol: 'diamond', color: AVG_COLOR }]
+      .filter(t => groups.has(t.tier))
+      .map(t => ({
+        name: t.tier ? `Tier ${t.tier}（${tierRangeText(t.tier, data.settings.rti)}）` : 'Tierなし（未受験・空欄）',
+        type: 'scatter',
+        symbol: t.symbol,
+        symbolSize: 12,
+        data: groups.get(t.tier),
+        itemStyle: { color: t.color, opacity: 0.75 },
+      }))
+    : [...groups].map(([klass, pts], i) => ({
+      name: klass,
+      type: 'scatter',
+      symbolSize: 11,
+      data: pts,
+      itemStyle: { color: PALETTE[i % PALETTE.length], opacity: 0.7 },
+    }));
 
   const r = pearson(points.map((p) => [p.x, p.y]));
   let mx = null, my = null, slope = 0;
@@ -2604,31 +2754,33 @@ function renderCorrelation() {
       formatter: (p) => {
         if (p.seriesName === '傾向線') return '';
         const d = p.data || {};
-        return `<strong>${esc(p.name)}</strong>（${esc(p.seriesName)}）<br>${esc(x.label)}: ${d.ox}<br>${esc(y.label)}: ${d.oy}`;
+        const where = [d.className, d.tierLabel].filter(Boolean).join('・') || p.seriesName;
+        return [`${p.name}（${where}）`, `基準 ${y.label}: ${d.oy}`, `比べるもの ${x.label}: ${d.ox}`].map(tooltipText).join('\n');
       },
     },
     legend: { top: 0, type: 'scroll' },
-    xAxis: { type: 'value', name: x.label, nameLocation: 'middle', nameGap: 28, scale: true },
-    yAxis: { type: 'value', name: y.label, scale: true },
+    xAxis: { type: 'value', name: `比べるもの：${x.label}`, nameLocation: 'middle', nameGap: 28, scale: true },
+    yAxis: { type: 'value', name: `基準：${y.label}`, scale: true },
     series,
   }, true);
 
   // バナー：係数＋強さバー＋平易な解釈
   if (r == null) {
-    banner.innerHTML = `データが足りません（両方の値がある生徒が3名以上必要です。現在 ${points.length} 名）`;
+    banner.innerHTML = `データが足りません（両方の値がある生徒が3名以上必要です。現在 ${points.length} 名${tierFilter ? `・${tierLabelOf(tierFilter)}` : ''}）`;
     banner.hidden = false;
   } else {
     const rTxt = `${r >= 0 ? '+' : ''}${(Math.round(r * 100) / 100).toFixed(2)}`;
     const pct = Math.round(Math.abs(r) * 100);
     const barColor = Math.abs(r) >= 0.7 ? 'var(--primary)' : Math.abs(r) >= 0.4 ? 'var(--warn)' : 'var(--text-faint)';
     banner.innerHTML =
-      `<div class="corr-head"><strong>${esc(x.label)} × ${esc(y.label)}</strong>　相関係数 <strong>r = ${rTxt}</strong></div>` +
+      `<div class="corr-head">基準 <strong>${esc(y.label)}</strong> × 比べるもの <strong>${esc(x.label)}</strong>${tierFilter ? `（${tierLabelOf(tierFilter)}：${tierRangeText(tierFilter, data.settings.rti)}）` : ''}　相関係数 <strong>r = ${rTxt}</strong></div>` +
       `<div class="corr-strength"><div class="corr-bar"><span style="width:${pct}%;background:${barColor}"></span></div>` +
-      `<span class="corr-strength-label">${corrStrength(r)}・対象 ${points.length} 名</span></div>` +
+      `<span class="corr-strength-label">${corrStrength(r)}・対象 ${points.length} 名${points.length < CORR_SMALL_N ? '・人数が少ないため参考' : ''}</span></div>` +
       `<div class="corr-interp">${esc(corrInterpretation(x.label, y.label, r))}</div>`;
     banner.hidden = false;
   }
 
+  renderCorrTierTable(points, x, y, tiers);
   renderCorrOutliers(points, x, y, r, mx, my, slope);
   renderChiSquare(points, x, y);
 }
@@ -3096,6 +3248,7 @@ function submitSettingsDialog(e) {
   if (ui.tab === 'rti') renderRti();
   else if (ui.tab === 'overview') renderOverview();
   else if (ui.tab === 'trend') renderTrendComparison();
+  else if (ui.tab === 'metrics') renderCorrelation();
 }
 
 /* ========== 支援（RTI）タブ ========== */
@@ -4358,6 +4511,8 @@ function init() {
   $('corrX').onchange = (e) => { ui.corrX = e.target.value; renderCorrelation(); resizeCharts(); };
   $('corrY').onchange = (e) => { ui.corrY = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metClass').onchange = (e) => { ui.metClass = e.target.value; renderMetricsTab(); resizeCharts(); };
+  $('metTier').onchange = (e) => { ui.metTier = e.target.value; renderCorrelation(); resizeCharts(); };
+  $('metTierTest').onchange = (e) => { ui.metTierTest = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metricSel').onchange = (e) => { ui.metricId = e.target.value; renderMetricTable(); };
   $('addMetricBtn').onclick = () => { $('mfLabel').value = ''; $('mfType').value = 'number'; $('metricDialog').showModal(); };
   $('deleteMetricBtn').onclick = deleteCurrentMetric;
