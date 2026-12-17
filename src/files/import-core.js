@@ -107,13 +107,14 @@
     return match ? { grade: match[1], className: match[2] } : { grade: '', className: klass };
   }
 
+  // Test kinds offered in the workbook and stored as the keys.
+  const testKinds = Object.freeze({ unclassified: '未分類', unit: '単元テスト', regular: '定期テスト', proficiency: '実力テスト', other: 'その他' });
   function parseTestKind(value) {
     const label = text(value).normalize('NFKC');
-    const kinds = { unclassified: '未分類', unit: '単元テスト', regular: '定期テスト', proficiency: '実力テスト', other: 'その他' };
     if (!label) return 'unclassified';
-    // Older templates offered 中間テスト・期末テスト; they are all 定期テスト now.
+    // 中間・期末・学年末 are all 定期テスト.
     if (['中間テスト', '期末テスト', '学年末テスト', 'midterm', 'final'].includes(label)) return 'regular';
-    return Object.keys(kinds).find(key => key === label || kinds[key] === label);
+    return Object.keys(testKinds).find(key => key === label || testKinds[key] === label);
   }
 
   function parsePerspective(value) {
@@ -125,76 +126,65 @@
     return null;
   }
 
-  function testLayout(rows, settingsRows = null) {
-    const headers = [];
-    rows.forEach((r, i) => {
-      if (splitRosterHeader(r) || (text(r[0]) === '出席番号' && text(r[1]) === '氏名' && text(r[2]) === 'クラス')) headers.push(i);
-    });
-    if (headers.length !== 1) return { errors: ['名簿の見出し行が見つからない、または複数あります。アプリの新規テスト用テンプレートを使ってください。'] };
-    const headerIdx = headers[0], splitRoster = splitRosterHeader(rows[headerIdx]);
-    if ((splitRoster && headerIdx < 7) || (!splitRoster && headerIdx !== 3) || rows.length <= headerIdx + 1) {
-      return { errors: ['テンプレートの形式が違います。分野・配点・問題名と生徒の行を残してください。'] };
+  /* Test workbook: sheets 「テスト1」…「テスト10」, each one independent test.
+     Settings sit at the top of each sheet (a label cell with its value in the next cell to the right),
+     then 分野名・評価の観点・配点 rows, the roster header with question names, and one row per pupil. */
+  const settingLabels = { '教科': '教科', 'テスト名': 'テスト名', '実施日': '実施日', 'テストの種類': 'テスト種類',
+    '実施学年': '実施学年', '単元名・試験シリーズ': '比較系列', '満点(自動)': '満点' };
+  const settingKey = (v) => typeof v === 'string' ? settingLabels[text(v).normalize('NFKC').replace(/\s*\*$/, '')] : undefined;
+  const isGuideSheet = (name) => /(記入例|使い方|書き方|説明)/.test(name);
+  const rosterHeaders = (rows) => rows.reduce((list, r, i) => (splitRosterHeader(r) ? list.concat(i) : list), []);
+  // A test sheet is marked by the 「教科 ＊」 setting label or the roster header (生徒ID・学年・クラス・出席番号・氏名).
+  // Sheet names may be changed or copied. A sheet with only one of the two markers is still read, so a damaged sheet is reported, not skipped.
+  function isTestSheet(rows) {
+    return rosterHeaders(rows).length > 0 || rows.slice(0, 20).some(r => r.some(v => typeof v === 'string' && /^教科\s*[＊*]$/.test(text(v))));
+  }
+  function testSheetLayout(rows) {
+    const headers = rosterHeaders(rows);
+    if (headers.length !== 1) return { errors: ['名簿の見出し行（生徒ID・学年・クラス・出席番号・氏名）が見つからない、または複数あります。アプリが発行したテスト用Excelを使ってください。'] };
+    const headerIdx = headers[0];
+    if (headerIdx < 4 || text(rows[headerIdx - 2]?.[0]) !== '2 評価の観点 →') {
+      return { errors: ['分野名・評価の観点・配点の行が見つかりません。A列の案内（1 分野名 →、2 評価の観点 →、3 配点 →）を残してください。'] };
     }
     const metadata = {}, errors = [];
-    const perspectiveRow = splitRoster && text(rows[headerIdx - 2]?.[0]) === '2 評価の観点 →' ? headerIdx - 2 : null;
-    if (settingsRows && headerIdx !== 8 && perspectiveRow == null) errors.push('評価の観点の行が見つかりません。A8の案内を残し、新しいテンプレートを使ってください。');
-    const labels = ['テスト名', '教科', '満点', '実施学年', '実施日', 'テスト種類', '比較系列'];
-    const read = (label, value) => {
-      const raw = text(label).normalize('NFKC').replace(/\s*\*$/, '').replace(/→$/, '');
-      const key = ({ '満点(自動)': '満点', 'テストの種類': 'テスト種類', '単元名・試験シリーズ': '比較系列' })[raw] || raw;
-      if (!labels.includes(key)) return;
-      if (Object.hasOwn(metadata, key)) errors.push('「' + key + '」の設定が重複しています。');
-      metadata[key] = value;
-    };
-    if (settingsRows) {
-      if (!splitRoster) errors.push('新しい点数入力シートはA〜E列の名簿とF列以降の点数欄を残してください。');
-      settingsRows.forEach(r => read(r[0], r[1]));
-    } else if (splitRoster) rows.slice(0, headerIdx - 2).forEach(r => { read(r[0], r[1]); read(r[3], r[4]); });
-    else {
-      // Old templates may have had entire question columns inserted into row 1 too.
-      const row = rows[0] || [];
-      for (let c = 0; c < row.length - 1; c++) {
-        if (labels.includes(text(row[c]).replace(/→$/, ''))) { read(row[c], row[c + 1]); c++; }
-      }
+    rows.slice(0, headerIdx - 3).forEach(r => r.forEach((v, c) => {
+      const key = settingKey(v);
+      if (!key) return;
+      if (Object.hasOwn(metadata, key)) errors.push('「' + text(v).replace(/\s*[＊*]$/, '') + '」の設定が重複しています。');
+      metadata[key] = r[c + 1] ?? '';
+    }));
+    if (!Object.hasOwn(metadata, '教科') || !Object.hasOwn(metadata, 'テスト名') || !Object.hasOwn(metadata, '実施日')) {
+      errors.push('設定欄（教科・テスト名・実施日）の見出しが見つかりません。新しいテスト用Excelを発行し直してください。');
     }
-    return { errors, metadata, automaticMax: !!settingsRows, headerIdx, scoreStart: splitRoster ? 5 : 3,
-      domainRow: headerIdx - (perspectiveRow == null ? 2 : 3), perspectiveRow, maxRow: headerIdx - 1,
-      identityColumns: splitRoster ? { id: 0, grade: 1, className: 2, number: 3, name: 4 } : null };
+    return { errors, metadata, headerIdx, scoreStart: 5, domainRow: headerIdx - 3, perspectiveRow: headerIdx - 2, maxRow: headerIdx - 1,
+      identityColumns: { id: 0, grade: 1, className: 2, number: 3, name: 4 } };
   }
-
-  // Five-subject workbook: shared settings in column B and one row per subject (A = subject, C = its own date).
-  const batchSubjects = ['国語', '数学', '英語', '理科', '社会'];
-  function isBatchTestWorkbook(sheetNames) {
-    return sheetNames.includes('① テスト設定') && sheetNames.some(name => batchSubjects.includes(name));
+  // True when a test sheet has any score or 欠 in a pupil row (rows after the roster header).
+  function hasScoreEntries(rows, layout) {
+    return rows.slice(layout.headerIdx + 1).some(r => r.slice(layout.scoreStart).some(v => text(v) !== ''));
   }
-  function batchTestSettings(settingsRows) {
-    const common = {}, dates = {}, errors = [];
-    const keys = { 'テスト名': 'テスト名', '実施日': '実施日', '実施学年': '実施学年', 'テストの種類': 'テスト種類', '単元名・試験シリーズ': '比較系列' };
-    for (const r of settingsRows || []) {
-      const label = text(r[0]).normalize('NFKC').replace(/\s*\*$/, '');
-      if (batchSubjects.includes(label)) {
-        if (Object.hasOwn(dates, label)) errors.push('「' + label + '」の行が重複しています。');
-        dates[label] = r[2];
-        continue;
-      }
-      const key = keys[label];
-      if (!key) continue;
-      if (Object.hasOwn(common, key)) errors.push('「' + label + '」の設定が重複しています。');
-      common[key] = r[1];
+  // True when settings (other than the automatic 満点) or question columns were filled in.
+  function hasTestEntries(rows, layout) {
+    return Object.entries(layout.metadata).some(([key, v]) => key !== '満点' && text(v) !== '')
+      || [layout.domainRow, layout.perspectiveRow, layout.maxRow, layout.headerIdx].some(i => (rows[i] || []).slice(layout.scoreStart).some(v => text(v) !== ''));
+  }
+  // Every test sheet of the workbook, in tab order. Old one-test / five-subject workbooks are not read.
+  function testSheets(wb, X) {
+    validateWorkbook(wb, X);
+    if (wb.SheetNames.some(name => ['① テスト設定', '② 点数入力'].includes(name))) {
+      throw inputError('以前の形式のテスト用Excelです。アプリの「テスト用Excelを発行」で新しいExcelを作り、点数を写してから取り込んでください。');
     }
-    if (!Object.hasOwn(common, 'テスト名')) errors.push('「① テスト設定」のテスト名の行が見つかりません。新しい5教科用テンプレートを使ってください。');
-    // Settings rows for one subject sheet, in the label/value form testLayout() reads.
-    const rowsFor = subject => {
-      const ownDate = dates[subject];
-      const date = ownDate != null && text(ownDate) !== '' ? ownDate : common['実施日'];
-      return [['テスト名', common['テスト名'] ?? ''], ['教科', subject], ['実施日', date ?? ''], ['実施学年', common['実施学年'] ?? ''],
-        ['テストの種類', common['テスト種類'] ?? ''], ['単元名・試験シリーズ', common['比較系列'] ?? '']];
-    };
-    return { errors, common, dates, rowsFor };
-  }
-  // True when a score sheet has any score or 欠 in a student row (rows after the roster header).
-  function hasScoreEntries(rows, headerIdx, scoreStart) {
-    return rows.slice(headerIdx + 1).some(r => r.slice(scoreStart).some(v => text(v) !== ''));
+    const sheets = [];
+    for (const name of wb.SheetNames) {
+      if (isGuideSheet(name)) continue;
+      const sheet = wb.Sheets[name], rows = X.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      if (!isTestSheet(rows)) continue;
+      const address = Object.keys(sheet).find(key => !key.startsWith('!') && sheet[key]?.t === 'e');
+      if (address) throw inputError(`「${name}」の${address}セルがExcelのエラー値です。数式や入力を修正してください。取込は反映していません。`);
+      sheets.push({ name, rows });
+    }
+    if (!sheets.length) throw inputError('テストのシートが見つかりません。アプリの「テスト用Excelを発行」で作ったExcelを使ってください。「記入例」「使い方」は取り込みません。');
+    return sheets;
   }
 
   function createMatcher(students) {
@@ -318,5 +308,5 @@
     if (!plans.length && !errors.length) errors.push('指標の数値がまだ入力されていません。' + help);
     return { errors, plans };
   }
-  root.GD_IMPORT = { limits, isInputError, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testLayout, parseTestKind, parsePerspective, batchSubjects, isBatchTestWorkbook, batchTestSettings, hasScoreEntries };
+  root.GD_IMPORT = { limits, isInputError, validateWorkbook, inspectZip, readWorkbook, createMatcher, selectSheet, findHeader, idColumn, isIdHeader, isPlaceholder, numeric, matchedRows, parseMetricRows, inputHelp, splitClassName, testKinds, parseTestKind, parsePerspective, isTestSheet, testSheetLayout, testSheets, hasScoreEntries, hasTestEntries };
 })(typeof window !== 'undefined' ? window : globalThis);

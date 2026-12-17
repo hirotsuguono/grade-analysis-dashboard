@@ -53,12 +53,15 @@ function initialWorkbook(date) {
     [2, 'A', 1, '架空生徒001', 0],
   ]);
 }
+// A test sheet of the test workbook: settings at the top, 分野・観点・配点 rows, then the roster header and one pupil.
 function newWorkbook(date) {
-  return workbook('新規テスト', [
-    ['テスト名→', '架空追加', '教科→', '英語', '満点→', 10, '実施学年→', 2, '実施日→', date],
-    ['分野→', '', '', '語彙'], ['配点→', '', '', 10],
-    ['出席番号', '氏名', 'クラス', '問1', '生徒ID'],
-    [1, '架空生徒001', '2年A組', 0, 's1'],
+  return workbook('テスト1', [
+    ['テスト1　点数入力'], [''], [''], ['このシートのテスト設定'],
+    ['教科 ＊', '英語', '', 'テスト名 ＊', '架空追加'], ['実施日 ＊', date, '', 'テストの種類', ''],
+    ['実施学年', 2, '', '単元名・試験シリーズ', ''], ['満点（自動）', 10], [''],
+    ['1 分野名 →', '', '', '', '', '語彙'], ['2 評価の観点 →'], ['3 配点（この列の満点） →', '', '', '', '', 10],
+    ['生徒ID', '学年', 'クラス', '出席番号', '氏名', '問1'],
+    ['s1', 2, 'A', 1, '架空生徒001', 0],
   ]);
 }
 function bufferOf(wb) { return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }); }
@@ -130,6 +133,8 @@ test('both serialized Excel import routes save the same normalized dates and pre
     assert.equal(result.dataset.scores[0].total, 0);
     h.api.setData(current);
     await importNew(h, value);
+    // The test workbook requires 実施日 on every sheet with scores; only the initial roster import may leave it blank.
+    if (value === '') { assert.equal(current.tests.length, 0); assert.match(h.alerts.join('\n'), /「実施日」（B6）/); continue; }
     assert.equal(current.tests.length, 1, String(value));
     assert.equal(current.tests[0].date, expected);
     assert.equal(current.scores[0].total, 0);
