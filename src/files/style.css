@@ -910,6 +910,12 @@ textarea:focus {
   line-height: 1.7;
 }
 
+/* 相関分析のTier（支援（RTI）と同じしきい値） */
+.corr-tier-note { margin: -4px 0 14px; line-height: 1.7; }
+#corrAxisHelp { margin-bottom: 4px; }
+.corr-tier-caution { margin-top: 10px; line-height: 1.7; }
+.corr-tier-table td:last-child { text-align: left; }
+
 /* 外れ値の生徒リスト */
 .outlier-grid {
   display: grid;
