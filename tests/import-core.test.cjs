@@ -42,26 +42,19 @@ function fileFromSheets(sheets) {
   const buf = xlsx.write(wb, { type: 'buffer', bookType: 'xlsx' });
   return new Blob([buf]);
 }
-function configuredFile(wb, rows, name = '架空の新テスト', grade = '', date = '2026-05-22') {
-  const settings = wb.Sheets['① テスト設定'];
-  for (const [key, value] of Object.entries({B8:'英語',B10:name,B14:date,B16:grade})) settings[key] = {t:typeof value === 'number'?'n':'s',v:value};
-  return fileFromSheets([['① テスト設定', xlsx.utils.sheet_to_json(settings,{header:1,defval:''})],['② 点数入力',rows]]);
-}
 const metricRows = () => [[], ['出席番号', '氏名', 'クラス', '家庭学習時間', '生徒ID'], [1, '架空生徒001', '2年A組', 0, 's1'], [2, '架空生徒002', '2年A組', '', 's2']];
-const testRows = () => [
-  ['テスト名→', '架空第2回', '教科→', '英語', '満点→', 20, '実施学年→', 2, '実施日→', '2026-06-10'],
-  ['分野→', '', '', '語彙', '文法'], ['配点→', '', '', 10, 10],
-  ['出席番号', '氏名', 'クラス', '語彙', '文法', '生徒ID'],
-  [1, '架空生徒001', '2年A組', 0, '', 's1'], [2, '架空生徒002', '2年A組', '', '', 's2'],
-];
-const splitTestRows = () => [
-  ['テスト名', '架空4分野'], ['教科', '英語'], ['満点', 100], ['実施学年', 1], ['実施日', '2026-05-22'], [],
-  ['分野', '', '', '', '', 'リスニング', '読解', 'ライティング', '文法'],
-  ['配点', '', '', '', '', 25, 25, 25, 25],
-  ['生徒ID', '学年', 'クラス', '出席番号', '氏名', '問1', '問2', '問3', '問4'],
-  ['s1', 2, 'A', 1, '架空生徒001', 0, 20, 15, 25],
-  ['s2', 2, 'A', 2, '架空生徒002', '', '', '', ''],
-];
+const { R, sheetRows: baseRows, setting } = require('./test-sheet-rows.cjs');
+const sheetRows = (settings, questions, pupils) => baseRows({ name: '架空4分野', grade: 1, ...settings }, questions, pupils);
+const testRows = () => sheetRows({ name: '架空第2回', grade: 2, date: '2026-06-10' }, [['語彙', '', 10, '語彙'], ['文法', '', 10, '文法']],
+  [['s1', 2, 'A', 1, '架空生徒001', 0, ''], ['s2', 2, 'A', 2, '架空生徒002', '', '']]);
+const splitTestRows = () => sheetRows({}, ['リスニング', '読解', 'ライティング', '文法'].map((d, i) => [d, '', 25, '問' + (i + 1)]),
+  [['s1', 2, 'A', 1, '架空生徒001', 0, 20, 15, 25], ['s2', 2, 'A', 2, '架空生徒002', '', '', '', '']]);
+// Rows of an issued template's 「テスト1」 with the given settings typed in.
+function issuedRows(wb, settings) {
+  const rows = xlsx.utils.sheet_to_json(wb.Sheets['テスト1'], { header: 1, defval: '' });
+  for (const [key, value] of Object.entries(settings)) setting(rows, key, value);
+  return rows;
+}
 
 test('ID is authoritative; unknown, contradictory and mixed history identities never fall back', () => {
   const { core } = harness(), match = core.createMatcher(students());
@@ -129,7 +122,7 @@ test('an import confirmed after another JSON was opened is dropped without touch
     h.context.confirm = message => { h.confirms.push(message); vm.runInContext('activeDataToken++', h.context); return true; };
     const before = JSON.stringify(d);
     if (kind === 'metric') await h.api.importMetricTemplate(fileFromSheets([['指標', metricRows()]]));
-    else await h.api.importTestTemplate(fileFromSheets([['新規テスト', splitTestRows()]]));
+    else await h.api.importTestTemplate(fileFromSheets([['テスト1', splitTestRows()]]));
     assert.equal(h.confirms.length, 1, kind + ' import must ask once');
     assert.equal(JSON.stringify(d), before, kind + ' import must not change the newly opened data');
     assert.match(h.alerts.at(-1), /別のデータが開かれたため、取り込みを中止しました/);
@@ -137,45 +130,49 @@ test('an import confirmed after another JSON was opened is dropped without touch
 });
 test('test import preserves zero and missing question scores; no record for all-blank pupil', async () => {
   const h = harness(), d = dataset(); h.api.setData(d);
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト', testRows()]]));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', testRows()]]));
   assert.equal(d.tests.length, 1); assert.equal(d.tests[0].questions.length, 2);
   assert.equal(d.scores.length, 1); assert.equal(d.scores[0].questions.q1, 0); assert.equal(d.scores[0].questions.q2, undefined);
 });
-test('test import rejects unknown, duplicates, text, nonfinite, mixed absence, and invalid maxima atomically', async () => {
+test('test import rejects unknown, duplicates, text, nonfinite, mixed absence, invalid maxima and dates atomically', async () => {
   for (const edit of [
-    r => {r[5][5] = 'unknown';}, r => {r.push([...r[4]]);}, r => {r[4][3] = 'abc';},
-    r => {r[4][3] = 'Infinity';}, r => {r[4][3] = '欠'; r[4][4] = 5;}, r => {r[2][3] = 'bad';},
-    r => {r[0][5] = 'bad';}, r => {r[4][3] = 11;},
+    r => {r[R.first + 1][0] = 'unknown'; r[R.first + 1][5] = 1;}, r => {r.push([...r[R.first]]);}, r => {r[R.first][5] = 'abc';},
+    r => {r[R.first][5] = 'Infinity';}, r => {r[R.first][5] = '欠'; r[R.first][6] = 5;}, r => {r[R.max][5] = 'bad';},
+    r => {setting(r, 'date', 'bad');}, r => {r[R.first][5] = 11;},
   ]) {
     const h = harness(), d = dataset(), before = JSON.stringify(d), rows = testRows(); h.api.setData(d); edit(rows);
-    await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+    await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
     assert.equal(JSON.stringify(d), before); assert.ok(h.alerts.length);
   }
 });
 test('new template IDs round-trip after class reassignment using recognized history', async () => {
-  const h = harness(), d = dataset(); h.api.setData(d); h.api.issueNewTestTemplate();
-  const rows = xlsx.utils.sheet_to_json(h.downloads[0].wb.Sheets['② 点数入力'], { header: 1, defval: '' });
-  assert.equal(rows[9][0], '生徒ID'); assert.equal(rows[10][0], 's1');
-  rows[0][1] = '架空テスト'; rows[1][1] = '英語'; rows[10][5] = 4;
+  const h = harness(), d = dataset(); h.api.setData(d); await h.api.issueNewTestTemplate();
+  const rows = issuedRows(h.downloads[0].wb, { subject: '英語', name: '架空テスト', date: '2026-06-10', grade: 2 });
+  assert.equal(rows[R.header][0], '生徒ID'); assert.equal(rows[R.first][0], 's1');
+  rows[R.max][5] = 10; rows[R.header][5] = '問1'; rows[R.first][5] = 4;
   d.students[0].classHistory.push({className: d.students[0].className, number: d.students[0].number});
   d.students[0].className = '3年C組'; d.students[0].number = 12;
-  await h.api.importTestTemplate(configuredFile(h.downloads[0].wb, rows, '架空列追加', 2, '2026-06-10'));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.equal(d.scores.length, 1); assert.equal(d.scores[0].studentId, 's1');
 });
-test('test template separates settings from the five roster columns and expandable scores', () => {
-  const h = harness(); h.api.setData(dataset()); h.api.issueNewTestTemplate();
+test('test template puts settings above the five roster columns and expandable scores on every test sheet', async () => {
+  const h = harness(); h.api.setData(dataset()); await h.api.issueNewTestTemplate();
   const wb = h.downloads[0].wb;
-  const rows = xlsx.utils.sheet_to_json(wb.Sheets['② 点数入力'], {header:1,defval:''});
-  assert.deepEqual(wb.SheetNames, ['① テスト設定','② 点数入力','記入例']);
-  assert.deepEqual(rows[9].slice(0,5), ['生徒ID','学年','クラス','出席番号','氏名']);
-  assert.deepEqual(rows[10].slice(0,5), ['s1','2','A',1,'架空生徒001']);
-  assert.ok(rows.slice(10).every(r=>r.slice(5).every(v=>v==='')));
-  assert.equal(wb.Sheets['① テスト設定'].B12.f, "SUM('② 点数入力'!9:9)");
+  assert.equal(h.downloads[0].name, 'テスト取込テンプレート.xlsx');
+  assert.deepEqual(wb.SheetNames, ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
+  for (const name of wb.SheetNames.slice(1, 11)) {
+    const rows = xlsx.utils.sheet_to_json(wb.Sheets[name], {header:1,defval:''});
+    assert.deepEqual([rows[4][0], rows[4][3], rows[5][0]], ['教科 ＊', 'テスト名 ＊', '実施日 ＊']);
+    assert.deepEqual(rows[R.header].slice(0,5), ['生徒ID','学年','クラス','出席番号','氏名']);
+    assert.deepEqual(rows[R.first].slice(0,5), ['s1','2','A',1,'架空生徒001']);
+    assert.ok(rows.slice(R.domain).every(r=>r.slice(5).every(v=>v==='')));
+    assert.equal(wb.Sheets[name].B8.f, 'SUM(12:12)');
+  }
 });
 
 test('four-domain workbook preserves roster and separate test grade/date, zero and blanks', async () => {
   const h = harness(), d = dataset(), roster = JSON.stringify(d.students); h.api.setData(d);
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト', splitTestRows()]]));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', splitTestRows()]]));
   assert.equal(d.tests.length, 1); assert.equal(d.tests[0].maxScore, 100);
   assert.equal(d.tests[0].gradeYear, 1); assert.equal(d.tests[0].date, '2026-05-22');
   assert.equal(JSON.stringify(d.students), roster);
@@ -185,122 +182,116 @@ test('four-domain workbook preserves roster and separate test grade/date, zero a
 });
 test('test kinds and series round-trip through Excel; invalid kinds abort the workbook', async () => {
   const h=harness(),d=dataset(),rows=splitTestRows();h.api.setData(d);
-  rows[0][3]='テスト種類';rows[0][4]='実力テスト';rows[1][3]='比較系列';rows[1][4]='架空シリーズA';
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト',rows]]));
+  setting(rows,'kind','実力テスト');setting(rows,'series','架空シリーズA');
+  await h.api.importTestTemplate(fileFromSheets([['テスト1',rows]]));
   assert.equal(d.tests[0].kind,'proficiency');assert.equal(d.tests[0].series,'架空シリーズA');
   for (const label of ['未分類','単元テスト','定期テスト','中間テスト','期末テスト','学年末テスト','実力テスト','その他']) assert.ok(h.core.parseTestKind(label));
   for (const label of ['定期テスト','中間テスト','期末テスト','学年末テスト','final']) assert.equal(h.core.parseTestKind(label), 'regular');
-  rows[0][4]='不正な種類';const before=JSON.stringify(d);
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト',rows]]));
+  setting(rows,'kind','不正な種類');const before=JSON.stringify(d);
+  await h.api.importTestTemplate(fileFromSheets([['テスト1',rows]]));
   assert.equal(JSON.stringify(d),before);
 });
-test('entire question-column insertions and additions never move new metadata or IDs', async () => {
-  const h = harness(), d = dataset(); h.api.setData(d); h.api.issueNewTestTemplate();
-  const rows = xlsx.utils.sheet_to_json(h.downloads[0].wb.Sheets['② 点数入力'], {header: 1, defval: ''});
-  rows[0][1] = '架空列追加'; rows[1][1] = '英語'; rows[3][1] = 2; rows[4][1] = '2026-06-10';
+test('entire question-column insertions and additions never move settings or IDs', async () => {
+  const h = harness(), d = dataset(); h.api.setData(d); await h.api.issueNewTestTemplate();
+  const rows = issuedRows(h.downloads[0].wb, { subject: '英語', name: '架空列追加', grade: 2, date: '2026-06-10' });
   // Insert a whole Excel column at G, then append enough questions to extend beyond J.
   rows.forEach(r => { while (r.length < 6) r.push(''); r.splice(6, 0, ''); });
   for (let c = 5; c < 17; c++) {
-    rows[6][c] = c < 11 ? '読解' : '文法'; rows[8][c] = 10; rows[9][c] = '問' + (c - 4);
-    rows[10][c] = c - 5; // 0..11; cap the last score below the 10-point maximum.
-    if (rows[10][c] > 10) rows[10][c] = 10;
+    rows[R.domain][c] = c < 11 ? '読解' : '文法'; rows[R.max][c] = 10; rows[R.header][c] = '問' + (c - 4);
+    rows[R.first][c] = Math.min(c - 5, 10); // 0..10; cap the last score at the 10-point maximum.
   }
-  const metadata = rows.slice(0, 5).map(r => r.slice(0, 2));
-  await h.api.importTestTemplate(configuredFile(h.downloads[0].wb, rows, '架空列追加', 2, '2026-06-10'));
-  assert.equal(d.tests.length, 1); assert.equal(d.tests[0].questions.length, 12);
+  const settings = rows.slice(4, 8).map(r => r.slice(0, 5));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
+  assert.equal(d.tests.length, 1, h.alerts.join('\n')); assert.equal(d.tests[0].questions.length, 12);
   assert.equal(d.tests[0].maxScore, 120); assert.equal(d.tests[0].gradeYear, 2);
   assert.equal(d.tests[0].date, '2026-06-10'); assert.equal(d.scores[0].total, 65);
   assert.equal(d.tests[0].domains.length, 2); assert.equal(d.scores[0].domains['読解'], 15);
   assert.equal(d.scores[0].domains['文法'], 50);
-  assert.equal(rows[10][0], 's1');
-  assert.deepEqual(rows.slice(0, 5).map(r => r.slice(0, 2)), metadata);
+  assert.equal(rows[R.first][0], 's1');
+  assert.deepEqual(rows.slice(4, 8).map(r => r.slice(0, 5)), settings);
 });
 test('new-format identity uses grade, class and number from the same current or historical roster entry', async () => {
-  const rows = splitTestRows(); rows[9][1] = 1; rows[9][2] = 'B'; rows[9][3] = 3;
+  const rows = splitTestRows(); rows[R.first][1] = 1; rows[R.first][2] = 'B'; rows[R.first][3] = 3;
   const h = harness(), d = dataset(); h.api.setData(d);
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.equal(d.scores[0].studentId, 's1');
-  for (const edit of [r => {r[9][1] = 2;}, r => {r[9][2] = 'A';}, r => {r[9][3] = 1;}]) {
+  for (const edit of [r => {r[R.first][1] = 2;}, r => {r[R.first][2] = 'A';}, r => {r[R.first][3] = 1;}]) {
     const invalid = rows.map(r => r.slice()); edit(invalid);
     const check = harness(), original = dataset(), before = JSON.stringify(original); check.api.setData(original);
-    await check.api.importTestTemplate(fileFromSheets([['新規テスト', invalid]]));
+    await check.api.importTestTemplate(fileFromSheets([['テスト1', invalid]]));
     assert.equal(JSON.stringify(original), before); assert.equal(check.confirms.length, 0);
   }
 });
 test('different grades with the same class, number and name retain distinct IDs', async () => {
   const h = harness(), d = dataset(), rows = splitTestRows();
   d.students[0].className = '1年A組'; d.students[1].number = 1; d.students[1].name = d.students[0].name;
-  rows[9][1] = 1; rows[10] = ['s2', 2, 'A', 1, d.students[0].name, 25, 25, 25, 25];
-  h.api.setData(d); await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+  rows[R.first][1] = 1; rows[R.first + 1] = ['s2', 2, 'A', 1, d.students[0].name, 25, 25, 25, 25];
+  h.api.setData(d); await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.deepEqual(Array.from(d.scores, r => [r.studentId, r.total]), [['s1', 60], ['s2', 100]]);
 });
 test('compact and unrecognized class names round-trip without modifying stored class names', async () => {
   const h = harness(), d = dataset(); d.students[0].className = '2A'; d.students[1].className = '特別クラス';
-  h.api.setData(d); h.api.issueNewTestTemplate();
-  const rows = xlsx.utils.sheet_to_json(h.downloads[0].wb.Sheets['② 点数入力'], {header:1, defval:''});
-  assert.deepEqual(rows[10].slice(1, 3), ['2', 'A']);
-  assert.deepEqual(rows[11].slice(1, 3), ['', '特別クラス']);
-  rows[0][1] = '架空クラス'; rows[1][1] = '英語'; rows[10][5] = 0; rows[11][5] = 10;
-  await h.api.importTestTemplate(configuredFile(h.downloads[0].wb, rows, '架空列追加', 2, '2026-06-10'));
+  h.api.setData(d); await h.api.issueNewTestTemplate();
+  const rows = issuedRows(h.downloads[0].wb, { subject: '英語', name: '架空クラス', date: '2026-06-10' });
+  assert.deepEqual(rows[R.first].slice(1, 3), ['2', 'A']);
+  assert.deepEqual(rows[R.first + 1].slice(1, 3), ['', '特別クラス']);
+  rows[R.max][5] = 10; rows[R.header][5] = '問1'; rows[R.first][5] = 0; rows[R.first + 1][5] = 10;
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.equal(d.scores.length, 2);
   assert.deepEqual(d.students.map(s => s.className), ['2A', '特別クラス']);
 });
-test('invalid new identities, metadata, headers and scores abort the entire workbook', async () => {
+test('invalid new identities, settings, headers and scores abort the entire workbook', async () => {
   for (const edit of [
-    r => {r[9][0] = 'unknown';}, r => {r[9][0] = '';}, r => {r[9][1] = 3;},
-    r => {r[9][1] = '2.5';}, r => {r[9][2] = 'B';}, r => {r[9][3] = 2;}, r => {r[9][4] = '別の架空生徒';},
-    r => {r.push([...r[9]]);}, r => {r[9][5] = 'abc';}, r => {r[9][5] = 'Infinity';},
-    r => {r[9][5] = -1;}, r => {r[9][5] = 26;}, r => {r[9][5] = '欠';},
-    r => {r[7][5] = 0;}, r => {r[8][5] = '';}, r => {r[2][1] = 99;},
-    r => {r[3][1] = '2.5';}, r => {r[4][1] = 60;}, r => {r[4][1] = '2026-02-30';},
-    r => {r[5] = ['実施日', '2026-06-10'];}, r => {r[8][1] = '別の見出し';},
-    r => {r[8][9] = '生徒ID'; r[9][9] = 's1';},
+    r => {r[R.first][0] = 'unknown';}, r => {r[R.first][0] = '';}, r => {r[R.first][1] = 3;},
+    r => {r[R.first][1] = '2.5';}, r => {r[R.first][2] = 'B';}, r => {r[R.first][3] = 2;}, r => {r[R.first][4] = '別の架空生徒';},
+    r => {r.push([...r[R.first]]);}, r => {r[R.first][5] = 'abc';}, r => {r[R.first][5] = 'Infinity';},
+    r => {r[R.first][5] = -1;}, r => {r[R.first][5] = 26;}, r => {r[R.first][5] = '欠';},
+    r => {r[R.max][5] = 0;}, r => {r[R.header][5] = '';}, r => {setting(r, 'grade', 99);},
+    r => {setting(r, 'grade', '2.5');}, r => {setting(r, 'date', 60);}, r => {setting(r, 'date', '2026-02-30');},
+    r => {setting(r, 'subject', '');}, r => {setting(r, 'name', '');}, r => {setting(r, 'date', '');},
+    r => {r[8] = ['実施日', '2026-06-10'];}, r => {r[R.header][1] = '別の見出し';}, r => {r[R.perspective][0] = '';},
+    r => {r[R.header][9] = '生徒ID'; r[R.first][9] = 's1';},
   ]) {
     const h = harness(), d = dataset(), before = JSON.stringify(d), rows = splitTestRows(); edit(rows); h.api.setData(d);
-    await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+    await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]])).catch(error => h.alerts.push(error.message));
     assert.equal(JSON.stringify(d), before, JSON.stringify(rows));
     assert.equal(h.confirms.length, 0); assert.ok(h.alerts.length);
   }
 });
-test('new-format absence, serial dates, optional metadata and cancellation preserve existing data', async () => {
+test('new-format absence, serial dates, optional settings and cancellation preserve existing data', async () => {
   const h = harness(), d = dataset(), rows = splitTestRows(); h.api.setData(d);
-  rows[2][1] = ''; rows[3][1] = ''; rows[4][1] = 46132.75;
-  rows[9].splice(5, 4, '欠', '', '', '');
+  setting(rows, 'grade', ''); setting(rows, 'date', 46132.75);
+  rows[R.first].splice(5, 4, '欠', '', '', '');
   h.context.confirmResult = false;
   const before = JSON.stringify(d);
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.equal(JSON.stringify(d), before);
   h.context.confirmResult = true;
-  await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
+  await h.api.importTestTemplate(fileFromSheets([['テスト1', rows]]));
   assert.equal(d.tests[0].maxScore, 100); assert.equal(d.tests[0].gradeYear, undefined);
   assert.equal(d.tests[0].date, '2026-04-20'); assert.equal(d.scores.length, 1);
   assert.equal(d.scores[0].absent, true); assert.equal(d.scores[0].total, null);
+  assert.equal(d.tests[0].kind, 'unclassified');
 });
-test('new metadata can be reordered; examples are ignored even when sheets are reordered or renamed', async () => {
+test('settings can be moved within the top rows; guide sheets are ignored even when sheets are reordered or renamed', async () => {
   const h = harness(), d = dataset(), rows = splitTestRows(); h.api.setData(d);
-  rows.splice(0, 5, ...rows.slice(0, 5).reverse());
-  await h.api.importTestTemplate(fileFromSheets([['記入例', splitTestRows()], ['説明', []], ['架空の入力', rows]]));
+  // Swap the first two settings rows: labels are read wherever they are above the grid.
+  [rows[4], rows[5]] = [rows[5], rows[4]];
+  await h.api.importTestTemplate(fileFromSheets([['記入例', splitTestRows()], ['使い方', []], ['架空の入力', rows]]));
   assert.equal(d.tests.length, 1); assert.equal(d.tests[0].date, '2026-05-22');
   const check = harness(), original = dataset(); check.api.setData(original);
   await assert.rejects(check.api.importTestTemplate(fileFromSheets([['記入例', splitTestRows()]])), /見つかりません/);
   assert.equal(original.tests.length, 0);
 });
-test('legacy templates with inserted whole columns keep shifted grade/date and optional IDs', async () => {
-  for (const withId of [true, false]) {
-    const h = harness(), d = dataset(), rows = testRows(); h.api.setData(d);
-    // Start with the former three-question template (ID in G), then insert a whole G column.
-    rows[1].splice(5, 0, '文法'); rows[2].splice(5, 0, 10); rows[3].splice(5, 0, '問3');
-    rows[4].splice(5, 0, 5); rows[5].splice(5, 0, '');
-    rows[0][5] = 50; // Deliberately different from the question maxima sum of 40.
-    rows.forEach(r => {while (r.length < 6) r.push(''); r.splice(6, 0, '');});
-    rows[1][6] = '読解'; rows[2][6] = 10; rows[3][6] = '問4'; rows[4][6] = 5;
-    rows[4][4] = 0; // Explicit zero completes all four questions; a blank is still in progress.
-    if (!withId) rows.slice(3).forEach(r => r.splice(7, 1));
-    await h.api.importTestTemplate(fileFromSheets([['新規テスト', rows]]));
-    assert.equal(d.tests.length, 1); assert.equal(d.tests[0].questions.length, 4);
-    assert.equal(d.tests[0].maxScore, 50);
-    assert.equal(d.tests[0].gradeYear, 2); assert.equal(d.tests[0].date, '2026-06-10');
-    assert.equal(d.scores[0].total, 10); assert.equal(d.scores[0].studentId, 's1');
+test('former one-test, five-subject and roster-header-only workbooks are not read', async () => {
+  const legacy = [['テスト名→', '架空第2回', '教科→', '英語'], ['分野→'], ['配点→', '', '', 10], ['出席番号', '氏名', 'クラス', '問1', '生徒ID'], [1, '架空生徒001', '2年A組', 5, 's1']];
+  for (const [sheets, pattern] of [
+    [[['① テスト設定', [['教科 ＊', '英語']]], ['② 点数入力', splitTestRows()]], /以前の形式/],
+    [[['新規テスト', legacy]], /テストのシートが見つかりません/],
+  ]) {
+    const h = harness(), d = dataset(), before = JSON.stringify(d); h.api.setData(d);
+    await assert.rejects(h.api.importTestTemplate(fileFromSheets(sheets)), pattern);
+    assert.equal(JSON.stringify(d), before);
   }
 });
 test('metric template IDs round-trip and all examples are explicit synthetic names', async () => {

@@ -242,10 +242,13 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     const tplPath = await downloadWorkbook('#newTestTplBtn');
     const XLSX = require('../src/files/vendor/xlsx.full.min.js');
     let wb = XLSX.read(fs.readFileSync(tplPath), { type: 'buffer' });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets['② 点数入力'], { header: 1, defval: '' });
-    for (const [key,value] of Object.entries({B8:'国語',B10:'架空Excel取込',B16:1,B14:'2026-10-15'})) wb.Sheets['① テスト設定'][key]={t:typeof value==='number'?'n':'s',v:value};
-    rows[10][5] = 4; rows[10][6] = 5; rows[10][7] = 6; rows[10][8] = 0;
-    wb.Sheets['② 点数入力'] = XLSX.utils.aoa_to_sheet(rows);
+    const { R, setting } = require('./test-sheet-rows.cjs');
+    assert.deepEqual(wb.SheetNames, ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets['テスト1'], { header: 1, defval: '' });
+    for (const [key, value] of Object.entries({ subject: '国語', name: '架空Excel取込', grade: 1, date: '2026-10-15' })) setting(rows, key, value);
+    for (let c = 5; c < 9; c++) { rows[R.max][c] = 10; rows[R.header][c] = '問' + (c - 4); }
+    rows[R.first][5] = 4; rows[R.first][6] = 5; rows[R.first][7] = 6; rows[R.first][8] = 0;
+    wb.Sheets['テスト1'] = XLSX.utils.aoa_to_sheet(rows);
     const buf = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
     await page.locator('#testXlsxInput').setInputFiles({ name: 'synthetic-test.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buf });
     await page.waitForFunction(() => data.tests.some(t => t.name === '架空Excel取込'));
@@ -326,7 +329,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|batch-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }
