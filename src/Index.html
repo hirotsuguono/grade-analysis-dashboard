@@ -134,6 +134,7 @@
       <button class="tab-btn tab-btn-rti" data-tab="rti">支援（RTI）</button>
       <button class="tab-btn" data-tab="list">データ一覧</button>
       <button class="tab-btn" data-tab="survey">全国学力調査</button>
+      <button class="tab-btn" data-tab="meeting">会議の記録</button>
     </nav>
 
     <!-- ===== 概要 ===== -->
@@ -695,6 +696,67 @@
       </section>
     </section>
 
+    <!-- ===== 会議の記録 ===== -->
+    <section class="tab-panel meeting-panel" id="panel-meeting">
+      <p class="meeting-intro">ほかのタブで、右下の「メモ」から気づきを残せます。メモ欄は開いたままグラフや表を操作できます。メモには記録日時と、そのときの画面・絞り込み条件が自動で付きます。会議では、メモを「記録に貼り付け」ながら、話し合ったことと今後の方針をまとめます。</p>
+      <div class="meeting-layout">
+        <section class="card meeting-memos" aria-labelledby="meetingMemoTitle">
+          <div class="meeting-heading">
+            <h3 id="meetingMemoTitle">メモ一覧 <span id="meetingMemoCount" class="meeting-count"></span></h3>
+            <label class="meeting-filter">表示<select id="meetingMemoFilter" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"><option value="all">すべて</option><option value="unused">未使用のみ</option></select></label>
+          </div>
+          <p class="meeting-help">新しい順に表示します。「記録に貼り付け」で、編集中の記録の「話し合ったこと・気づき」の末尾に本文と画面の条件を入れます。</p>
+          <div id="meetingMemoList" class="meeting-memo-list"></div>
+        </section>
+        <form class="card meeting-editor" id="meetingRecordForm" aria-labelledby="meetingEditorTitle" novalidate>
+          <div class="meeting-heading">
+            <h3 id="meetingEditorTitle">新しい会議の記録</h3>
+            <span id="meetingEditorBadge" class="teaching-badge"></span>
+          </div>
+          <div class="meeting-fields-row">
+            <label>会議日<input id="meetingDate" type="date" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+            <label>会議名<input id="meetingTitle" type="text" maxlength="200" placeholder="例：学年会・教科部会" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+            <label>参加者<input id="meetingParticipants" type="text" maxlength="1000" placeholder="例：1年担任、英語科" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
+          </div>
+          <div class="meeting-fields">
+            <label>話し合ったこと・気づき<textarea id="meetingDiscussion" rows="9" maxlength="20000" placeholder="左のメモを「記録に貼り付け」で追加できます。直接書き込むこともできます" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></textarea></label>
+            <label>今後の方針<textarea id="meetingPolicy" rows="5" maxlength="20000" placeholder="例：2学期は根拠を説明する活動を各単元に1回入れる" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></textarea></label>
+            <label>次回までにすること<textarea id="meetingTodo" rows="4" maxlength="20000" placeholder="例：各クラスで小テストを実施し、次回の学年会で結果を共有する" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></textarea></label>
+          </div>
+          <p id="meetingStamp" class="meeting-help"></p>
+          <div class="dialog-actions meeting-actions">
+            <button id="meetingSave" type="submit" class="btn btn-primary">記録を保存</button>
+            <button id="meetingNew" type="button" class="btn btn-ghost">新しい記録</button>
+          </div>
+          <p class="teaching-save-note"><strong>最後に、右上の「保存」でJSONへ保存</strong><span>入力した内容はアプリ内に自動で保持されますが、ファイルには保存されません。</span></p>
+          <p id="meetingStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+      <section class="card meeting-records" aria-labelledby="meetingRecordsTitle">
+        <h3 id="meetingRecordsTitle">これまでの会議の記録 <span id="meetingRecordCount" class="meeting-count"></span></h3>
+        <p class="meeting-help">会議日の新しい順です。「印刷」でその記録だけを印刷できます。</p>
+        <div id="meetingRecordList" class="meeting-record-list"></div>
+      </section>
+    </section>
+
+    <!-- 会議のメモ：右下に浮かせる入力欄。モーダルにせず、開いたまま画面を操作できる -->
+    <button type="button" class="meeting-memo-launcher" id="meetingMemoBtn" aria-controls="meetingMemoPanel" aria-expanded="false" title="今の画面と条件を付けてメモを残します"><span aria-hidden="true">✎</span> メモ<span class="meeting-memo-dot" aria-hidden="true"></span></button>
+    <aside class="meeting-memo-panel" id="meetingMemoPanel" aria-labelledby="meetingMemoPanelTitle" hidden>
+      <form id="meetingMemoForm" novalidate>
+        <div class="meeting-memo-panel-head">
+          <h2 id="meetingMemoPanelTitle">メモ</h2>
+          <button type="button" class="meeting-memo-icon" id="meetingMemoMinimize" aria-label="メモ欄をしまう（書きかけは残ります）" title="しまう（Esc）。書きかけは残ります"><span aria-hidden="true">—</span></button>
+        </div>
+        <p id="meetingMemoLive" class="meeting-memo-live"></p>
+        <label class="sr-only" for="meetingMemoText">メモの本文</label>
+        <textarea id="meetingMemoText" rows="4" maxlength="4000" placeholder="気づいたことを書いて「保存」。グラフや表を見ながら続けて書けます" aria-describedby="meetingMemoLive" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></textarea>
+        <div class="meeting-memo-panel-foot">
+          <p id="meetingMemoStatus" class="meeting-memo-status" role="status" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary btn-sm" id="meetingMemoSave">保存</button>
+        </div>
+      </form>
+    </aside>
+
   </main>
 
   <footer class="app-footer">
@@ -1108,6 +1170,7 @@
   <script src="files/import-core.js"></script>
   <script src="files/roster-reassign.js"></script>
   <script src="files/teaching-notes.js"></script>
+  <script src="files/meeting-notes.js"></script>
   <script src="files/survey-core.js"></script>
   <script src="files/survey-state.js"></script>
   <script src="files/survey-import.js"></script>
@@ -1122,6 +1185,7 @@
   <script src="files/initial-import.js"></script>
   <script src="files/script.js"></script>
   <script src="files/teaching-notes-ui.js"></script>
+  <script src="files/meeting-notes-ui.js"></script>
   <script src="files/accessibility.js"></script>
   <script src="files/classification-editor-core.js"></script>
   <script src="files/classification-editor.js"></script>

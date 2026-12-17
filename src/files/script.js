@@ -708,6 +708,10 @@ function validateDataset(parsed) {
     if (typeof window.GD_TEACHING?.validate !== 'function') add('指導メモの検証機能を読み込めません。アプリをすべて展開し直してください。');
     else window.GD_TEACHING.validate(parsed.teachingNotes).forEach(add);
   }
+  if (parsed.meetingMemos !== undefined || parsed.meetingRecords !== undefined) {
+    if (typeof window.GD_MEETING?.validate !== 'function') add('会議の記録の検証機能を読み込めません。アプリをすべて展開し直してください。');
+    else window.GD_MEETING.validate(parsed.meetingMemos, parsed.meetingRecords).forEach(add);
+  }
   if (parsed.surveys !== undefined) {
     if (typeof window.GD_SURVEY?.validate !== 'function') add('調査データの検証機能を読み込めません。アプリをすべて展開し直してください。');
     else window.GD_SURVEY.validate(parsed.surveys).forEach(add);
@@ -1043,6 +1047,7 @@ function renderCurrentTab() {
   else if (ui.tab === 'list') renderList();
   else if (ui.tab === 'rti') renderRti();
   else if (ui.tab === 'survey') window.GD_SURVEY_UI?.render();
+  else if (ui.tab === 'meeting') window.GD_MEETING_UI?.render();
   resizeCharts();
 }
 
