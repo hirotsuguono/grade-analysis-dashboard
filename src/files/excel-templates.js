@@ -209,8 +209,14 @@
       ['読解', '知識・技能', 25, '大問2・知識技能分'], ['読解', '思考・判断・表現', 25, '大問2・思考判断表現分']],
     scores: [[20, 18, 22, 19], [0, 0, 0, 0], ['欠', '', '', ''], [25, '', '', '']],
   };
+  const exampleTotalTest = {
+    settings: { subject: '数学', name: '1学期期末テスト（架空）', date: excelDate('2026-06-24'), kind: '定期テスト', grade: 1, series: '', max: 100 },
+    scores: [[78], [0], ['欠'], ['']],
+  };
   // One test sheet. filled: { settings, questions: [[分野, 観点, 配点, 問題名]], scores: rows in roster order } for 記入例 and export.
-  function testSheet(X, wb, name, roster, { example = false, filled = null } = {}) {
+  // total: the basic form. 満点 is an input (100 by default) and column F holds each pupil's total score.
+  function testSheet(X, wb, name, roster, { example = false, filled = null, total = false } = {}) {
+    if (total) return totalTestSheet(X, wb, name, roster, { example, filled });
     const R = testRows, lastRow = Math.max(R.first, roster.length + R.first - 1);
     const questionColumns = example ? 5 : 50, lastQuestionCol = 5 + questionColumns - 1;
     const ws = makeSheet(X, wb, name, [17, 7, 9, 15, 26, ...Array(questionColumns).fill(16)], lastRow, true);
@@ -224,26 +230,9 @@
     band(X, ws, 3, 0, 9, 'このシートのテスト設定　｜　＊は必須。点数を入力しないシートは取り込みません', style.section, 26);
     // Settings: label, then the value cell (merged across `span` columns) to its right.
     const S = R.settings;
-    const fields = [
-      [S, 0, '教科 ＊', 1, 2, set.subject, style.input], [S, 3, 'テスト名 ＊', 4, 4, set.name, style.input],
-      [S + 1, 0, '実施日 ＊', 1, 2, set.date, style.date], [S + 1, 3, 'テストの種類', 4, 4, set.kind, style.inputCenter],
-      [S + 2, 0, '実施学年', 1, 2, set.grade, style.inputCenter], [S + 2, 3, '単元名・試験シリーズ', 4, 4, set.series, style.input],
-      [S + 3, 0, '満点（自動）', 1, 2, maxOf, style.autoCenter],
-    ];
-    for (const [r, c, label, first, last, value, s] of fields) {
-      cell(X, ws, r, c, label, style.label);
-      for (let col = first; col <= last; col++) cell(X, ws, r, col, col === first ? value ?? '' : '', s);
-      if (last > first) ws['!merges'].push({ s: { r, c: first }, e: { r, c: last } });
-    }
+    testSettings(X, ws, set, ['満点（自動）', maxOf, style.autoCenter]);
     ws.B8 = { t: 'n', f: 'SUM(12:12)', v: maxOf, s: style.autoCenter };
     band(X, ws, S + 3, 3, 4, '満点は12行目の配点の合計です。', style.note, 28);
-    const notes = ['教科は一覧から選ぶか、教科名を入力します。', '空欄は未分類。中間・期末・学年末は定期テストです。', '実施学年は1〜3。単元名・試験シリーズは比較に使います。'];
-    notes.forEach((note, i) => band(X, ws, S + i, 5, 9, note, style.note, i === 2 ? 34 : 30));
-    validation(ws, 'B5', { type: 'list', formulae: ['"' + testSubjects.join(',') + '"'], errorStyle: 'warning', promptTitle: '教科',
-      prompt: '一覧から選ぶか、教科名を入力します。', errorTitle: '一覧にない教科', error: '一覧にない教科名です。このまま使う場合は「はい」を選びます。' });
-    validation(ws, 'B6', { type: 'date', operator: 'between', formulae: [new Date(Date.UTC(1900, 0, 1)), new Date(Date.UTC(9999, 11, 31))], promptTitle: '実施日', prompt: '2026/06/24のように入力します。', error: '実在する日付を入力してください。' });
-    validation(ws, 'E6', { type: 'list', formulae: ['"' + Object.values(root.GD_IMPORT.testKinds).join(',') + '"'], promptTitle: 'テストの種類', prompt: '空欄は未分類です。', error: '一覧から選んでください。' });
-    validation(ws, 'B7', { type: 'list', formulae: ['"1,2,3"'], promptTitle: '実施学年', prompt: '1〜3から選択します。', error: '1〜3から選んでください。' });
     // Score grid: 分野名・評価の観点・配点 rows, then the roster header with question names and one row per pupil.
     band(X, ws, R.section, 0, 4, '自動入力の名簿　｜　編集不要', style.section, 26);
     band(X, ws, R.section, 5, lastQuestionCol, example ? '入力する欄　｜　ここから右側が得点用です' : '入力する欄　｜　50問分・使わない列は空欄', style.section, 26);
@@ -270,7 +259,81 @@
     ws['!freeze'] = { rows: R.first, cols: 5 }; ws['!repeatRows'] = `${R.section + 1}:${R.first}`;
     return ws;
   }
-  function guideSheet(X, wb) {
+  // Settings rows, notes and validations shared by both forms. maxField: the 満点 row as [label, value, style].
+  function testSettings(X, ws, set, maxField) {
+    const S = testRows.settings;
+    const fields = [
+      [S, 0, '教科 ＊', 1, 2, set.subject, style.input], [S, 3, 'テスト名 ＊', 4, 4, set.name, style.input],
+      [S + 1, 0, '実施日 ＊', 1, 2, set.date, style.date], [S + 1, 3, 'テストの種類', 4, 4, set.kind, style.inputCenter],
+      [S + 2, 0, '実施学年', 1, 2, set.grade, style.inputCenter], [S + 2, 3, '単元名・試験シリーズ', 4, 4, set.series, style.input],
+      [S + 3, 0, maxField[0], 1, 2, maxField[1], maxField[2]],
+    ];
+    for (const [r, c, label, first, last, value, s] of fields) {
+      cell(X, ws, r, c, label, style.label);
+      for (let col = first; col <= last; col++) cell(X, ws, r, col, col === first ? value ?? '' : '', s);
+      if (last > first) ws['!merges'].push({ s: { r, c: first }, e: { r, c: last } });
+    }
+    const notes = ['教科は一覧から選ぶか、教科名を入力します。', '空欄は未分類。中間・期末・学年末は定期テストです。', '実施学年は1〜3。単元名・試験シリーズは比較に使います。'];
+    notes.forEach((note, i) => band(X, ws, S + i, 5, 9, note, style.note, i === 2 ? 34 : 30));
+    validation(ws, 'B5', { type: 'list', formulae: ['"' + testSubjects.join(',') + '"'], errorStyle: 'warning', promptTitle: '教科',
+      prompt: '一覧から選ぶか、教科名を入力します。', errorTitle: '一覧にない教科', error: '一覧にない教科名です。このまま使う場合は「はい」を選びます。' });
+    validation(ws, 'B6', { type: 'date', operator: 'between', formulae: [new Date(Date.UTC(1900, 0, 1)), new Date(Date.UTC(9999, 11, 31))], promptTitle: '実施日', prompt: '2026/06/24のように入力します。', error: '実在する日付を入力してください。' });
+    validation(ws, 'E6', { type: 'list', formulae: ['"' + Object.values(root.GD_IMPORT.testKinds).join(',') + '"'], promptTitle: 'テストの種類', prompt: '空欄は未分類です。', error: '一覧から選んでください。' });
+    validation(ws, 'B7', { type: 'list', formulae: ['"1,2,3"'], promptTitle: '実施学年', prompt: '1〜3から選択します。', error: '1〜3から選んでください。' });
+  }
+  // The basic sheet: the same settings and roster, one 「点数」 column (F) for the total score out of 満点 (B8).
+  function totalTestSheet(X, wb, name, roster, { example = false, filled = null } = {}) {
+    const R = testRows, lastRow = Math.max(R.first, roster.length + R.first - 1);
+    const ws = makeSheet(X, wb, name, [17, 7, 9, 15, 26, 16, 16, 16, 16, 16], lastRow, true);
+    ws['!printArea'] = `A1:${X.utils.encode_cell({ r: lastRow, c: 9 })}`;
+    const set = filled?.settings || {}, max = set.max ?? 100;
+    band(X, ws, 0, 0, 9, example ? '記入例　合計点の入力（すべて架空）' : name + '　合計点の入力', style.title, 36);
+    const subtitle = `${set.subject || '教科未設定'} ／ ${set.name || 'テスト名未設定'} ／ ${set.date ? new Date(Date.UTC(1899, 11, 30) + set.date * 86400000).toISOString().slice(0, 10).replace(/-/g, '/') : '実施日未設定'} ／ 満点 ${max}点`;
+    band(X, ws, 1, 0, 9, subtitle, style.subtitle, 24);
+    ws.A2 = { t: 's', f: 'IF(B5="","教科未設定",B5)&" ／ "&IF(E5="","テスト名未設定",E5)&" ／ "&IF(B6="","実施日未設定",TEXT(B6,"yyyy/mm/dd"))&" ／ 満点 "&B8&"点"', v: subtitle, s: style.subtitle };
+    band(X, ws, 2, 0, 9, '薄い黄色＝入力・選択する欄　／　灰色＝自動表示　／　点数：空欄＝未入力・0＝0点・欠＝欠席', style.legend, 24);
+    band(X, ws, 3, 0, 9, 'このシートのテスト設定　｜　＊は必須。点数を入力しないシートは取り込みません', style.section, 26);
+    testSettings(X, ws, set, ['満点 ＊', max, style.inputCenter]);
+    band(X, ws, R.settings + 3, 3, 4, '100点満点でないテストだけ書き換えます。', style.note, 28);
+    validation(ws, 'B8', { type: 'decimal', operator: 'greaterThan', formulae: [0], promptTitle: '満点', prompt: 'テストの満点です。100点満点なら100のままにします。', error: '0より大きい数字を入力してください。' });
+    band(X, ws, R.section, 0, 4, '自動入力の名簿　｜　編集不要', style.section, 26);
+    band(X, ws, R.section, 5, 9, '入力する欄　｜　F列に合計点', style.section, 26);
+    band(X, ws, R.domain, 0, 9, 'この形式は、テストの合計点だけを入力します。F列「点数」に、生徒ごとに満点の何点かを入力します。', style.note, 26);
+    band(X, ws, R.perspective, 0, 9, '分野・問題ごとに入力する形式は、アプリの設定で「詳しい分析も使う」を選んでから発行します。', style.note, 26);
+    ['生徒ID', '学年', 'クラス', '出席番号', '氏名', '点数'].forEach((v, c) => cell(X, ws, R.header, c, v, style.header));
+    ws['!rows'][R.header] = { hpt: 28 };
+    const first = R.first + 1;
+    validation(ws, `F${first}:F${lastRow + 1}`, { type: 'custom', formulae: [`OR(F${first}="",F${first}="欠",AND(ISNUMBER(F${first}),ISNUMBER($B$8),$B$8>0,F${first}>=0,F${first}<=$B$8))`],
+      promptTitle: '点数を入力', prompt: '0〜満点の数値、欠、または空欄です。', error: '0〜満点の数値、欠、または空欄で入力してください。' });
+    roster.forEach((s, i) => {
+      const parts = root.GD_IMPORT.splitClassName(s.className);
+      [s.id, parts.grade, parts.className, s.number ?? '', s.name].forEach((v, c) => cell(X, ws, R.first + i, c, v, c === 0 ? style.autoSmall : c === 4 ? style.auto : style.autoCenter));
+      cell(X, ws, R.first + i, 5, filled?.scores?.[i]?.[0] ?? '', style.inputCenter);
+    });
+    ws['!freeze'] = { rows: R.first, cols: 5 }; ws['!repeatRows'] = `${R.section + 1}:${R.first}`;
+    return ws;
+  }
+  function guideSheet(X, wb, total = false) {
+    if (total) {
+      const help = makeSheet(X, wb, '使い方', [30, 30, 35], 16);
+      header(X, help, 2, 'テスト用Excelの使い方', '「テスト1」〜「テスト10」は、1枚が1つのテストです。使うシートだけに記入します。',
+        '1 シート上部の設定を記入　→　2 F列に合計点を入力　→　3 保存して取り込む',
+        '「使い方」「記入例」は取り込みません。点数を1つも入力していないシートも取り込みません。');
+      const lines = [
+        [5, '使い方の例', style.section],
+        [6, '5教科の実力テスト：テスト1〜5に、教科ごとに1枚ずつ記入します。', style.note],
+        [7, '9教科の定期テスト：テスト1〜9に、教科ごとに1枚ずつ記入します。', style.note],
+        [8, '同じ教科の単元テスト4回分：テスト1〜4に、テスト名と実施日を変えて記入します。', style.note],
+        [10, '各シートの書き方', style.section],
+        [11, '上の黄色い欄：教科・テスト名・実施日・満点は必須です。満点は初めから100です。種類・実施学年・単元名は必要に応じて記入します。', style.note],
+        [12, '14行目以降のF列「点数」に、生徒ごとの合計点を入力します。空欄＝未入力、0＝0点、欠＝欠席。灰色のA〜E列の名簿は変更しません。', style.note],
+        [14, '取り込み', style.section],
+        [15, '保存後、アプリの「記入後に取込」で選び、一覧を確認して取り込みます。誤りが1つでもあれば、どのシートも取り込みません。', style.note],
+        [16, 'シート名は変更・コピーしても構いません。このファイルには氏名が入ります。保存・共有は学校のルールに従ってください。', style.note],
+      ];
+      for (const [row, value, s] of lines) band(X, help, row, 0, 2, value, s, s === style.section ? 28 : 34);
+      return;
+    }
     const help = makeSheet(X, wb, '使い方', [30, 30, 35], 18);
     header(X, help, 2, 'テスト用Excelの使い方', '「テスト1」〜「テスト10」は、1枚が1つのテストです。使うシートだけに記入します。',
       '1 シート上部の設定を記入　→　2 配点・問題名と点数を入力　→　3 保存して取り込む',
@@ -299,7 +362,7 @@
       : [['', '', test.maxScore, '合計']];
     const kind = root.GD_IMPORT.testKinds[test.kind];
     return {
-      settings: { subject: test.subject, name: test.name, date: excelDate(test.date), kind: test.kind === 'unclassified' ? '' : kind || '', grade: test.gradeYear || '', series: test.series || '' },
+      settings: { subject: test.subject, name: test.name, date: excelDate(test.date), kind: test.kind === 'unclassified' ? '' : kind || '', grade: test.gradeYear || '', series: test.series || '', max: test.maxScore },
       questions,
       scores: students.map(s => {
         const rec = scoreOf(s.id);
@@ -310,12 +373,15 @@
     };
   }
   // The one test workbook. current: { test, scoreOf(studentId) } fills 「テスト1」 with that test and its scores.
-  function testTemplate(X, students, current = null) {
+  // format: 'total' (basic: one total score per pupil) or 'detailed' (分野・観点・配点 per question column).
+  function testTemplate(X, students, current = null, { format = 'detailed' } = {}) {
+    const total = format === 'total';
+    if (total && current && (current.test.questions || []).length) throw new Error('問題ごとに入力したテストは、合計点の形式では出力できません。');
     const wb = X.utils.book_new();
-    guideSheet(X, wb);
+    guideSheet(X, wb, total);
     const filled = current ? filledFromTest(current.test, students, current.scoreOf) : null;
-    for (let i = 1; i <= testSheetCount; i++) testSheet(X, wb, 'テスト' + i, students, { filled: i === 1 ? filled : null });
-    testSheet(X, wb, '記入例', exampleRoster(), { example: true, filled: exampleTest });
+    for (let i = 1; i <= testSheetCount; i++) testSheet(X, wb, 'テスト' + i, students, { filled: i === 1 ? filled : null, total });
+    testSheet(X, wb, '記入例', exampleRoster(), { example: true, filled: total ? exampleTotalTest : exampleTest, total });
     return wb;
   }
   function metricTemplate(X, students) {

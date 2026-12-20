@@ -208,8 +208,9 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
     assert.equal(tr.slice(R.first).filter(r => r[4]).length, 4);
     const laterId = tr[R.first][0];
     for (const [key, value] of Object.entries({ subject: '英語', name: '架空の追加テスト', grade: 2, date: '2026-05-20' })) setting(tr, key, value);
-    for (let c = 5; c < 9; c++) { tr[R.max][c] = 10; tr[R.header][c] = '問' + (c - 4); }
-    tr[R.first][5] = 4; tr[R.first][6] = 5; tr[R.first][7] = 6; tr[R.first][8] = 0;
+    // A new dataset starts in the basic mode: 満点 100 and one 「点数」 column (F) for the total score.
+    assert.deepEqual([tr[7][0], tr[7][1], tr[R.header][5]], ['満点 ＊', 100, '点数']);
+    tr[R.first][5] = 15;
     twb.Sheets[sheet] = XLSX.utils.aoa_to_sheet(tr);
     await upload('#testXlsxInput', twb);
     await page.waitForFunction(() => data.tests.length === 2);

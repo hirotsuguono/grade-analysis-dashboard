@@ -16242,7 +16242,8 @@ window.GRADE_DASHBOARD_SAMPLE = {
       "tier2": 60,
       "tier3": 40
     },
-    "adminPinHash": null
+    "adminPinHash": null,
+    "analysisMode": "basic"
   },
   "interventions": []
 };

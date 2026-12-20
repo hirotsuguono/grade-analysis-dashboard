@@ -40,7 +40,7 @@
       <a class="help-link" href="files/manual.html">使い方ガイド</a>
       <span class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></span>
       <button type="button" class="role-switch" id="roleBtn" role="switch" aria-checked="false" disabled title="クリックで管理者モードに切り替え"><span class="role-switch-label">管理者モード</span><span class="role-switch-track" aria-hidden="true"><span class="role-switch-thumb"></span></span><span class="role-switch-state" id="roleSwitchState" aria-hidden="true">オフ</span></button>
-      <button class="btn btn-ghost" id="settingsBtn" disabled hidden title="支援（RTI）のTier判定に使う得点率。概要・個人推移の比較にも反映されます">しきい値の設定</button>
+      <button class="btn btn-ghost" id="settingsBtn" disabled hidden title="分野・問題の詳しい分析を使うかどうかと、支援（RTI）のTier判定に使う得点率">設定</button>
       <button class="btn btn-ghost" id="backupBtn" disabled title="日付つきの控えをダウンロード">バックアップ</button>
       <button class="btn btn-ghost admin-only" id="rosterBtn" disabled>名簿管理</button>
       <button class="btn btn-ghost" id="startFirstHeader">新しく作成</button>
@@ -48,7 +48,7 @@
       <button class="btn btn-primary" id="saveBtn" disabled>保存 <kbd>Ctrl+S</kbd></button>
     </div>
     <div class="admin-banner" id="adminBanner" hidden>
-      <p><strong>管理者モード中</strong><span>名簿の編集や、テスト・指標・支援記録の削除、しきい値の設定ができます。作業が終わったら教員モードに戻してください。</span></p>
+      <p><strong>管理者モード中</strong><span>名簿の編集や、テスト・指標・支援記録の削除、設定（詳しい分析・しきい値）の変更ができます。作業が終わったら教員モードに戻してください。</span></p>
       <button type="button" class="btn btn-sm admin-banner-exit" id="adminExitBtn">教員モードに戻す</button>
     </div>
   </header>
@@ -131,7 +131,7 @@
       <button class="tab-btn" data-tab="trend">個人推移</button>
       <button class="tab-btn" data-tab="metrics">相関分析</button>
       <button class="tab-btn tab-btn-rti" data-tab="rti">支援（RTI）</button>
-      <button class="tab-btn" data-tab="analysis">分野・問題分析</button>
+      <button class="tab-btn" data-tab="analysis" data-detailed-only>分野・問題分析</button>
       <button class="tab-btn" data-tab="list">データ一覧</button>
       <button class="tab-btn" data-tab="survey">全国学力調査</button>
       <button class="tab-btn" data-tab="meeting">会議の記録</button>
@@ -204,7 +204,7 @@
           <h3>得点分布</h3>
           <div class="chart" id="histChart"></div>
         </div>
-        <div class="card">
+        <div class="card" id="ovDomainCard" data-detailed-only>
           <h3>分野別 平均得点率</h3>
           <div class="chart" id="ovDomainChart"></div>
         </div>
@@ -231,7 +231,7 @@
         <span class="toolbar-spacer"></span>
         <button class="btn btn-ghost" id="pasteHelpBtn">Excel貼り付けについて</button>
         <button class="btn btn-ghost" id="exportTemplateBtn">今のテストを Excel出力</button>
-        <button type="button" class="btn btn-ghost" id="editClassificationBtn">問題の分類を編集</button>
+        <button type="button" class="btn btn-ghost" id="editClassificationBtn" data-detailed-only>問題の分類を編集</button>
         <span class="btn-group" title="新しいテストをExcelでまとめて登録する場合はこちら">
           <span class="btn-group-label">新しいテストをExcelで登録</span>
           <button class="btn btn-ghost btn-sm" id="newTestTplBtn" title="1つのExcelに10テスト分のシートがあります。5教科・9教科や、実施日の違う単元テストもまとめて記入できます">① テスト用Excelを発行</button>
@@ -898,7 +898,7 @@
   <dialog id="adminDialog">
     <form class="dialog-form" id="adminForm">
       <h2>管理者モードに切り替えますか？</h2>
-      <p class="form-note" id="adminDialogNote">名簿管理・テストや指標の削除・支援記録の削除・しきい値の設定が使えるようになります。作業が終わったら、右上の「管理者モード」スイッチをオフにして教員モードに戻してください。</p>
+      <p class="form-note" id="adminDialogNote">名簿管理・テストや指標の削除・支援記録の削除・設定（詳しい分析・しきい値）の変更が使えるようになります。作業が終わったら、右上の「管理者モード」スイッチをオフにして教員モードに戻してください。</p>
       <p class="form-note admin-warn">管理者モードは誤操作防止のための切り替えで、ログインやアクセス制限ではありません。JSONを読める人は内容を確認できます。校内共用サーバーのアクセス権とバックアップは学校で管理してください。</p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="adminCancel">キャンセル</button>
@@ -910,7 +910,17 @@
   <!-- 設定ダイアログ（管理者） -->
   <dialog id="settingsDialog">
     <form class="dialog-form" id="settingsForm">
-      <h2>しきい値の設定（管理者）</h2>
+      <h2>設定（管理者）</h2>
+
+      <h4>点数の入力と分析</h4>
+      <fieldset class="mode-choice">
+        <legend class="sr-only">点数の入力と分析</legend>
+        <label class="check-inline"><input type="radio" name="setAnalysisMode" id="setModeBasic" value="basic"> 基本（合計点だけ）</label>
+        <label class="check-inline"><input type="radio" name="setAnalysisMode" id="setModeDetailed" value="detailed"> 詳しい分析も使う（分野・問題ごと）</label>
+      </fieldset>
+      <p class="form-note">基本：テストは「満点の何点か」だけを入力します。概要・個人推移・相関分析・支援（RTI）は合計点で分析します。<br>
+        詳しい分析：問題ごとの点数・分野・評価の観点を入力でき、「分野・問題分析」タブや分野別のグラフが使えます。分野を入れたテストだけが分析の対象です（合計点だけのテストと混ぜて使えます）。<br>
+        基本に戻しても、入力済みの分野・問題の点数は消えません（表示しないだけです）。このデータを開く全員に同じ表示になります。</p>
 
       <h4>RTI しきい値（得点率%）</h4>
       <div class="form-row form-row-2">
@@ -1110,6 +1120,9 @@
       </div>
       <p class="form-note">実施学年＝「何年生のときのテストか」。実施日を設定すると、後から過去のテストを追加しても時系列が正しく並びます。</p>
 
+      <p class="form-note" id="tfBasicNote" data-basic-only>合計点だけのテストを作ります。問題ごと・分野ごとに入力したいときは、管理者モードの「設定」で「詳しい分析も使う」を選びます。</p>
+
+      <div id="tfDetailed" data-detailed-only>
       <h4>分野
         <button type="button" class="btn btn-ghost btn-sm" id="tfAddDomain">＋ 追加</button>
         <button type="button" class="btn btn-ghost btn-sm" id="tfCopyPrev" title="同じ教科の直近テストから分野・問題・配点をそのまま写します">前回の構成をコピー</button>
@@ -1122,6 +1135,7 @@
       <div class="builder-rows" id="tfQuestions"></div>
 
       <p class="form-note">問題を登録すると、合計点・分野別点は問題の得点から自動計算されます。問題なし（合計点のみ）でも作成できます。</p>
+      </div>
 
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="tfCancel">キャンセル</button>

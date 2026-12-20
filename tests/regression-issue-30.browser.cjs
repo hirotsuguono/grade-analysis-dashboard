@@ -39,6 +39,17 @@ module.exports = async (page, original) => {
     assert.equal(await page.evaluate(() => data.students.length), 3);
     assert.equal(await page.evaluate(() => data.tests.length), 0);
     const ids = await page.evaluate(() => data.students.map(s => s.id));
+    // A new dataset starts in the basic mode: 満点 is an input (100) and column F is the only score column.
+    assert.equal(await page.evaluate(() => data.settings.analysisMode), 'basic');
+    const basic = (await workbookDownload('#prepareTestTemplateBtn')).getWorksheet('テスト1');
+    assert.equal(basic.getCell('A8').value, '満点 ＊'); assert.equal(basic.getCell('B8').value, 100);
+    assert.equal(basic.getCell('B8').fill.fgColor.argb, 'FFFFF5D6');
+    assert.equal(basic.getCell('F13').value, '点数');
+    assert.equal(basic.getCell('F14').fill.fgColor.argb, 'FFFFF5D6');
+    assert.equal(basic.getCell('F14').dataValidation.type, 'custom');
+    assert.equal(basic.views[0].topLeftCell, 'F14');
+    // The rest checks the detailed (分野・問題ごと) workbook.
+    await page.evaluate(() => { data.settings.analysisMode = 'detailed'; renderAll(); });
     const test = await workbookDownload('#prepareTestTemplateBtn');
     assert.deepEqual(test.worksheets.map(s => s.name), ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
     const scores = test.getWorksheet('テスト1');
