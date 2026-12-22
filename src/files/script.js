@@ -569,6 +569,7 @@ function validateDataset(parsed) {
   const settings = parsed.settings;
   if (settings?.adminPinHash != null && !validPinHash(settings.adminPinHash)) add('PINのハッシュ形式が不正です。');
   if (settings?.rti != null && !object(settings.rti)) add('RTI設定はオブジェクトにしてください。');
+  if (settings?.analysisMode != null && !ANALYSIS_MODES.includes(settings.analysisMode)) add('settings.analysisMode は basic か detailed にしてください。');
   if (settings != null && (typeof settings !== 'object' || Array.isArray(settings))) add('settings はオブジェクトである必要があります。');
   if (settings?.rti != null) {
     const { tier2, tier3 } = settings.rti;
@@ -757,6 +758,8 @@ function applyJsonText(text, name, handle) {
     // 移行（V2 / version 3）：設定と支援記録
     if (!parsed.settings || typeof parsed.settings !== 'object') { parsed.settings = {}; migrated = true; }
     if (!parsed.settings.rti) { parsed.settings.rti = { tier2: 60, tier3: 40 }; migrated = true; }
+    // 分析モードがないデータ：分野・問題を入れたテストがあれば詳しい分析、なければ基本（合計点だけ）で開く
+    if (!parsed.settings.analysisMode) parsed.settings.analysisMode = inferAnalysisMode(parsed);
     // 管理者PINは廃止。旧版のJSONに残るPINは使わず、次回保存時にnullとして書き出す
     if (parsed.settings.adminPinHash === undefined) migrated = true;
     parsed.settings.adminPinHash = null;
@@ -1004,8 +1007,26 @@ function fillTrendSubjectSelect() {
   $('trendSubject').value = ui.trendSubject;
 }
 
+/* ========== 分析モード（基本＝合計点だけ／詳しい分析＝分野・問題ごと） ========== */
+const ANALYSIS_MODES = ['basic', 'detailed'];
+const hasDetailedStructure = (t) => !!(t && ((t.questions && t.questions.length) || (t.domains && t.domains.length)));
+function inferAnalysisMode(dataset) {
+  return (dataset.tests || []).some(hasDetailedStructure) ? 'detailed' : 'basic';
+}
+function isDetailedMode() {
+  return data?.settings?.analysisMode === 'detailed';
+}
+// 印（data-detailed-only / data-basic-only）のついた要素は CSS で出し分ける。
+// 基本モードで「分野・問題分析」タブを開いていたら概要へ移る。
+function applyAnalysisMode() {
+  const detailed = isDetailedMode();
+  document.body.classList.toggle('mode-basic', !detailed);
+  if (!detailed && ui.tab === 'analysis') document.querySelector('.tab-btn[data-tab="overview"]')?.click();
+}
+
 /* ========== 描画：全体 ========== */
 function renderAll() {
+  applyAnalysisMode();
   window.GD_SURVEY_UI?.contextChanged();
   fillClassSelect($('ovClass'), ui.ovClass);
   fillSubjectSelect($('ovSubject'), ui.ovSubject);
@@ -1278,7 +1299,7 @@ function renderOverview() {
      <div class="kpi-value">${esc(k.value)}<small>${esc(k.unit)}</small></div>${k.extra || ''}</div>`).join('');
 
   renderHistogram(test, totals);
-  renderDomainBar('ovDomainChart', test, students);
+  if (isDetailedMode()) renderDomainBar('ovDomainChart', test, students);
   renderOverviewTrend();
 }
 
@@ -1435,8 +1456,10 @@ function renderInput() {
   }
 
   const students = studentsOf(ui.inClass);
-  const qs = test.questions || [];
-  const hasQ = qs.length > 0;
+  // 基本モードでは、問題ごとに入力したテストの問題列を隠し、合計を表示だけする（点数は消さない）
+  const hideQuestions = !isDetailedMode() && (test.questions || []).length > 0;
+  const qs = hideQuestions ? [] : test.questions || [];
+  const hasQ = hideQuestions || qs.length > 0;
 
   let html = '<table class="score-table"><thead><tr>';
   html += '<th>No.</th><th style="text-align:left">氏名</th><th>クラス</th>';
@@ -1444,7 +1467,7 @@ function renderInput() {
     html += `<th>${esc(q.label)}<span class="th-max">/${q.max}</span></th>`;
   }
   html += hasQ
-    ? `<th>合計<span class="th-max">/${test.maxScore}</span></th>`
+    ? `<th>合計<span class="th-max">/${test.maxScore}${hideQuestions ? '（問題ごとに入力済み）' : ''}</span></th>`
     : `<th>合計<span class="th-max">/${test.maxScore}（直接入力）</span></th>`;
   html += '<th>得点率</th><th>欠席</th></tr></thead><tbody>';
 
@@ -1480,6 +1503,9 @@ function renderInput() {
   });
   html += '</tbody></table>';
   if (!students.length) html = '<div class="table-empty">生徒がいません。</div>';
+  if (hideQuestions && students.length) {
+    html = `<p class="input-mode-note">このテストは問題ごとに入力されています。点数を直すときは、管理者モードの「設定」で「詳しい分析も使う」を選んでください。</p>` + html;
+  }
   wrap.innerHTML = html;
 
   renderInputStatus(test, students);
@@ -2188,7 +2214,7 @@ function renderTrendChart() {
 // 1名選択時のみ：分野別得点率の推移（教科別のみ。5教科合計では非表示）
 function renderTrendDomainChart() {
   const card = $('trendDomainCard');
-  if (ui.trendSelected.size !== 1 || ui.trendSubject === SUM_KEY) {
+  if (!isDetailedMode() || ui.trendSelected.size !== 1 || ui.trendSubject === SUM_KEY) {
     card.hidden = true;
     return;
   }
@@ -3235,6 +3261,7 @@ function openSettingsDialog() {
   if (!requireAdmin()) return;
   $('setTier3').value = data.settings.rti.tier3;
   $('setTier2').value = data.settings.rti.tier2;
+  $(isDetailedMode() ? 'setModeDetailed' : 'setModeBasic').checked = true;
   $('settingsDialog').showModal();
 }
 
@@ -3246,10 +3273,22 @@ function submitSettingsDialog(e) {
     showMessage('しきい値は「Tier 3 ＜ Tier 2」（例：40 と 60）になるように入力してください。');
     return;
   }
+  const mode = $('setModeDetailed').checked ? 'detailed' : 'basic';
+  const modeChanged = mode !== data.settings.analysisMode;
   data.settings.rti.tier3 = t3;
   data.settings.rti.tier2 = t2;
+  data.settings.analysisMode = mode;
   markDirty();
   $('settingsDialog').close();
+  if (modeChanged) {
+    renderAll();
+    resizeCharts();
+    showNotice(mode === 'detailed'
+      ? '詳しい分析を使えるようにしました。「分野・問題分析」タブ、分野別のグラフ、問題ごとの入力が表示されます。右上の「保存」を押すと、このデータを開く全員に同じ表示になります。'
+      : '基本（合計点だけ）にしました。分野・問題ごとの表示を隠します。入力済みの点数は消えていません。右上の「保存」を押すと、このデータを開く全員に同じ表示になります。',
+      { title: '設定を変更しました' });
+    return;
+  }
   if (ui.tab === 'rti') renderRti();
   else if (ui.tab === 'overview') renderOverview();
   else if (ui.tab === 'trend') renderTrendComparison();
@@ -4037,8 +4076,10 @@ async function exportTemplate() {
   const cls = ui.inClass === 'all' ? '全クラス' : ui.inClass;
   const safe = `${test.name}_${cls}`.replace(/[\\/:*?"<>|]/g, '_');
   try {
-    const wb = window.GD_EXCEL.testTemplate(XLSX, students, { test, scoreOf: (id) => getScore(id, test.id) });
-    await window.GD_EXCEL.download(wb, `${safe}_入力用.xlsx`);
+    // 合計点だけのテストは、基本モードなら合計点版で出す。問題ごとのテストと詳しい分析モードは詳しい版。
+    const format = isDetailedMode() || hasDetailedStructure(test) ? 'detailed' : 'total';
+    const wb = window.GD_EXCEL.testTemplate(XLSX, students, { test, scoreOf: (id) => getScore(id, test.id) }, { format });
+    await window.GD_EXCEL.download(wb, format === 'detailed' ? `${safe}_詳しい分析_入力用.xlsx` : `${safe}_入力用.xlsx`);
   } catch (error) {
     alert('Excelを出力できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
@@ -4149,8 +4190,14 @@ function renderChiSquare(points, x, y) {
 async function issueNewTestTemplate() {
   if (typeof XLSX === 'undefined' || !window.GD_EXCEL) { alert('Excel出力用のファイルが不足しています。配布ZIPを展開し直してください。'); return; }
   try {
-    const wb = window.GD_EXCEL.testTemplate(XLSX, sortedStudents());
-    await window.GD_EXCEL.download(wb, 'テスト取込テンプレート.xlsx');
+    const detailed = isDetailedMode();
+    const wb = window.GD_EXCEL.testTemplate(XLSX, sortedStudents(), null, { format: detailed ? 'detailed' : 'total' });
+    // 詳しい分析の形は、合計点版と見分けられるようファイル名を変える。
+    await window.GD_EXCEL.download(wb, detailed ? 'テスト取込テンプレート_詳しい分析用.xlsx' : 'テスト取込テンプレート.xlsx');
+    if (!detailed) {
+      showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と満点（初めは100点）を入力します。種類・実施学年・単元名は必要に応じて入力します。\n3) F列の「点数」に、生徒ごとの合計点を入力します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点、欠席は「欠」です。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
+      return;
+    }
     showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と、種類・実施学年・単元名を入力します。\n3) 10行目に分野、11行目に評価の観点、12行目に配点、13行目に問題名、14行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
@@ -4180,6 +4227,7 @@ function buildTestImport(rows, layout, { id }) {
   if (!subject) return { error: '上の設定欄の「教科」（B5）を入力してください。' };
   if (!name) return { error: '上の設定欄の「テスト名」（E5）を入力してください。' };
   if (String(metadata['実施日'] ?? '').trim() === '') return { error: '上の設定欄の「実施日」（B6）を入力してください。' };
+  if (layout.format === 'total') return buildTotalTestImport(rows, layout, { id, name, subject });
 
   const header = rows[headerIdx] || [];
   const qCols = [];
@@ -4217,15 +4265,9 @@ function buildTestImport(rows, layout, { id }) {
   }));
   // 満点 is always the sum of the 配点 row; the cached formula result in the workbook is not trusted.
   const maxScore = qCols.reduce((a, q) => a + q.max, 0);
-  const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
-  if (!kind) { return { error: 'テスト種類は単元テスト・定期テスト・実力テスト・その他・未分類から選んでください。' }; }
-  const test = { id, name, subject, maxScore, domains, questions, kind, series: String(metadata['比較系列'] ?? '').trim() };
-  const gradeText = String(metadata['実施学年'] ?? '').trim();
-  if (gradeText && !/^[123]$/.test(gradeText)) { return { error: '実施学年は1〜3の整数、または空欄にしてください。' }; }
-  if (gradeText) test.gradeYear = Number(gradeText);
-  const date = normalizeDateValue(metadata['実施日']);
-  if (!date) return { error: '実施日は 2026/09/26 のような実在する日付で入力してください。' };
-  test.date = date;
+  const base = importedTestBase(metadata, { id, name, subject, maxScore, domains, questions });
+  if (base.error) return base;
+  const { test } = base;
 
   const resolved = window.GD_IMPORT.matchedRows(rows, headerIdx, data.students, qCols.map((q) => q.c), identityColumns);
   if (resolved.errors.length) { return { error: '取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n') }; }
@@ -4261,6 +4303,59 @@ function buildTestImport(rows, layout, { id }) {
   if (invalidScores.length) {
     return { error:
       `数字以外・配点の範囲外・欠席との混在が ${invalidScores.length}件あります。取込は反映していません。Excelを修正してください。\n\n` +
+      invalidScores.slice(0, 8).join('\n') + (invalidScores.length > 8 ? '\nほか' : ''),
+    };
+  }
+  return { test, scores: newScores, absentCount };
+}
+
+// Kind, series, grade and date shared by both sheet forms. Returns { test } or { error }.
+function importedTestBase(metadata, fields) {
+  const kind = window.GD_IMPORT.parseTestKind(metadata['テスト種類']);
+  if (!kind) { return { error: 'テスト種類は単元テスト・定期テスト・実力テスト・その他・未分類から選んでください。' }; }
+  const test = { ...fields, kind, series: String(metadata['比較系列'] ?? '').trim() };
+  const gradeText = String(metadata['実施学年'] ?? '').trim();
+  if (gradeText && !/^[123]$/.test(gradeText)) { return { error: '実施学年は1〜3の整数、または空欄にしてください。' }; }
+  if (gradeText) test.gradeYear = Number(gradeText);
+  const date = normalizeDateValue(metadata['実施日']);
+  if (!date) return { error: '実施日は 2026/09/26 のような実在する日付で入力してください。' };
+  test.date = date;
+  return { test };
+}
+
+// The basic (合計点) sheet: 満点 in B8 and one 「点数」 column F. The test has no questions or domains.
+function buildTotalTestImport(rows, layout, { id, name, subject }) {
+  const { metadata, headerIdx, scoreStart, identityColumns } = layout;
+  const maxText = String(metadata['満点入力'] ?? '').trim();
+  const maxScore = Number(maxText);
+  if (!maxText || !Number.isFinite(maxScore) || maxScore <= 0) return { error: '上の設定欄の「満点」（B8）は0より大きい数字で入力してください。' };
+  const extraAt = rows.slice(headerIdx + 1).findIndex(r => r.slice(scoreStart + 1).some(v => String(v ?? '').trim() !== ''));
+  if (extraAt >= 0) return { error: `${headerIdx + 2 + extraAt}行目で、G列より右に入力があります。合計点の形式では、F列の「点数」だけに入力してください。` };
+  const base = importedTestBase(metadata, { id, name, subject, maxScore, domains: [], questions: [] });
+  if (base.error) return base;
+  const { test } = base;
+
+  const resolved = window.GD_IMPORT.matchedRows(rows, headerIdx, data.students, [scoreStart], identityColumns);
+  if (resolved.errors.length) { return { error: '取込は反映していません。Excelを修正してください。\n\n' + resolved.errors.slice(0, 8).join('\n') }; }
+  const invalidScores = [], newScores = [];
+  let absentCount = 0;
+  for (const { row, student: stu, rowNumber } of resolved.matched) {
+    const sv = String(row[scoreStart] ?? '').trim();
+    if (sv === '') continue;
+    const rec = { studentId: stu.id, testId: test.id, total: null, domains: {}, questions: {} };
+    if (sv === '欠') {
+      rec.absent = true;
+      absentCount++;
+    } else {
+      const parsed = parseBoundedNumber(sv, maxScore);
+      if (!parsed.valid) { invalidScores.push(`${rowNumber}行目（${sv}／${maxScore}点）`); continue; }
+      rec.total = parsed.value;
+    }
+    newScores.push(rec);
+  }
+  if (invalidScores.length) {
+    return { error:
+      `数字以外・満点の範囲外が ${invalidScores.length}件あります。取込は反映していません。Excelを修正してください。\n\n` +
       invalidScores.slice(0, 8).join('\n') + (invalidScores.length > 8 ? '\nほか' : ''),
     };
   }
@@ -4304,11 +4399,13 @@ async function importTestTemplate(file) {
   const kindLabel = (kind) => window.GD_IMPORT.testKinds[kind] || '未分類';
   const lines = built.map(({ sheet, test, scores, absentCount }) =>
     `・${sheet}：${test.subject}「${test.name}」 ${test.date} ／ ${kindLabel(test.kind)}${test.gradeYear ? `・${test.gradeYear}年時` : ''}\n` +
-    `　　${test.maxScore}点満点・${test.questions.length}問 ／ 点数のある生徒 ${scores.length - absentCount}名${absentCount ? `・欠席 ${absentCount}名` : ''}`);
+    `　　${test.maxScore}点満点・${test.questions.length ? `${test.questions.length}問` : '合計点のみ'} ／ 点数のある生徒 ${scores.length - absentCount}名${absentCount ? `・欠席 ${absentCount}名` : ''}`);
   const ok = await askConfirm(
     `${built.length}件のテストを取り込みますか？\n\n` + lines.join('\n') + '\n' +
     (settingsOnly.length ? `\n${settingsOnly.join('・')}：点数がないため取り込みません\n` : '') +
-    '\n空欄は未入力のままです。既存テストの点数は変更しません。', { title: 'テストを取り込みますか？', okLabel: '取り込む' });
+    '\n空欄は未入力のままです。既存テストの点数は変更しません。' +
+    (!isDetailedMode() && built.some(({ test }) => test.questions.length) ? '\n問題ごとの点数も取り込みます。今は基本（合計点だけ）の表示なので、分野・問題ごとの分析は「設定」で「詳しい分析も使う」を選ぶと見られます。' : ''),
+    { title: 'テストを取り込みますか？', okLabel: '取り込む' });
   if (!ok || importDataChanged(token)) return;
 
   for (const { test, scores } of built) {

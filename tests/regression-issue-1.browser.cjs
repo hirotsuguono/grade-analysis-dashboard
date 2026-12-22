@@ -28,10 +28,12 @@ module.exports = async function checkStartupRecovery(page) {
     assert.ok(await healthy.locator('#startupHelp').isHidden());
     await healthy.locator('#demoBtn').click();
     assert.equal(await healthy.evaluate(() => data.students.length), 60);
-    for (const name of ['input', 'trend', 'analysis', 'metrics', 'rti', 'list', 'overview']) {
+    for (const name of ['input', 'trend', 'metrics', 'rti', 'list', 'overview']) {
       await healthy.locator(`[data-tab="${name}"]`).click();
       assert.ok(await healthy.locator('#panel-' + name).isVisible());
     }
+    // The sample opens in the basic (合計点だけ) mode, so the 分野・問題分析 tab is hidden.
+    assert.ok(await healthy.locator('[data-tab="analysis"]').isHidden());
     await healthy.locator('[data-tab="overview"]').focus();
     await healthy.keyboard.press('ArrowRight');
     assert.equal(await healthy.locator('[data-tab="input"]').getAttribute('aria-selected'), 'true');

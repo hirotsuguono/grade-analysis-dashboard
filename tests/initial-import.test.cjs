@@ -176,6 +176,7 @@ test('split-grade roster flows into test Excel, history matching and JSON save/r
     markDirty = () => {}; renderAll = () => {};
     globalThis.api = { load(v) {data = v; rebuildIndex();}, current() {return data;}, issueNewTestTemplate, importTestTemplate, validateDataset, gradeOf };
   `, context);
+  data.settings.analysisMode = 'detailed';
   context.api.load(data); context.api.issueNewTestTemplate();
   const wb = downloads[0], rows = XLSX.utils.sheet_to_json(wb.Sheets['テスト1'], {header:1, defval:''});
   assert.deepEqual(rows[R.first].slice(0, 5), [data.students[0].id, '1', '1', '1', '架空 同名']);

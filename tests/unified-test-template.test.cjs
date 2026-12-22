@@ -262,7 +262,7 @@ test('「今のテストを Excel出力」は同じ形式のテスト1に設定�
   h.api.setUI({ inTest: original.id, inClass: 'all' });
   await h.api.exportTemplate();
   assert.equal(h.downloads.length, 1, h.alerts.join('\n'));
-  assert.equal(h.downloads[0].name, '架空の出力テスト_全クラス_入力用.xlsx');
+  assert.equal(h.downloads[0].name, '架空の出力テスト_全クラス_詳しい分析_入力用.xlsx');
   const out = h.downloads[0].wb;
   assert.deepEqual(plain(out.SheetNames), ['使い方', ...SHEETS, '記入例']);
   const sheet = out.Sheets['テスト1'];

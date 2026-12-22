@@ -10,7 +10,10 @@ const app = path.resolve(process.env.DASHBOARD_ROOT || path.join(__dirname, '..'
 const output = path.resolve(process.env.QA_OUTPUT || path.join(__dirname, '..', 'test-results'));
 const baseline = false;
 const transport = 'file';
-const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'files', 'sample-data.json'), 'utf8'));
+const sample = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'files', 'sample-data.json'), 'utf8'));
+// The sample opens in the basic mode; these checks also cover the 分野・問題 screens, so they use the detailed mode.
+// regression-basic-mode.browser.cjs covers the basic mode.
+const fixture = { ...sample, settings: { ...sample.settings, analysisMode: 'detailed' } };
 const STUDENTS = fixture.students.length;
 const firstClass = fixture.students[0].className;
 const scaleMetric = fixture.metrics.find(m => m.type === 'scale');
@@ -383,7 +386,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|basic-mode|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }

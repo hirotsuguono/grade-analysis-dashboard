@@ -2461,3 +2461,11 @@ body.meeting-memo-open .app-main { padding-bottom: calc(var(--meeting-memo-offse
   .meeting-print section { break-inside: auto; }
   .meeting-print h2 { break-after: avoid; }
 }
+
+/* 基本（合計点だけ）／詳しい分析 の切り替え。印のついた要素を出し分ける */
+body.mode-basic [data-detailed-only],
+body:not(.mode-basic) [data-basic-only] { display: none !important; }
+.mode-choice { border: 0; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+body.mode-basic .card-grid.two-col:has(> [data-detailed-only]) { grid-template-columns: 1fr; }
+.dialog-form .mode-choice label { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 0; color: var(--text); font-size: 14px; }
+.input-mode-note { font-size: 13px; color: #536276; margin: 0 0 10px; }

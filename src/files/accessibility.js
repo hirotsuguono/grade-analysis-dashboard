@@ -62,7 +62,7 @@ window.updateChartData = (el, option) => {
 };
 
 const tabs = [...document.querySelectorAll('.tab-btn')];
-tabs.forEach((tab, index) => {
+tabs.forEach((tab) => {
   tab.id = 'tab-' + tab.dataset.tab;
   tab.setAttribute('role', 'tab');
   tab.setAttribute('aria-controls', 'panel-' + tab.dataset.tab);
@@ -71,10 +71,13 @@ tabs.forEach((tab, index) => {
   panel.setAttribute('aria-labelledby', tab.id);
   tab.addEventListener('keydown', event => {
     const direction = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    // 基本モードで隠れているタブ（分野・問題分析）は飛ばす
+    const shown = tabs.filter(t => t.getClientRects().length > 0);
+    const at = shown.indexOf(tab);
     let target;
-    if (direction) target = tabs[(index + direction + tabs.length) % tabs.length];
-    if (event.key === 'Home') target = tabs[0];
-    if (event.key === 'End') target = tabs.at(-1);
+    if (direction) target = shown[(at + direction + shown.length) % shown.length];
+    if (event.key === 'Home') target = shown[0];
+    if (event.key === 'End') target = shown.at(-1);
     if (!target) return;
     event.preventDefault();
     target.click();

@@ -130,7 +130,7 @@
      Settings sit at the top of each sheet (a label cell with its value in the next cell to the right),
      then 分野名・評価の観点・配点 rows, the roster header with question names, and one row per pupil. */
   const settingLabels = { '教科': '教科', 'テスト名': 'テスト名', '実施日': '実施日', 'テストの種類': 'テスト種類',
-    '実施学年': '実施学年', '単元名・試験シリーズ': '比較系列', '満点(自動)': '満点' };
+    '実施学年': '実施学年', '単元名・試験シリーズ': '比較系列', '満点(自動)': '満点', '満点': '満点入力' };
   const settingKey = (v) => typeof v === 'string' ? settingLabels[text(v).normalize('NFKC').replace(/\s*\*$/, '')] : undefined;
   const isGuideSheet = (name) => /(記入例|使い方|書き方|説明)/.test(name);
   const rosterHeaders = (rows) => rows.reduce((list, r, i) => (splitRosterHeader(r) ? list.concat(i) : list), []);
@@ -143,21 +143,25 @@
     const headers = rosterHeaders(rows);
     if (headers.length !== 1) return { errors: ['名簿の見出し行（生徒ID・学年・クラス・出席番号・氏名）が見つからない、または複数あります。アプリが発行したテスト用Excelを使ってください。'] };
     const headerIdx = headers[0];
-    if (headerIdx < 4 || text(rows[headerIdx - 2]?.[0]) !== '2 評価の観点 →') {
-      return { errors: ['分野名・評価の観点・配点の行が見つかりません。A列の案内（1 分野名 →、2 評価の観点 →、3 配点 →）を残してください。'] };
-    }
+    const detailed = headerIdx >= 4 && text(rows[headerIdx - 2]?.[0]) === '2 評価の観点 →';
     const metadata = {}, errors = [];
-    rows.slice(0, headerIdx - 3).forEach(r => r.forEach((v, c) => {
+    // The basic (合計点) form has no 分野・観点・配点 rows; its 「満点 ＊」 input marks it.
+    rows.slice(0, detailed ? headerIdx - 3 : headerIdx).forEach(r => r.forEach((v, c) => {
       const key = settingKey(v);
       if (!key) return;
       if (Object.hasOwn(metadata, key)) errors.push('「' + text(v).replace(/\s*[＊*]$/, '') + '」の設定が重複しています。');
       metadata[key] = r[c + 1] ?? '';
     }));
+    if (!detailed && !Object.hasOwn(metadata, '満点入力')) {
+      return { errors: ['分野名・評価の観点・配点の行、または「満点」の設定欄が見つかりません。アプリが発行したテスト用Excelを使い、A列の案内や設定欄を消さないでください。'] };
+    }
     if (!Object.hasOwn(metadata, '教科') || !Object.hasOwn(metadata, 'テスト名') || !Object.hasOwn(metadata, '実施日')) {
       errors.push('設定欄（教科・テスト名・実施日）の見出しが見つかりません。新しいテスト用Excelを発行し直してください。');
     }
-    return { errors, metadata, headerIdx, scoreStart: 5, domainRow: headerIdx - 3, perspectiveRow: headerIdx - 2, maxRow: headerIdx - 1,
-      identityColumns: { id: 0, grade: 1, className: 2, number: 3, name: 4 } };
+    const identityColumns = { id: 0, grade: 1, className: 2, number: 3, name: 4 };
+    if (!detailed) return { errors, format: 'total', metadata, headerIdx, scoreStart: 5, identityColumns };
+    return { errors, format: 'detailed', metadata, headerIdx, scoreStart: 5, domainRow: headerIdx - 3, perspectiveRow: headerIdx - 2, maxRow: headerIdx - 1,
+      identityColumns };
   }
   // True when a test sheet has any score or 欠 in a pupil row (rows after the roster header).
   function hasScoreEntries(rows, layout) {
@@ -165,8 +169,9 @@
   }
   // True when settings (other than the automatic 満点) or question columns were filled in.
   function hasTestEntries(rows, layout) {
-    return Object.entries(layout.metadata).some(([key, v]) => key !== '満点' && text(v) !== '')
-      || [layout.domainRow, layout.perspectiveRow, layout.maxRow, layout.headerIdx].some(i => (rows[i] || []).slice(layout.scoreStart).some(v => text(v) !== ''));
+    return Object.entries(layout.metadata).some(([key, v]) => key !== '満点' && key !== '満点入力' && text(v) !== '')
+      || (layout.format === 'total' ? [] : [layout.domainRow, layout.perspectiveRow, layout.maxRow, layout.headerIdx])
+        .some(i => (rows[i] || []).slice(layout.scoreStart).some(v => text(v) !== ''));
   }
   // Every test sheet of the workbook, in tab order. Old one-test / five-subject workbooks are not read.
   function testSheets(wb, X) {

@@ -45,7 +45,7 @@ function fictionalDataset(points = [100, 0]) {
   };
   return { version: 3, students, tests: [test], scores: students.map((s, i) => ({
     studentId: s.id, testId: test.id, total: points[i], domains: { d1: points[i] }, questions: { q1: points[i] },
-  })), metrics: [], interventions: [] };
+  })), metrics: [], interventions: [], settings: { analysisMode: 'detailed' } };
 }
 
 function rates(h) {

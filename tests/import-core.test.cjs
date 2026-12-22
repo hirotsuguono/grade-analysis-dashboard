@@ -156,9 +156,9 @@ test('new template IDs round-trip after class reassignment using recognized hist
   assert.equal(d.scores.length, 1); assert.equal(d.scores[0].studentId, 's1');
 });
 test('test template puts settings above the five roster columns and expandable scores on every test sheet', async () => {
-  const h = harness(); h.api.setData(dataset()); await h.api.issueNewTestTemplate();
+  const h = harness(), d = dataset(); d.settings = { ...d.settings, analysisMode: 'detailed' }; h.api.setData(d); await h.api.issueNewTestTemplate();
   const wb = h.downloads[0].wb;
-  assert.equal(h.downloads[0].name, 'テスト取込テンプレート.xlsx');
+  assert.equal(h.downloads[0].name, 'テスト取込テンプレート_詳しい分析用.xlsx');
   assert.deepEqual(wb.SheetNames, ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);
   for (const name of wb.SheetNames.slice(1, 11)) {
     const rows = xlsx.utils.sheet_to_json(wb.Sheets[name], {header:1,defval:''});
@@ -192,7 +192,7 @@ test('test kinds and series round-trip through Excel; invalid kinds abort the wo
   assert.equal(JSON.stringify(d),before);
 });
 test('entire question-column insertions and additions never move settings or IDs', async () => {
-  const h = harness(), d = dataset(); h.api.setData(d); await h.api.issueNewTestTemplate();
+  const h = harness(), d = dataset(); d.settings = { ...d.settings, analysisMode: 'detailed' }; h.api.setData(d); await h.api.issueNewTestTemplate();
   const rows = issuedRows(h.downloads[0].wb, { subject: '英語', name: '架空列追加', grade: 2, date: '2026-06-10' });
   // Insert a whole Excel column at G, then append enough questions to extend beyond J.
   rows.forEach(r => { while (r.length < 6) r.push(''); r.splice(6, 0, ''); });

@@ -21,7 +21,7 @@ module.exports = async (page, original) => {
     assert.equal(await page.locator('#prepareBatchTestTemplateBtn').count(), 0);
     assert.equal(await page.locator('#newBatchTestTplBtn').count(), 0);
     const fromStart = await workbookDownload('#prepareTestTemplateBtn');
-    assert.equal(fromStart.name, 'テスト取込テンプレート.xlsx');
+    assert.equal(fromStart.name, 'テスト取込テンプレート_詳しい分析用.xlsx');
     assert.equal(await page.locator('#panel-input').isVisible(), true);
     const { wb } = await workbookDownload('#newTestTplBtn');
     assert.deepEqual(wb.worksheets.map(s => s.name), ['使い方', ...Array.from({ length: 10 }, (_, i) => 'テスト' + (i + 1)), '記入例']);

@@ -61,6 +61,6 @@ module.exports = async (page, original) => {
     // Empty active rosters must render normally while retaining the graduated pupils' records.
     const last=JSON.parse(JSON.stringify(fixture));last.students=last.students.filter(s=>s.id.startsWith('p3'));last.scores=last.scores.filter(r=>r.studentId.startsWith('p3'));for(const m of last.metrics)m.values=Object.fromEntries(Object.entries(m.values).filter(([id])=>id.startsWith('p3')));
     await load(last);await open();await configure();const finalBook=await issue();await upload(finalBook);await backup();await page.locator('#reassignApplyBtn').click();assert.equal(await page.evaluate(()=>activeStudents().length),0);assert.equal(await page.locator('#rosterTableWrap tbody tr').count(),0);await page.locator('#rosterCloseBtn').click();
-    for(const tab of['overview','input','trend','analysis','metrics','rti','list']){await page.locator(`[data-tab="${tab}"]`).click();assert.equal(await page.locator('#panel-'+tab).isVisible(),true);}
+    for(const tab of['overview','input','trend','analysis','metrics','rti','list']){if(tab==='analysis'&&await page.locator('[data-tab="analysis"]').isHidden())continue;await page.locator(`[data-tab="${tab}"]`).click();assert.equal(await page.locator('#panel-'+tab).isVisible(),true);}
   } finally { await load(original); }
 };
