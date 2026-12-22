@@ -130,6 +130,26 @@
   byId('prepareMetricImportBtn').onclick = () => { if (data) { selectTab('metrics'); byId('metricXlsxInput').click(); } };
   byId('prepareAnalyzeBtn').onclick = () => { if (data) selectTab(data.tests.length ? 'overview' : 'metrics'); };
 
+  // 準備欄の折りたたみ。テストもアンケートもないデータは手順を見せるため開き、それ以外は前回の選択（なければたたむ）に従う。
+  const PREPARE_KEY = 'grade-dashboard-prepare-panel';
+  function setPrepareOpen(open) {
+    byId('prepareBody').hidden = !open;
+    document.querySelector('.prepare-panel').classList.toggle('is-collapsed', !open);
+    byId('prepareToggleBtn').setAttribute('aria-expanded', String(open));
+    byId('prepareToggleBtn').textContent = open ? 'たたむ' : '準備の操作を開く';
+  }
+  byId('prepareToggleBtn').onclick = () => {
+    const open = byId('prepareBody').hidden;
+    setPrepareOpen(open);
+    try { localStorage.setItem(PREPARE_KEY, open ? 'open' : 'closed'); } catch (_) { /* Storage is optional. */ }
+  };
+  // データを開いたときだけ決める。取込などの作業中に勝手に閉じない。
+  window.GD_PREPARE = { loaded() {
+    let saved = null;
+    try { saved = localStorage.getItem(PREPARE_KEY); } catch (_) { /* Storage is optional. */ }
+    setPrepareOpen((!data.tests.length && !data.metrics.length) || saved === 'open');
+  } };
+
   function updatePrepare() {
     if (!data) return;
     const count = data.students.length;
