@@ -6,6 +6,7 @@ const ExcelJS = require('../src/files/vendor/exceljs.min.js');
 const { download: downloadJson } = require('./issues-24-28-browser-helpers.cjs');
 module.exports = async (page, original) => {
   async function workbookDownload(button) {
+    if (button.startsWith('#prepare') && await page.locator('#prepareBody').isHidden()) await page.locator('#prepareToggleBtn').click();
     const event = page.waitForEvent('download');
     await page.locator(button).click();
     const download = await event, chunks = [];

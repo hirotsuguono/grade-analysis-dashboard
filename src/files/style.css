@@ -2097,7 +2097,10 @@ input[type=checkbox] { width: 20px; height:20px; accent-color: #2458a6; }
 .prepare-steps li { border:1px solid #dce2eb; border-radius:6px; padding:7px 12px; color:#536276; }
 .prepare-steps li.is-complete { color:#234e43; background:#eef8f3; border-color:#8cac9c; }
 .prepare-steps li.is-current { color:#183f7b; background:#eef4ff; border-color:#2458a6; font-weight:700; }
-#prepareStatus { font-size:14px; margin:12px 0; }
+#prepareStatus { font-size:14px; margin:0; }
+.prepare-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; }
+.prepare-head .btn { margin-left:auto; }
+.prepare-panel.is-collapsed { padding-top:10px; padding-bottom:10px; }
 .prepare-hint { font-size:12px; color:#536276; margin:12px 0 0; }
 @media(max-width:900px) { .start-grid { grid-template-columns:1fr; } .start-card { padding:22px; } .start-card .btn-lg { width:auto; align-self:flex-start; min-width:210px; } }
 @media(max-width:560px) { .empty-state { padding:28px 16px; } .start-intro .welcome-intro br { display:none; } .prepare-panel { padding:14px; } .prepare-actions .btn { width:100%; } .setup-actions .btn { width:100%; } }

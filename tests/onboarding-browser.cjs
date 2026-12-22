@@ -162,6 +162,8 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
     assert.ok(!first.scores.some(r => r.studentId === first.students[2].id));
     assert.ok(first.scores.find(r => r.studentId === first.students[3].id).absent);
     check('従来の初回名簿と合計点の読込・空欄/0点/欠席の区別');
+    // テストのあるデータを開くと準備欄はたたまれている。
+    await page.locator('#prepareToggleBtn').click();
     const metricPath = await download('#prepareMetricTemplateBtn');
     let wb = XLSX.read(fs.readFileSync(metricPath), { type: 'buffer' });
     let mr = rowsOf(wb, '指標');
