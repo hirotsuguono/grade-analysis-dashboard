@@ -284,7 +284,7 @@
         const cell = sheet.getCell(descriptor.row, descriptor.col);
         if (typeof descriptor.value !== 'string' && (typeof descriptor.value !== 'number' || !Number.isFinite(descriptor.value))) throw new Error('Excelの定義には文字列・数値だけを使用してください。');
         cell.value = descriptor.value;
-        cell.font = { name: 'Noto Sans CJK JP', size: descriptor.row === 1 ? 11 : 10, bold: descriptor.row === 1, color: { argb: 'FF21384F' } };
+        cell.font = { size: descriptor.row === 1 ? 11 : 10, bold: descriptor.row === 1, color: { argb: 'FF21384F' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: descriptor.input ? 'FFFFF5D6' : 'FFF1F4F8' } };
         cell.alignment = { vertical: 'top', wrapText: true };
         cell.border = { bottom: { style: 'hair', color: { argb: 'FFCFD8E3' } } };

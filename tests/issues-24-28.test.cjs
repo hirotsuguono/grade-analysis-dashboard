@@ -160,10 +160,10 @@ test('#27 分野グラフ単体も存在しない選択IDを安全に扱う', ()
   assert.doesNotThrow(() => h.run('renderTrendDomainChart()'));
   assert.equal(h.element('trendDomainCard').hidden, true);
 });
-test('#28 5段階の小数入力を拒否して既存回答を保持し、空欄と整数は受理する', () => {
+test('#28 5段階の小数入力を拒否して未入力に戻し、空欄と整数は受理する', () => {
   const d = fixture(); d.metrics = [{ id: 'm', label: '架空の5段階', type: 'scale', values: { a: 2 } }];
   const h = harness(d); h.run("ui.metricId='m'"); h.ctx.cell = input(2.5);
-  h.run('handleMetricInput(cell)'); assert.equal(h.run('data.metrics[0].values.a'), 2);
+  h.run('handleMetricInput(cell)'); assert.equal(h.run('data.metrics[0].values.a'), undefined);
   for (const value of [1, 2, 3, 4, 5, '']) {
     h.ctx.cell = input(value); h.run('handleMetricInput(cell)');
     assert.equal(h.run('data.metrics[0].values.a'), value === '' ? undefined : value);
