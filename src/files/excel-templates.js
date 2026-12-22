@@ -5,7 +5,7 @@
     yellow: 'FFFFF5D6', gray: 'FFF1F4F8', line: 'FFCFD8E3', pale: 'FFECF3F9', white: 'FFFFFFFF' };
   function format(fill, options = {}) {
     const { bold = false, size = 11, center = false, border = true, textColor = color.ink, indent = 0, numFmt } = options;
-    return { font: { name: 'Noto Sans CJK JP', size, bold, color: { argb: textColor } },
+    return { font: { size, bold, color: { argb: textColor } },
       fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } },
       alignment: { vertical: 'middle', horizontal: center ? 'center' : 'left', wrapText: true, indent },
       ...(border ? { border: Object.fromEntries(['top', 'bottom', 'left', 'right'].map(k => [k, { style: 'thin', color: { argb: color.line } }])) } : {}),

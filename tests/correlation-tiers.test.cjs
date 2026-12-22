@@ -187,8 +187,10 @@ test('without any test the tier filter is disabled and reset', () => {
   h.ui.tab = 'metrics';
   const d = dataset();
   d.tests = []; d.scores = [];
+  d.metrics.push({ id: 'tier-metric-2', label: '架空の読書量', type: 'number', values: Object.fromEntries(d.students.map((s, i) => [s.id, i % 4])) });
   h.load(d);
-  h.ui.corrX = 'm:tier-metric'; h.ui.corrY = 'm:tier-metric'; h.ui.metTier = '2';
+  // 同じものどうしは案内だけになるため、2つの指標を比べる。
+  h.ui.corrX = 'm:tier-metric'; h.ui.corrY = 'm:tier-metric-2'; h.ui.metTier = '2';
   h.renderCorrelation();
   assert.equal(h.ui.metTier, 'all');
   assert.equal(h.element('metTier').disabled, true);

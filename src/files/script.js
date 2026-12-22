@@ -794,10 +794,10 @@ function applyJsonText(text, name, handle) {
     ui.trendCompareTest = ''; ui.trendCompareFrom = null; ui.trendComparisonStarted = false;
     ui.trendSearch = '';
     ui.metricId = data.metrics.length ? data.metrics[0].id : '';
-    ui.corrX = data.metrics.length ? 'm:' + data.metrics[0].id : (lastTest ? 't:' + lastTest : '');
-    // 基準＝最新のテスト（Tierもこのテストで決まる）
+    // 基準＝最新のテスト（Tierもこのテストで決まる）。比べるもの＝最初の指標、なければ別のテスト
     const newestTest = sortTestsByTerm(data.tests).at(-1);
     ui.corrY = newestTest ? 't:' + newestTest.id : '';
+    ui.corrX = defaultCorrX(ui.corrY);
 
     $('emptyState').hidden = true;
     $('appMain').hidden = false;
@@ -840,8 +840,20 @@ function canPickSaveFile() {
   return window.isSecureContext !== false && typeof window.showSaveFilePicker === 'function';
 }
 
+// 画面に残っている範囲外の入力欄（赤い欄）。値はデータに入っていないので、直すまで保存させない。
+function invalidInputs() {
+  if (typeof document.querySelectorAll !== 'function') return [];
+  return [...document.querySelectorAll('#appMain input.is-over')].filter((el) => el.isConnected && el.value.trim() !== '');
+}
+
 function openSaveDialog() {
   if (!data || saving) return;
+  const invalid = invalidInputs();
+  if (invalid.length) {
+    showMessage(`範囲外の値が ${invalid.length}か所あります（赤い欄）。この欄は未入力として扱われているため、正しい値に直してから保存してください。`, { title: '保存できません', tone: 'warning' })
+      .then(() => invalid[0].focus());
+    return;
+  }
   const supported = canPickSaveFile();
   $('saveOverwriteBtn').disabled = !supported;
   $('saveAsBtn').disabled = !supported;
@@ -1538,13 +1550,13 @@ function handleCellInput(input) {
   const max = qkey === '__total__' ? test.maxScore
     : (test.questions.find((q) => q.key === qkey) || {}).max || 0;
   const parsed = parseBoundedNumber(raw, max);
-  const val = parsed.value;
+  // 範囲外の値はデータへ入れず、未入力に戻す。1文字ずつ保存されるため、そのままだと
+  // 「101」と打ったときに途中の「10」が残ってしまう。保存は赤い欄を直すまで止める。
+  const val = parsed.valid ? parsed.value : null;
 
   input.classList.toggle('is-over', !parsed.valid);
   input.setAttribute('aria-invalid', String(!parsed.valid));
-  input.title = parsed.valid ? '' : `0〜${max}の範囲で入力してください`;
-  // 範囲外の値は画面で警告するだけでなく、データへ入れない
-  if (!parsed.valid) return;
+  input.title = parsed.valid ? '' : `0〜${max}の範囲で入力してください。直すまでは未入力として扱います`;
   const rec = ensureScore(sid, test.id);
 
   if (qkey === '__total__') {
@@ -2423,6 +2435,14 @@ function metricById(mid) {
   return data.metrics.find((m) => m.id === mid) || null;
 }
 
+// 「比べるもの」の初期値：最初の指標。指標がなければ、基準とは別の、いちばん新しいテスト。
+// 基準と同じテストを選ぶと r=1 になり意味がないため避ける。
+function defaultCorrX(corrY) {
+  if (data.metrics.length) return 'm:' + data.metrics[0].id;
+  const other = sortTestsByTerm(data.tests).filter((t) => 't:' + t.id !== corrY).at(-1);
+  return other ? 't:' + other.id : '';
+}
+
 // 軸の選択肢：テスト合計とすべての指標
 function fillAxisSelects() {
   const opts =
@@ -2432,8 +2452,12 @@ function fillAxisSelects() {
     sel.innerHTML = opts;
     if (val && [...sel.options].some((o) => o.value === val)) sel.value = val;
   }
-  ui.corrX = $('corrX').value;
   ui.corrY = $('corrY').value;
+  if (!ui.corrX || ![...$('corrX').options].some((o) => o.value === ui.corrX)) {
+    const fallback = defaultCorrX(ui.corrY);
+    if (fallback) $('corrX').value = fallback;
+  }
+  ui.corrX = $('corrX').value;
 }
 
 // 指標の種類ラベル（画面表示用）
@@ -2698,6 +2722,13 @@ function renderCorrelation() {
     clearCorrelation();
     return;
   }
+  if (ui.corrX === ui.corrY) {
+    // 同じものどうしは必ず r=1 になるので、計算せずに案内する
+    clearCorrelation();
+    banner.innerHTML = '「基準」と「比べるもの」に同じものが選ばれています。別のテストや指標を選んでください。';
+    banner.hidden = false;
+    return;
+  }
 
   const classScope = studentsOf(ui.metClass);
   const tiers = computeCorrTiers(classScope);
@@ -2891,9 +2922,9 @@ function handleMetricInput(input) {
   const valid = value === null || validMetricValue(m.type, value);
   input.classList.toggle('is-over', !valid);
   input.setAttribute('aria-invalid', String(!valid));
-  input.title = valid ? '' : (m.type === 'scale' ? '1〜5の整数で入力してください' : '数値を入力してください');
-  if (!valid) return;
-  if (value === null) {
+  input.title = valid ? '' : (m.type === 'scale' ? '1〜5の整数で入力してください' : '数値を入力してください') + '。直すまでは未入力として扱います';
+  // 範囲外の値は未入力に戻す（途中まで打った値を残さない）。保存は赤い欄を直すまで止める。
+  if (!valid || value === null) {
     delete m.values[sid];
   } else {
     m.values[sid] = value;
@@ -2963,8 +2994,8 @@ function deleteCurrentMetric() {
 function removeMetric(m) {
   data.metrics = data.metrics.filter((x) => x.id !== m.id);
   ui.metricId = data.metrics.length ? data.metrics[0].id : '';
-  if (ui.corrX === 'm:' + m.id) ui.corrX = data.metrics.length ? 'm:' + data.metrics[0].id : '';
   if (ui.corrY === 'm:' + m.id) ui.corrY = '';
+  if (ui.corrX === 'm:' + m.id) ui.corrX = '';
   markDirty();
   fillAxisSelects();
   fillMetricSelect();

@@ -12,7 +12,8 @@ module.exports = async (page, original) => {
     const first = page.locator('#metricTableWrap input[data-sid="a"]');
     await first.fill('2.5');
     assert.equal(await first.getAttribute('aria-invalid'), 'true');
-    assert.equal(await page.evaluate(() => data.metrics[0].values.a), 2);
+    // 範囲外の値は前の値も残さず、未入力に戻す。
+    assert.equal(await page.evaluate(() => data.metrics[0].values.a), undefined);
     await first.fill('');
     assert.equal(await first.getAttribute('aria-invalid'), 'false');
     await first.fill('2');
