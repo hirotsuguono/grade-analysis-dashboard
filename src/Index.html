@@ -8,6 +8,8 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232458a6'/%3E%3Cpath d='M8 24V16h4v8zm6 0V11h4v13zm6 0V6h4v18z' fill='white'/%3E%3C/svg%3E">
   <meta name="description" content="成績の入力・可視化・支援記録をブラウザ内で。登録不要で使える成績分析ダッシュボード。">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com/repos/hirotsuguono/grade-analysis-dashboard/releases/latest; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- 起動できないときの案内を3秒待ってから出す。files が読めなくても働くよう、ここに直接書く。 -->
+  <style>@keyframes startup-help-wait { from, to { visibility: hidden; max-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden; } }</style>
   <link rel="stylesheet" href="files/style.css">
   <link rel="stylesheet" href="files/survey.css">
   <!-- ライブラリはローカル同梱（オフライン・閉域校務PCでも動作） -->
@@ -17,8 +19,9 @@
 </head>
 
 <body>
-  <!-- 外部ファイルを読み込めない場合も、この案内はHTMLだけで表示します。 -->
-  <section id="startupHelp" aria-labelledby="startupHelpTitle" style="margin: 1rem; padding: 1rem; border: 2px solid #985900; border-radius: .5rem; background: #fffbeb; color: #1a1a2e; font-family: sans-serif; line-height: 1.7;">
+  <!-- 外部ファイルを読み込めない場合も、この案内はHTMLだけで表示します。普段は起動が先に終わり、見えないまま消えます。
+       !important は「動きを減らす」設定のとき style.css に待ち時間を消されないため。 -->
+  <section id="startupHelp" aria-labelledby="startupHelpTitle" style="margin: 1rem; padding: 1rem; border: 2px solid #985900; border-radius: .5rem; background: #fffbeb; color: #1a1a2e; font-family: sans-serif; line-height: 1.7; animation: startup-help-wait 1ms 3s backwards !important;">
     <h2 id="startupHelpTitle">画面が動かないときは</h2>
     <p><strong>Windowsでは、ZIPを開いただけでは展開されていません。</strong>ダウンロードしたZIPを右クリックして「すべて展開」を選び、展開先を選んで「展開」を押してください。MacはZIPをダブルクリックして展開します。</p>
     <p><strong>Index.html だけでは動きません。</strong>ZIPをもう一度すべて展開し、files フォルダと同じ場所にある Index.html を開いてください。</p>
