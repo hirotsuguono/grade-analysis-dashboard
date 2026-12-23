@@ -19,13 +19,17 @@ module.exports = async function checkStartupRecovery(page) {
     await target.goto(pathToFileURL(path.join(folder, 'Index.html')).href);
     return target;
   };
+  // The guide waits 3 seconds, so a healthy start closes it before anyone sees it.
+  const helpAppears = target => target.locator('#startupHelp').waitFor({ state: 'visible', timeout: 8000 });
+  // Being unseen during the wait is not enough: the app must have closed it.
+  const helpClosed = async target => assert.equal(await target.locator('#startupHelp').evaluate(el => el.hidden), true);
   try {
     const original = path.join(root, 'unpacked-app');
     const moved = path.join(root, 'moved-app');
     fs.cpSync(app, original, { recursive: true });
     fs.renameSync(original, moved);
     const healthy = await open(moved);
-    assert.ok(await healthy.locator('#startupHelp').isHidden());
+    await helpClosed(healthy);
     await healthy.locator('#demoBtn').click();
     assert.equal(await healthy.evaluate(() => data.students.length), 60);
     for (const name of ['input', 'trend', 'metrics', 'rti', 'list', 'overview']) {
@@ -43,14 +47,28 @@ module.exports = async function checkStartupRecovery(page) {
     const savedStatistics = fs.readFileSync(statistics);
     fs.unlinkSync(statistics);
     const missingStatistics = await open(moved);
-    assert.ok(await missingStatistics.locator('#startupHelp').isVisible());
+    await helpAppears(missingStatistics);
     fs.writeFileSync(statistics, savedStatistics);
 
     const detached = path.join(root, 'index-only');
     fs.mkdirSync(detached);
     fs.copyFileSync(path.join(moved, 'Index.html'), path.join(detached, 'Index.html'));
     const standalone = await open(detached);
-    assert.ok(await standalone.locator('#startupHelp').isVisible());
+    // Not shown and taking no space at first, then shown after the wait, also when motion is reduced
+    // and style.css (which turns animations off in that case) is loaded.
+    const waits = async target => {
+      const at = () => target.evaluate(() => {
+        const el = document.getElementById('startupHelp');
+        return { time: document.timeline.currentTime, height: el.getBoundingClientRect().height, visible: getComputedStyle(el).visibility === 'visible' };
+      });
+      const early = await at();
+      assert.ok(early.time < 2900, 'checked before the wait ends');
+      assert.deepEqual([early.height, early.visible], [0, false]);
+      await helpAppears(target);
+      const shown = await at();
+      assert.ok(shown.time >= 2900 && shown.height > 100, JSON.stringify(shown));
+    };
+    await waits(standalone);
     const instructions = await standalone.locator('#startupHelp').textContent();
     assert.match(instructions, /Index\.html だけでは動きません/);
     assert.match(instructions, /すべて展開/);
@@ -62,14 +80,14 @@ module.exports = async function checkStartupRecovery(page) {
     const savedStyle = fs.readFileSync(stylesheet);
     fs.unlinkSync(stylesheet);
     const missingStyle = await open(moved);
-    assert.ok(await missingStyle.locator('#startupHelp').isVisible());
+    await helpAppears(missingStyle);
     fs.writeFileSync(stylesheet, savedStyle);
 
     const accessibility = path.join(moved, 'files', 'accessibility.js');
     const savedAccessibility = fs.readFileSync(accessibility, 'utf8');
     fs.unlinkSync(accessibility);
     const missingAccessibility = await open(moved);
-    assert.ok(await missingAccessibility.locator('#startupHelp').isVisible());
+    await helpAppears(missingAccessibility);
     assert.equal(await missingAccessibility.evaluate(() => document.documentElement.dataset.dashboardInitialized), 'true');
 
     const errors = [];
@@ -77,20 +95,20 @@ module.exports = async function checkStartupRecovery(page) {
     fs.writeFileSync(accessibility, savedAccessibility.replace('function enhance() {',
       "function enhance() {\n  throw new Error('Fictional accessibility initialization failure');"));
     const failedAccessibility = await open(moved, {}, errors);
-    assert.ok(await failedAccessibility.locator('#startupHelp').isVisible());
+    await helpAppears(failedAccessibility);
     assert.ok(errors.includes('Fictional accessibility initialization failure'));
     assert.equal(await failedAccessibility.evaluate(() => typeof window.updateChartData), 'function');
 
     fs.writeFileSync(accessibility, savedAccessibility);
     const restoredAccessibility = await open(moved);
-    assert.ok(await restoredAccessibility.locator('#startupHelp').isHidden());
+    await helpClosed(restoredAccessibility);
 
     fs.unlinkSync(path.join(moved, 'files', 'script.js'));
-    const missingScript = await open(moved);
-    assert.ok(await missingScript.locator('#startupHelp').isVisible());
+    const missingScript = await open(moved, { reducedMotion: 'reduce' });
+    await waits(missingScript);
 
     const noScript = await open(detached, { javaScriptEnabled: false });
-    assert.ok(await noScript.locator('#startupHelp').isVisible());
+    await helpAppears(noScript);
     assert.match(await noScript.locator('#startupHelp noscript').textContent(), /JavaScriptを有効/);
   } finally {
     await Promise.all(contexts.map(context => context.close()));
