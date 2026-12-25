@@ -205,7 +205,9 @@
       throw new TypeError('Tier thresholds must satisfy 0 < tier3 < tier2 < 100.');
     }
     const groups = [pairs, [], [], []];
-    for (const pair of pairs) groups[pair[0] < tier3 ? 3 : pair[0] < tier2 ? 2 : 1].push(pair);
+    // 58/100 becomes 57.99999999999999 in binary. Drop that rounding noise so a rate exactly on a threshold reaches it.
+    const settled = rate => Math.round(rate * 1e9) / 1e9;
+    for (const pair of pairs) groups[settled(pair[0]) < tier3 ? 3 : settled(pair[0]) < tier2 ? 2 : 1].push(pair);
     const summaries = groups.map((group, index) => ({ key: index === 0 ? 'all' : 'tier' + index,
       tier: index === 0 ? null : index, ...summarize(group) }));
     // The family always contains the overall comparison and three baseline tiers.

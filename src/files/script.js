@@ -97,6 +97,12 @@ function round1(x) {
   return Math.round(x * 10) / 10;
 }
 
+// 計算の途中で出るごく小さな誤差（58÷100×100＝57.99…、合計がちょうど0にならない等）を取り除く。
+// 境目の判定と「上がった・下がった」の判定に使う。画面に出す桁よりずっと細かいので、本来の差は消えない。
+function settle(x) {
+  return typeof x === 'number' && Number.isFinite(x) ? Math.round(x * 1e9) / 1e9 + 0 : x;
+}
+
 function mean(arr) {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
 }
@@ -171,7 +177,7 @@ function independentCohensD(a, b) {
     ((a.length - 1) * sda ** 2 + (b.length - 1) * sdb ** 2) /
     (a.length + b.length - 2)
   );
-  return pooled > 0 ? (mb - ma) / pooled : null;
+  return pooled > 1e-9 ? (mb - ma) / pooled : null; // ばらつきが計算誤差だけなら出さない
 }
 
 // 同じ生徒の前後比較に使う Cohen's dz（差分の標本標準偏差を使用）
@@ -180,7 +186,7 @@ function pairedCohensDz(pairs) {
   const diffs = pairs.map(([before, after]) => after - before);
   const md = mean(diffs);
   const sd = sampleSd(diffs, md);
-  return sd > 0 ? md / sd : null;
+  return sd > 1e-9 ? md / sd : null; // ばらつきが計算誤差だけなら出さない
 }
 
 function quantile(sorted, p) {
@@ -1135,7 +1141,11 @@ function groupComparisonData(students, beforeTest, afterTest) {
     pairs.push([before, after]);
   }
   const groups = typeof window.GD_PAIRED?.groupedSummary === 'function'
-    ? window.GD_PAIRED.groupedSummary(pairs, data.settings.rti) : null;
+    ? window.GD_PAIRED.groupedSummary(pairs, data.settings.rti)
+      // 上がり下がりが打ち消し合って平均変化が0のとき、計算誤差を「上がった・下がった」と読ませない
+      .map(row => row.n && settle(row.meanChange) === 0
+        ? { ...row, meanChange: 0, t: row.t == null ? row.t : 0, dz: row.dz == null ? row.dz : 0 } : row)
+    : null;
   return { pairs, groups, beforeCounts, missingBefore, missingAfter };
 }
 
@@ -1389,7 +1399,8 @@ function renderDomainBar(chartId, test, students, highlightWeakest, axis = 'doma
 }
 
 function renderOverviewTrend() {
-  // 教科をまたいで混ざらないよう、選択中テストの教科に絞って推移を描く（回の時間順）
+  // 教科をまたいで混ざらないよう、選択中テストの教科に絞って推移を描く（回の時間順）。
+  // 満点の違うテストを並べても比べられるよう、点数ではなく得点率にする。
   const test = testById(ui.ovTest);
   const subject = test ? test.subject : (subjectList()[0] || '');
   const subjectTests = sortTestsByTerm(data.tests.filter((t) => t.subject === subject));
@@ -1411,7 +1422,7 @@ function renderOverviewTrend() {
       labelLayout: { moveOverlap: 'shiftY' },
       data: subjectTests.map((t) => {
         const vals = students.map((s) => getAttendedScore(s.id, t.id))
-          .filter((r) => r && r.total != null).map((r) => r.total);
+          .filter((r) => r && r.total != null).map((r) => r.total / t.maxScore * 100);
         return vals.length ? round1(mean(vals)) : null;
       }),
       itemStyle: { color: PALETTE[i % PALETTE.length] },
@@ -1428,14 +1439,14 @@ function renderOverviewTrend() {
       connectNulls: true,
       data: subjectTests.map((t) => {
         const vals = activeStudents().map((s) => getAttendedScore(s.id, t.id))
-          .filter((r) => r && r.total != null).map((r) => r.total);
+          .filter((r) => r && r.total != null).map((r) => r.total / t.maxScore * 100);
         return vals.length ? round1(mean(vals)) : null;
       }),
     });
   }
 
   const card = $('ovTrendChart').closest('.card');
-  if (card) card.querySelector('h3').textContent = `テスト別 平均点の推移（${subject}）`;
+  if (card) card.querySelector('h3').textContent = `テスト別 平均得点率の推移（${subject}）`;
 
   // どの系列にも値がない回は表示しない（クラス絞り込み時、他学年の回を省く）
   let ovLabels = subjectTests.map(termKeyOf);
@@ -1447,10 +1458,10 @@ function renderOverviewTrend() {
 
   chart('ovTrendChart').setOption({
     grid: { ...BASE_GRID, right: 56, bottom: ovLabels.length > 6 ? 60 : 40 }, // 終端ラベルの逃げ場
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
     legend: { top: 0 },
     xAxis: { type: 'category', data: ovLabels, boundaryGap: false, axisLabel: { rotate: ovLabels.length > 6 ? 30 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', name: '平均点' },
+    yAxis: { type: 'value', min: 0, max: 100, name: '平均得点率%' },
     series,
   }, true);
 }
@@ -1951,6 +1962,7 @@ function individualComparisonContext(student, before, after, from, to) {
     context.positionReason = '比較できる生徒が本人だけのため、平均との差と位置は表示しません。';
   } else {
     context.gap = to.rate - from.rate - row.meanChange;
+    if (settle(context.gap) === 0) context.gap = 0;
     if (row.n < 3) {
       context.positionReason = '比較人数が2名のため、変化の相対位置は表示しません。このアプリでは3名から表示します。';
     } else if (row.status !== 'ok' || !(row.sdChange > 0)) {
@@ -2030,7 +2042,7 @@ function renderTrendComparison() {
   const from = individualTestScore(student.id, before);
   const to = individualTestScore(student.id, after);
   const context = individualComparisonContext(student, before, after, from, to);
-  const change = from.rate == null || to.rate == null ? null : to.rate - from.rate;
+  const change = from.rate == null || to.rate == null ? null : settle(to.rate - from.rate);
   const reading = change == null
     ? [from.reason ? '比較元は' + from.reason : '', to.reason ? '今回は' + to.reason : ''].filter(Boolean).join('、') + 'のため、2回を比較できません。'
     : change > 0 ? 'この2回では、本人の得点率が上がっています。'
@@ -2142,7 +2154,8 @@ function completeTermTotal(sid, tests) {
 }
 
 // 個人推移の横軸定義：教科別はその教科のテスト、全教科合計は同じ回
-// （実施学年＋テスト名）でまとめる。どちらも回の時間順（1年→2年→3年）に並ぶ
+// （実施学年＋テスト名）でまとめる。どちらも回の時間順（1年→2年→3年）に並ぶ。
+// 満点の違うテストを並べても比べられるよう、値は得点率。もとの点数は {total, max} で持つ。
 function trendAxis() {
   const subj = ui.trendSubject;
   const selectedTests = data.tests.filter(t => testKindMatches(t, ui.trendKind));
@@ -2152,40 +2165,46 @@ function trendAxis() {
     for (const t of selectedTests) byKey.get(termKeyOf(t)).push(t);
     return {
       labels: keys,
-      yName: '合計点',
-      valueOf: (sid) => keys.map((k) => completeTermTotal(sid, byKey.get(k))),
+      pointsOf: (sid) => keys.map((k) => {
+        const total = completeTermTotal(sid, byKey.get(k));
+        return total == null ? null : { total, max: byKey.get(k).reduce((sum, t) => sum + t.maxScore, 0) };
+      }),
     };
   }
   const tests = sortTestsByTerm(selectedTests.filter((t) => t.subject === subj));
   return {
     labels: tests.map(termKeyOf),
-    yName: '得点',
-    valueOf: (sid) => tests.map((t) => {
+    pointsOf: (sid) => tests.map((t) => {
       const r = getAttendedScore(sid, t.id);
-      return r && r.total != null ? r.total : null;
+      return r && r.total != null ? { total: r.total, max: t.maxScore } : null;
     }),
   };
 }
 
 function renderTrendChart() {
   const axis = trendAxis();
+  const rateOf = (p) => (p ? p.total / p.max * 100 : null);
+  let points = []; // 本人の点数（吹き出し用）。series と同じ並び
   const selected = [...ui.trendSelected]
     .map((sid) => data.students.find((s) => s.id === sid))
     .filter(Boolean);
 
-  const series = selected.map((s, i) => ({
-    name: s.name,
-    type: 'line',
-    symbol: 'circle',
-    symbolSize: 8,
-    connectNulls: true,
-    data: axis.valueOf(s.id),
-    itemStyle: { color: PALETTE[i % PALETTE.length] },
-  }));
+  const series = selected.map((s, i) => {
+    points[i] = axis.pointsOf(s.id);
+    return {
+      name: s.name,
+      type: 'line',
+      symbol: 'circle',
+      symbolSize: 8,
+      connectNulls: true,
+      data: points[i].map((p) => (p ? round1(rateOf(p)) : null)),
+      itemStyle: { color: PALETTE[i % PALETTE.length] },
+    };
+  });
 
   // クラス平均（フィルタ中のクラス範囲）
   const scope = studentsOf(ui.trendClass);
-  const scopeVals = scope.map((s) => axis.valueOf(s.id));
+  const scopeVals = scope.map((s) => axis.pointsOf(s.id).map(rateOf));
   const hasGraduated = selected.some(student => !isActiveStudent(student));
   if (!hasGraduated) series.push({
     name: ui.trendClass === 'all' ? '全体平均' : `${ui.trendClass}平均`,
@@ -2206,22 +2225,29 @@ function renderTrendChart() {
   if (used.some((u) => !u)) {
     labels = labels.filter((_, i) => used[i]);
     for (const sr of series) sr.data = sr.data.filter((_, i) => used[i]);
+    points = points.map((list) => list.filter((_, i) => used[i]));
   }
 
   chart('trendChart').setOption({
     grid: { ...BASE_GRID, top: 50, bottom: labels.length > 6 ? 60 : 40 },
-    tooltip: { trigger: 'axis' },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => [params[0]?.name, ...params.map((p) => {
+        const point = points[p.seriesIndex]?.[p.dataIndex];
+        return `${p.seriesName}: ${p.value == null ? '—' : p.value + '%'}${point ? `（${point.total} / ${point.max}点）` : ''}`;
+      })].map(tooltipText).join('\n'),
+    },
     legend: { top: 0, type: 'scroll' },
     xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { rotate: labels.length > 6 ? 30 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', name: axis.yName },
+    yAxis: { type: 'value', min: 0, max: 100, name: '得点率%' },
     series,
   }, true);
 
   const card = $('trendChart').closest('.card');
   const subjLabel = ui.trendSubject === SUM_KEY ? '全教科合計' : ui.trendSubject;
   card.querySelector('h3').textContent = selected.length
-    ? `得点の推移：${subjLabel}${hasGraduated ? '（卒業生を含む記録・現在の平均は表示しません）' : '（クラス平均と比較）'}`
-    : `得点の推移：${subjLabel} — 左の名簿から生徒を選択してください`;
+    ? `得点率の推移：${subjLabel}${hasGraduated ? '（卒業生を含む記録・現在の平均は表示しません）' : '（クラス平均と比較）'}`
+    : `得点率の推移：${subjLabel} — 左の名簿から生徒を選択してください`;
 }
 
 // 1名選択時のみ：分野別得点率の推移（教科別のみ。5教科合計では非表示）
@@ -2563,7 +2589,8 @@ function assignCorrTiers(entries, { tier2, tier3 }) {
   let missing = 0;
   for (const e of entries) {
     if (typeof e.rate !== 'number' || !Number.isFinite(e.rate)) { missing++; continue; }
-    const tier = e.rate < tier3 ? 3 : e.rate < tier2 ? 2 : 1;
+    const rate = settle(e.rate);
+    const tier = rate < tier3 ? 3 : rate < tier2 ? 2 : 1;
     tierOf.set(e.id, tier);
     counts[tier]++;
   }
@@ -2857,24 +2884,28 @@ function renderCorrOutliers(points, x, y, r, mx, my, slope) {
     return;
   }
   const withRes = points.map((p) => ({ ...p, res: p.y - (my + slope * (p.x - mx)) }));
-  const sd = Math.sqrt(mean(withRes.map((p) => p.res ** 2))) || 1;
+  const sd = Math.sqrt(mean(withRes.map((p) => p.res ** 2)));
+  if (sd < 1e-9) { clearCorrOutliers(); return; } // 全員が傾向線の上にいる
   const thr = sd * 1.2;
-  const below = withRes.filter((p) => p.res <= -thr).sort((a, b) => a.res - b.res).slice(0, 6);
-  const above = withRes.filter((p) => p.res >= thr).sort((a, b) => b.res - a.res).slice(0, 6);
+  const below = withRes.filter((p) => p.res <= -thr).sort((a, b) => a.res - b.res);
+  const above = withRes.filter((p) => p.res >= thr).sort((a, b) => b.res - a.res);
 
   if (!below.length && !above.length) {
     clearCorrOutliers();
     return;
   }
   const chip = (p) => `<span class="outlier-chip">${esc(p.name)}<small>${esc(p.className)}</small></span>`;
+  // 外れ方の大きい順に6名まで。残りがいることが分かるよう人数を出す。
+  const chips = (list) => list.slice(0, 6).map(chip).join('') +
+    (list.length > 6 ? `<span class="outlier-more">ほか${list.length - 6}名</span>` : '');
   let html = '';
   if (below.length) {
     html += `<div class="outlier-col"><div class="outlier-head outlier-low">${esc(x.label)}の割に ${esc(y.label)} が低い</div>` +
-      `<div class="outlier-chips">${below.map(chip).join('')}</div></div>`;
+      `<div class="outlier-chips">${chips(below)}</div></div>`;
   }
   if (above.length) {
     html += `<div class="outlier-col"><div class="outlier-head outlier-high">${esc(x.label)}の割に ${esc(y.label)} が高い</div>` +
-      `<div class="outlier-chips">${above.map(chip).join('')}</div></div>`;
+      `<div class="outlier-chips">${chips(above)}</div></div>`;
   }
   $('corrOutliers').innerHTML = html;
   card.hidden = false;
@@ -3064,7 +3095,9 @@ function listColumns() {
     }
   }
   for (const m of data.metrics) cols.push({ key: 'm:' + m.id, label: esc(m.label), kind: 'metric', metric: m });
-  cols.push({ key: 'avg', label: '平均', kind: 'avg' });
+  // 満点の違うテストが混ざると点数の平均は意味をなさないため、点数表示でも得点率の平均を出す
+  const mixedMax = new Set(listScopedTests().map((t) => t.maxScore)).size > 1;
+  cols.push({ key: 'avg', label: mixedMax || ui.listMode === 'rate' ? '平均得点率' : '平均', kind: 'avg', mixedMax });
   return cols;
 }
 
@@ -3093,7 +3126,8 @@ function listCell(col, s) {
       if (r && !r.absent && r.total != null) { totals.push(r.total); rates.push(r.total / t.maxScore * 100); }
     }
     if (!totals.length) return {};
-    return { raw: round1(mean(totals)), rate: round1(mean(rates)) };
+    const rate = round1(mean(rates));
+    return { raw: col.mixedMax ? rate : round1(mean(totals)), rate };
   }
   return {};
 }
@@ -3176,7 +3210,7 @@ function renderList() {
         } else if (c.kind === 'metric') {
           text = String(cv.raw);
         } else {
-          text = pct ? round1(cv.rate) + '%' : String(cv.raw);
+          text = pct || c.mixedMax ? round1(cv.rate) + '%' : String(cv.raw);
           if (ui.listHeat && cv.rate != null) style = ` style="background:${heatColor(cv.rate, ui.listPivot)}"`;
         }
         const strong = (c.kind === 'avg' || c.kind === 'termTotal') ? ' cell-strong' : '';
@@ -3217,7 +3251,7 @@ function exportList() {
   const header = cols.map((c) =>
     c.kind === 'test' ? `${termKeyOf(c.test)}(${c.test.subject})` :
     c.kind === 'termTotal' ? `合計(${c.maxSum}点満点)` :
-    c.label.replace(/<[^>]*>/g, ''));
+    c.label.replace(/<[^>]*>/g, '') + (c.kind === 'avg' && c.mixedMax ? '(%)' : ''));
   const rows = [header];
   for (const s of students) {
     const row = [];
@@ -3378,6 +3412,7 @@ function rtiRateFor(sid, subject, basis, kind = ui.rtiKind) {
 function rtiTierOf(rate) {
   if (rate == null) return null;
   const { tier2, tier3 } = data.settings.rti;
+  rate = settle(rate);
   if (rate < tier3) return 3;
   if (rate < tier2) return 2;
   return 1;
@@ -4048,7 +4083,7 @@ function buildKarteHtml(selected = defaultKarteOptions) {
   const images = [];
   if (opts.trend) {
     const url = chartImageFrom('trendChart', 520, 340);
-    if (url) images.push(`<img src="${url}" alt="得点推移">`);
+    if (url) images.push(`<img src="${url}" alt="得点率の推移">`);
   }
   if (opts.domain && !$('trendDomainCard').hidden) {
     const url = chartImageFrom('trendDomainChart', 520, 340);
@@ -4136,7 +4171,7 @@ function renderChiSquare(points, x, y) {
   if (!test) { clearChiSquare(); return; }
   const { tier2, tier3 } = data.settings.rti;
   const bandOf = (total) => {
-    const rate = total / test.maxScore * 100;
+    const rate = settle(total / test.maxScore * 100);
     return rate < tier3 ? 0 : rate < tier2 ? 1 : 2;
   };
   const bandLabels = [`低（${tier3}%未満）`, `中（${tier3}〜${tier2 - 1}%）`, `高（${tier2}%以上）`];

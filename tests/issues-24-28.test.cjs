@@ -104,7 +104,7 @@ test('#26 旧JSONの部分合計も一覧・平均・相関・推移・支援へ
   const h = harness(d);
   assert.equal(h.run("getAttendedScore('a','t').total"), null);
   assert.deepEqual(h.read("getAttendedScore('a','t').domains"), {});
-  assert.deepEqual(h.read("trendAxis().valueOf('a')"), [null]);
+  assert.deepEqual(h.read("trendAxis().pointsOf('a').map(p => p && p.total)"), [null]);
   assert.equal(h.run("listCell({kind:'test',test:data.tests[0]},{id:'a'}).raw"), undefined);
   assert.equal(h.run("listCell({kind:'avg'},{id:'a'}).raw"), undefined);
   assert.equal(h.run("axisInfo('t:t').get('a')"), null);

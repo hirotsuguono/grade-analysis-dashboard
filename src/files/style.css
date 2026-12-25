@@ -965,6 +965,12 @@ textarea:focus {
   font-weight: 500;
 }
 
+.outlier-more {
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
 .outlier-chip small {
   font-size: 11px;
   color: var(--text-faint);
