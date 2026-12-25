@@ -47,8 +47,8 @@ module.exports = async function absenceStatisticsRegression(page, fixture) {
 
 async function retainedJsonRoundtrip(page) {
   const retained = retainedAbsenceDataset();
-  const excluded = [[null], [0], [120], [60]];
-  const restored = [[160], [0], [120], [93.3]];
+  const excluded = [[null], [0], [60], [30]];
+  const restored = [[80], [0], [60], [46.7]];
   const upload = async (value, name) => {
     await page.locator('#fileInput').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
     await page.waitForFunction(name => fileName === name, name);

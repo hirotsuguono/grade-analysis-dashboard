@@ -31,17 +31,17 @@ module.exports = async function checkCompleteTermTotals(page, original) {
     await page.locator('#trendSubject').selectOption('__sum__');
     await page.locator('#studentList li[data-sid="a"]').click();
     await page.locator('#studentList li[data-sid="b"]').click();
-    assert.deepEqual(await series(), [[null], [160], [160]]);
+    assert.deepEqual(await series(), [[null], [80], [80]]);
     await tab('list');
     await page.locator('#listTerm').selectOption('1年・前期中間');
     assert.deepEqual(await totals(), ['', '160']);
 
-    // 0点の入力でAも完成者になる。平均は(80+160)/2。
+    // 0点の入力でAも完成者になる。平均は(80+160)/2＝120点、200点満点で60%。
     await tab('input');
     await page.locator('#inTest').selectOption('english');
     await page.locator('#scoreTableWrap tr[data-sid="a"] input.cell-input').fill('0');
     await tab('trend');
-    assert.deepEqual(await series(), [[80], [160], [120]]);
+    assert.deepEqual(await series(), [[40], [80], [60]]);
     await tab('list');
     assert.deepEqual(await totals(), ['80', '160']);
 
@@ -49,14 +49,14 @@ module.exports = async function checkCompleteTermTotals(page, original) {
     await tab('input');
     await page.locator('#scoreTableWrap tr[data-sid="a"] .absent-check').check();
     await tab('trend');
-    assert.deepEqual(await series(), [[null], [160], [160]]);
+    assert.deepEqual(await series(), [[null], [80], [80]]);
     await tab('list');
     assert.deepEqual(await totals(), ['', '160']);
     await tab('input');
     await page.locator('#scoreTableWrap tr[data-sid="a"] .absent-check').uncheck();
     assert.equal(await page.locator('#scoreTableWrap tr[data-sid="a"] input.cell-input').inputValue(), '0');
     await tab('trend');
-    assert.deepEqual(await series(), [[80], [160], [120]]);
+    assert.deepEqual(await series(), [[40], [80], [60]]);
   } finally {
     await page.evaluate(value => applyJsonText(JSON.stringify(value), 'synthetic-test.json', null), original);
   }

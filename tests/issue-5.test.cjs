@@ -20,7 +20,7 @@ function harness(dataset) {
     chart = () => ({ setOption(option) { globalThis.option = option; } });
     globalThis.dashboard = {
       load(value) { data = value; rebuildIndex(); ui.trendSubject = SUM_KEY; },
-      values(sid) { return trendAxis().valueOf(sid); },
+      values(sid) { return trendAxis().pointsOf(sid).map(p => p && p.total); },
       cell(sid, tests) { return listCell({ kind: 'termTotal', tests, maxSum: tests.reduce((n, t) => n + t.maxScore, 0) }, { id: sid }); },
       draw(ids, klass = 'all') { ui.trendSelected = new Set(ids); ui.trendClass = klass; renderTrendChart(); return globalThis.option; },
     };
@@ -56,8 +56,8 @@ test('全教科推移は部分合計を表示せず、完成した合計だけ�
   assert.equal(core.cell('b', data.tests).raw, 160);
   const chart = core.draw(['a', 'b']);
   assert.deepEqual(Array.from(chart.series[0].data), [null]);
-  assert.deepEqual(Array.from(chart.series[1].data), [160]);
-  assert.deepEqual(Array.from(chart.series[2].data), [160]);
+  assert.deepEqual(Array.from(chart.series[1].data), [80]); // 200点満点の160点
+  assert.deepEqual(Array.from(chart.series[2].data), [80]);
 });
 
 test('全教科合計は0点を有効とし、未入力・欠席の保存済み得点を除外する', () => {

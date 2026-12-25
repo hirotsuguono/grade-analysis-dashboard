@@ -86,8 +86,8 @@ test('読み込んだ欠席レコードの合計が残っていても概要・�
   assert.deepEqual(h.read('options.ovTrendChart.series.map(s => s.data)'), [[0], [0]]);
   assert.equal(h.run("axisInfo('t:t1').get('s0')"), null);
   assert.equal(h.run("axisInfo('t:t1').get('s1')"), 0);
-  assert.deepEqual(h.read("trendAxis().valueOf('s0')"), [null]);
-  assert.deepEqual(h.read("trendAxis().valueOf('s1')"), [0]);
+  assert.deepEqual(h.read("trendAxis().pointsOf('s0').map(p => p && p.total)"), [null]);
+  assert.deepEqual(h.read("trendAxis().pointsOf('s1').map(p => p && p.total)"), [0]);
   h.run("ui.trendSelected = new Set(['s0']); renderTrendDomainChart()");
   assert.deepEqual(h.read('options.trendDomainChart.xAxis.data'), []);
   h.run("ui.trendSelected = new Set(['s1']); renderTrendDomainChart(); printKarte()");
@@ -122,28 +122,28 @@ test('JSON v1〜v3の保持した欠席得点は、保存・再読込後も全�
     const text = JSON.stringify(dataset);
     const h = harness(JSON.parse(text));
     assert.deepEqual(h.read('validateDataset(data)'), []);
-    assert.deepEqual(combinedSeries(h), [[null], [0], [120], [60]]);
+    assert.deepEqual(combinedSeries(h), [[null], [0], [60], [30]]);
     assert.equal(h.run('JSON.stringify(data)'), text, 'rendering must preserve retained scores');
     const reopened = harness(JSON.parse(h.run('JSON.stringify(data)')));
-    assert.deepEqual(combinedSeries(reopened), [[null], [0], [120], [60]]);
+    assert.deepEqual(combinedSeries(reopened), [[null], [0], [60], [30]]);
   }
 });
 
 test('保存済み欠席JSONから問題別得点を復元でき、再度欠席にして保存しても保持値を失わない', () => {
   let h = harness(JSON.parse(JSON.stringify(retainedAbsenceDataset())));
   for (let roundtrip = 0; roundtrip < 2; roundtrip++) {
-    assert.deepEqual(combinedSeries(h), [[null], [0], [120], [60]]);
+    assert.deepEqual(combinedSeries(h), [[null], [0], [60], [30]]);
     h.run(`for (const test of data.tests) {
       ui.inTest = test.id;
       handleAbsentToggle({ dataset: { sid: 'retained-a' }, checked: false });
     }`);
-    assert.deepEqual(combinedSeries(h), [[160], [0], [120], [93.3]]);
+    assert.deepEqual(combinedSeries(h), [[80], [0], [60], [46.7]]);
     assert.deepEqual(h.read("data.scores.filter(r => r.studentId === 'retained-a').map(r => r.total)"), [100, 60]);
     h.run(`for (const test of data.tests) {
       ui.inTest = test.id;
       handleAbsentToggle({ dataset: { sid: 'retained-a' }, checked: true });
     }`);
-    assert.deepEqual(combinedSeries(h), [[null], [0], [120], [60]]);
+    assert.deepEqual(combinedSeries(h), [[null], [0], [60], [30]]);
     assert.deepEqual(h.read("data.scores.filter(r => r.studentId === 'retained-a').map(r => r.questions.q1)"), [100, 60]);
     h = harness(JSON.parse(h.run('JSON.stringify(data)')));
   }
@@ -154,7 +154,7 @@ test('保持得点があっても全員欠席なら全教科の値も平均も0�
   dataset.scores.forEach(record => { record.absent = true; });
   const h = harness(JSON.parse(JSON.stringify(dataset)));
   h.run('ui.trendSubject = SUM_KEY');
-  assert.deepEqual(h.read('data.students.map(s => trendAxis().valueOf(s.id))'), [[null], [null], [null]]);
+  assert.deepEqual(h.read('data.students.map(s => trendAxis().pointsOf(s.id).map(p => p && p.total))'), [[null], [null], [null]]);
   assert.deepEqual(combinedSeries(h), [[], [], [], []]);
 });
 
@@ -164,12 +164,12 @@ test('問題別得点のないJSONでも、保存した欠席合計を除外し�
   dataset.scores.forEach(record => { record.questions = {}; record.domains = {}; });
   const h = harness(JSON.parse(JSON.stringify(dataset)));
   assert.deepEqual(h.read('validateDataset(data)'), []);
-  assert.deepEqual(combinedSeries(h), [[null], [0], [120], [60]]);
+  assert.deepEqual(combinedSeries(h), [[null], [0], [60], [30]]);
   const reopened = harness(JSON.parse(h.run('JSON.stringify(data)')));
   reopened.run(`for (const test of data.tests) {
     ui.inTest = test.id;
     handleAbsentToggle({ dataset: { sid: 'retained-a' }, checked: false });
   }`);
-  assert.deepEqual(combinedSeries(reopened), [[160], [0], [120], [93.3]]);
+  assert.deepEqual(combinedSeries(reopened), [[80], [0], [60], [46.7]]);
   assert.deepEqual(reopened.read("data.scores.filter(r => r.studentId === 'retained-a').map(r => r.total)"), [100, 60]);
 });
