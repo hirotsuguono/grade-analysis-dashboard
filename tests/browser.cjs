@@ -167,7 +167,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     assert.equal(await page.locator('#metTier').isEnabled(), true);
     assert.equal(await page.locator('#corrTierNote').getAttribute('aria-live'), 'polite');
     assert.match(await page.locator('#corrTierNote').textContent(), /得点率で決めています（Tier 1：60%以上、Tier 2：40%以上60%未満、Tier 3：40%未満/);
-    assert.deepEqual((await page.locator('#panel-metrics > .toolbar > label').allTextContents()).map(t => t.trim().split(/\s/)[0]),
+    assert.deepEqual((await page.locator('#metViewAnalysis > .toolbar > label').allTextContents()).map(t => t.trim().split(/\s/)[0]),
       ['基準', '比べるもの', 'クラス', 'Tier', 'Tierを決めるテスト']);
     assert.match(await page.locator('#corrTierNote').textContent(), /^各生徒のTierは基準のテスト「/);
     assert.equal(await page.locator('#corrTierCard').isVisible(), true);
@@ -217,6 +217,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     assert.equal(await page.locator('#corrTierCard').isVisible(), true);
     await page.locator('#corrTierCard').screenshot({ path: path.join(output, 'corr-tier-table.png') });
     check('相関分析のTier（RTIと同じしきい値）の比較表と絞り込み');
+    await page.locator('#metViewInputBtn').click();
     await page.locator('#addMetricBtn').click();
     await page.locator('#mfLabel').fill('架空の指標');
     await page.locator('#metricForm button[type=submit]').click();
@@ -312,6 +313,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     assert.equal(await page.evaluate(() => getScore(sortedStudents()[0].id, data.tests.find(t => t.name === '架空Excel取込').id).total), 15);
     check('Excelテストテンプレート発行・記入・取込', '実ファイル往復 / 合計15点');
     await tab('metrics');
+    await page.locator('#metViewInputBtn').click();
     const metricPath = await downloadWorkbook('#metricTplBtn');
     wb = XLSX.read(fs.readFileSync(metricPath), { type: 'buffer' });
     const mr = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
@@ -329,13 +331,14 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     const listPath = await downloadWorkbook('#listExportBtn');
     assert.ok(XLSX.read(fs.readFileSync(listPath), { type: 'buffer' }).SheetNames.length > 0);
     check('データ一覧・得点率・並べ替え・色付け・Excel書出');
+    await page.locator('#fileMenu > summary').click();
     const backup = await downloadWorkbook('#backupBtn');
     assert.equal(JSON.parse(fs.readFileSync(backup)).version, 3);
     const saved = await downloadWorkbook('#saveBtn');
     const savedData = JSON.parse(fs.readFileSync(saved));
     assert.equal(savedData.students.length, STUDENTS);
     const reopen = page.waitForEvent('filechooser');
-    await page.locator('#openBtn').click();
+    await page.locator('#fileMenu > summary').click(); await page.locator('#openBtn').click();
     const roundtrip = path.join(output, 'roundtrip.json');
     fs.copyFileSync(saved, roundtrip);
     await (await reopen).setFiles(roundtrip);
@@ -360,7 +363,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       };
       const legacyName = `fictional-legacy-v${version}.json`;
       const chooser = page.waitForEvent('filechooser');
-      await page.locator('#openBtn').click();
+      await page.locator('#fileMenu > summary').click(); await page.locator('#openBtn').click();
       await (await chooser).setFiles({ name: legacyName, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)) });
       await page.waitForFunction(name => fileName === name, legacyName);
       assert.equal(await page.evaluate(() => data.version), 3);
@@ -386,7 +389,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|basic-mode|input-range|blank-row-paste|prepare-panel|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|basic-mode|input-range|blank-row-paste|prepare-panel|layout|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }

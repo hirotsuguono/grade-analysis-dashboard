@@ -42,7 +42,7 @@
     const panel = byId('panel-' + tab);
     if (panel && tab !== 'meeting') {
       // Filters live in the panel's own toolbar (or the side column of 個人推移); input forms elsewhere are skipped.
-      const selects = [...panel.querySelectorAll(':scope > .toolbar select, .toolbar-col select')]
+      const selects = [...panel.querySelectorAll(':scope > .toolbar select, :scope > .metric-view > .toolbar select, .toolbar-col select')]
         .filter(s => !s.disabled && !s.closest('[hidden]') && s.selectedIndex >= 0);
       // Keep the line short: Tier is added only when one Tier is chosen (its option already reads "Tier 3（…）"),
       // and the test deciding Tiers only when it was picked by hand.
@@ -78,10 +78,11 @@
       ? `編集中のメモ：${core.formatDateTime(memo.createdAt)}　${memo.context || ''}`
       : `この画面の条件：${captureContext().context}`;
   }
-  // Keeps the app's notices above the panel or the launcher, whichever is shown.
+  // Keeps the app's notices above the panel, or above the launcher where it floats (narrow screens).
   function updateOffset() {
     const main = byId('appMain'), shown = view === 'open' ? panel() : launcher();
-    const height = main && !main.hidden && shown && !shown.hidden ? shown.getBoundingClientRect().height : 0;
+    const floating = shown && getComputedStyle(shown).position === 'fixed';
+    const height = main && !main.hidden && floating && !shown.hidden ? shown.getBoundingClientRect().height : 0;
     document.documentElement.style.setProperty('--meeting-memo-offset', height ? Math.ceil(height + 12) + 'px' : '0px');
     document.body.classList.toggle('meeting-memo-open', view === 'open');
   }
@@ -89,11 +90,12 @@
     view = next;
     const onMeeting = typeof ui === 'object' && ui.tab === 'meeting';
     panel().hidden = view !== 'open' || onMeeting;
-    launcher().hidden = view === 'open' || onMeeting;
+    // 上部にあるときは出したままにし、もう一度押すとしまえる。右下に浮かぶ狭い画面では、開いたメモ欄に場所をゆずる
+    launcher().hidden = onMeeting || (view === 'open' && getComputedStyle(launcher()).position === 'fixed');
     launcher().setAttribute('aria-expanded', String(view === 'open'));
     const draft = view !== 'open' && hasDraft();
     launcher().classList.toggle('has-draft', draft);
-    launcher().setAttribute('aria-label', draft ? 'メモ（書きかけあり）を開く' : 'メモを開く');
+    launcher().setAttribute('aria-label', draft ? 'メモ（書きかけあり）を開く' : view === 'open' ? 'メモをしまう' : 'メモを開く');
     liveContext(); updateOffset();
   }
   function openMemo(memoId) {
@@ -157,7 +159,8 @@
     badge.dataset.kind = record ? 'recorded' : 'new';
     byId('meetingStamp').textContent = record
       ? `作成：${core.formatDateTime(record.createdAt)}　更新：${core.formatDateTime(record.updatedAt)}　貼り付けたメモ：${record.memoIds.length}件`
-      : '会議日は今日の日付が自動で入ります。入力を始めると、作成日時・更新日時を自動で記録します。';
+      : '';
+    byId('meetingStamp').hidden = !record;
   }
   // Writes the editor into the dataset. Creates the record on the first real input.
   function write(force = false) {
@@ -197,8 +200,9 @@
     const unused = all.filter(m => !core.usedIn(data, m.id).length);
     byId('meetingMemoCount').textContent = `（${all.length}件・未使用 ${unused.length}件）`;
     const rows = state.filter === 'unused' ? unused : all;
+    byId('meetingMemoHelp').hidden = !rows.length;
     if (!rows.length) {
-      wrap.append(element('p', all.length ? '未使用のメモはありません。' : 'まだメモはありません。会議の記録以外のタブで、右下の「メモ」から残せます。', 'meeting-empty'));
+      wrap.append(element('p', all.length ? '未使用のメモはありません。' : 'まだメモはありません。', 'meeting-empty'));
       return;
     }
     for (const memo of rows) {
@@ -322,7 +326,7 @@
     memoList(); recordList();
   }
 
-  launcher().onclick = () => { if (view === 'minimized') { setView('open'); memoText().focus(); } else openMemo(null); };
+  launcher().onclick = () => { if (view === 'open') minimize(); else if (view === 'minimized') { setView('open'); memoText().focus(); } else openMemo(null); };
   byId('meetingMemoForm').onsubmit = saveMemo;
   byId('meetingMemoMinimize').onclick = minimize;
   panel().addEventListener('keydown', event => {
@@ -334,7 +338,7 @@
   document.addEventListener('change', refreshLive, true);
   document.addEventListener('click', event => { if (event.target.closest?.('.tab-btn')) refreshLive(); }, true);
   document.addEventListener('keydown', event => { if (event.target.closest?.('.tab-btn')) refreshLive(); }, true);
-  window.addEventListener('resize', updateOffset);
+  window.addEventListener('resize', () => setView(view));
   if (typeof ResizeObserver === 'function') { const watch = new ResizeObserver(updateOffset); watch.observe(panel()); watch.observe(launcher()); }
   setView('closed');
   // Hide or show the panel when the 会議の記録 tab is entered or left, however the tab was switched.

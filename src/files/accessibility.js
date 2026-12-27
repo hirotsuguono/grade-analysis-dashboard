@@ -70,7 +70,9 @@ tabs.forEach((tab) => {
   panel.setAttribute('role', 'tabpanel');
   panel.setAttribute('aria-labelledby', tab.id);
   tab.addEventListener('keydown', event => {
-    const direction = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    // 広い画面では左の列に縦に並ぶので、上下キーでも移れるようにする
+    const vertical = getComputedStyle(tab.closest('.tab-nav')).flexDirection === 'column';
+    const direction = { ArrowRight: 1, ArrowLeft: -1, ...(vertical && { ArrowDown: 1, ArrowUp: -1 }) }[event.key];
     // 基本モードで隠れているタブ（分野・問題分析）は飛ばす
     const shown = tabs.filter(t => t.getClientRects().length > 0);
     const at = shown.indexOf(tab);
@@ -84,6 +86,21 @@ tabs.forEach((tab) => {
     target.focus();
   });
   tab.addEventListener('click', () => { resizeCharts(); enhance(); });
+});
+
+// ファイルのメニュー：選んだとき・外を押したとき・Escで閉じる
+const fileMenu = document.getElementById('fileMenu');
+document.addEventListener('click', event => {
+  if (fileMenu.open && (!fileMenu.contains(event.target) || event.target.closest('.file-menu-item'))) fileMenu.open = false;
+});
+fileMenu.addEventListener('focusout', event => {
+  if (event.relatedTarget && !fileMenu.contains(event.relatedTarget)) fileMenu.open = false;
+});
+fileMenu.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !fileMenu.open) return;
+  event.preventDefault();
+  fileMenu.open = false;
+  fileMenu.querySelector('summary').focus();
 });
 
 for (const dialog of document.querySelectorAll('dialog')) {

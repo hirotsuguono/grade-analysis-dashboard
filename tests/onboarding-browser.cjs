@@ -124,7 +124,7 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
     check('別列から登録した学年で一覧を正しく絞り込む');
     const registered = await snapshot();
     for (const oldFormat of [false, true]) {
-      await page.locator('#startFirstHeader').click();
+      await page.locator('#fileMenu > summary').click(); await page.locator('#startFirstHeader').click();
       const invalidInitial = initial();
       const invalidRows = rowsOf(invalidInitial, '名簿入力');
       if (oldFormat) {
@@ -143,7 +143,7 @@ const buffer = wb => Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xls
       await page.locator('#setupCancelBtn').click();
     }
     check('不正な学年・旧形式の初回Excelを拒否し登録済み名簿を保持');
-    await page.locator('#startFirstHeader').click();
+    await page.locator('#fileMenu > summary').click(); await page.locator('#startFirstHeader').click();
     await importInitial(initial(true));
     const before = await snapshot();
     acceptConfirm = false; await setConfirmAnswer(page, false);

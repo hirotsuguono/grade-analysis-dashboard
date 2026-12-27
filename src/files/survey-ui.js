@@ -11,7 +11,10 @@
     invalid: '無効回答', notParticipating: '調査不参加', notProvided: '未提供', suppressed: '秘匿',
     count: '人数', aggregateCount: '人数で入力', aggregatePercent: '割合で入力', individual: '個人別に入力',
   };
-  const colors = ['#2458a6', '#278471', '#bd8a33', '#8661a7', '#a94e70', '#647d35', '#548390', '#8f6b52'];
+  // 色は script.js の共通の決まりを使う（あとから読み込まれるので、描くときに参照する）。
+  // 自校は青、比較先は灰色で、どの表を選んでも変えない。
+  const optionColor = index => root.GD_CHART.palette[index % root.GD_CHART.palette.length];
+  const barStyle = (stat, ref) => ({ color: stat === ref ? root.GD_CHART.reference : root.GD_CHART.own });
   let host = null, knownToken = null, knownRole = null, knownData = null, request = 0;
   let officialPending = null, schoolPending = null, undoToken = null, waveId = '', groupKey = '', referenceId = '';
   let selectedReferences = new Set(), waveModes = new Map(), instance = null, ready = false;
@@ -809,7 +812,7 @@
     const node = byId('surveyChart'); node.hidden = false; node.style.height = (height || 290) + 'px';
     if (!root.echarts) { node.hidden = true; return; }
     instance ||= root.echarts.init(node, 'gd');
-    option.animation = false; option.aria = { enabled: true, decal: { show: true } };
+    option.animation = false; option.aria = root.GD_CHART.aria(option);
     option.tooltip = { trigger: 'axis', renderMode: 'richText', ...option.tooltip };
     // フォントは共通テーマ（gd）に任せる。ここで別のフォントを指定すると凡例の文字幅の計測がずれ、色見本と文字が重なる。
     instance.setOption(option, true); instance.resize();
@@ -999,15 +1002,15 @@
     if (!seriesRows.length) { byId('surveyChartNote').textContent += ' 欠測を含むため、グラフは表示せず表で確認できます。'; return; }
     if (seriesRows.length < (school && !singleSchool ? 2 : 1)) byId('surveyChartNote').textContent += ' 一部が欠測の系列はグラフに表示していません。';
     if (!ref.partition || school && !school.partition) {
-      setChart({ color: colors, tooltip: percentTooltip, legend: { bottom: 4, itemGap: 18 }, grid: { left: 10, right: 30, top: 25, bottom: 65, containLabel: true },
+      setChart({ tooltip: percentTooltip, legend: { bottom: 4, itemGap: 18 }, grid: { left: 10, right: 30, top: 25, bottom: 65, containLabel: true },
         xAxis: { type: 'value', min: 0, max: 100, name: '%' }, yAxis: { type: 'category', data: options.map(option => option.label), axisLabel: { width: 200, overflow: 'truncate' } },
-        series: seriesRows.map(([stat, label]) => ({ name: label, type: 'bar', data: options.map(option => chartPercent(percent(stat, option.code))), barMaxWidth: 24 })) }, Math.max(280, options.length * 52));
+        series: seriesRows.map(([stat, label]) => ({ name: label, type: 'bar', itemStyle: barStyle(stat, ref), data: options.map(option => chartPercent(percent(stat, option.code))), barMaxWidth: 24 })) }, Math.max(280, options.length * 52));
     } else {
-      setChart({ color: colors, tooltip: percentTooltip, legend: { ...legendStyle, data: options.map(option => option.label) },
+      setChart({ tooltip: percentTooltip, legend: { ...legendStyle, data: options.map(option => option.label) },
         grid: { left: 12, right: 28, top: 25, bottom: 90, containLabel: true },
         xAxis: stackedPercentAxis, yAxis: { type: 'category', data: seriesRows.map(row => row[1]), inverse: true },
-        series: options.map((option, index) => ({ name: option.label, type: 'bar', stack: 'response', barMaxWidth: 42, itemStyle: { color: colors[index % colors.length] },
-          label: { show: true, position: 'inside', formatter: params => params.value >= 7 ? percentText(params.value) + '%' : '', color: '#fff', fontSize: 11 }, labelLayout: { hideOverlap: true },
+        series: options.map((option, index) => ({ name: option.label, type: 'bar', stack: 'response', barMaxWidth: 42, itemStyle: { color: optionColor(index), borderColor: '#fff', borderWidth: 1 },
+          label: { show: true, position: 'inside', formatter: params => params.value >= 7 ? percentText(params.value) + '%' : '', color: root.GD_CHART.inkOn(optionColor(index)), fontSize: 12 }, labelLayout: { hideOverlap: true },
           data: seriesRows.map(([stat]) => chartPercent(percent(stat, option.code))) })) }, 260);
     }
   }
@@ -1018,9 +1021,9 @@
     byId('surveyChartNote').textContent = '平均は掲載された尺度で表示しています。IRTスコアと平均正答率は別の尺度です。';
     if (comparison.status === 'blocked') return;
     const rows = [[school, school?.geography.label || '自校'], [ref, ref.geography.label]].filter(([stat]) => observed(stat?.mean) !== null);
-    if (rows.length) setChart({ color: colors, tooltip: meanTooltip(digits), grid: { left: 12, right: 35, top: 40, bottom: 20, containLabel: true },
+    if (rows.length) setChart({ tooltip: meanTooltip(digits), grid: { left: 12, right: 35, top: 40, bottom: 20, containLabel: true },
       xAxis: { type: 'category', data: rows.map(row => row[1]) }, yAxis: { type: 'value', name: unit, min: item.scale.minimum ?? undefined, max: item.scale.kind === 'percentCorrect' ? 100 : undefined },
-      series: [{ name: '平均', type: 'bar', barMaxWidth: 70, data: rows.map(([stat], index) => ({ value: roundTo(observed(stat.mean), digits), itemStyle: { color: colors[index] } })), label: { show: true, position: 'top', formatter: params => meanText(params.value, digits) } }] });
+      series: [{ name: '平均', type: 'bar', barMaxWidth: 70, data: rows.map(([stat]) => ({ value: roundTo(observed(stat.mean), digits), itemStyle: barStyle(stat, ref) })), label: { show: true, position: 'top', formatter: params => meanText(params.value, digits) } }] });
   }
   function renderConditional(table, item, subject, school, ref, comparison) {
     const unit = meanUnit(subject), digits = meanDigits(subject?.scale), diffs = comparison.status === 'comparable' ? comparison.differences?.values : null;
@@ -1030,10 +1033,10 @@
     if (comparison.status === 'blocked') return;
     if (!subject || subject.scale.unit === 'unknown' || subject.scale.kind === 'unknown') { byId('surveyChartNote').textContent += ' 尺度の単位を確認できないためグラフは表示しません。'; return; }
     const values = [[school, school?.geography.label || '自校'], [ref, ref.geography.label]].filter(([stat]) => stat && stat.values.some(value => observed(value.mean) !== null));
-    if (values.length) setChart({ color: colors, tooltip: meanTooltip(digits), legend: { bottom: 4, itemGap: 18 }, grid: { left: 12, right: 35, top: 40, bottom: 80, containLabel: true },
+    if (values.length) setChart({ tooltip: meanTooltip(digits), legend: { bottom: 4, itemGap: 18 }, grid: { left: 12, right: 35, top: 40, bottom: 80, containLabel: true },
       xAxis: { type: 'category', data: ref.values.map(value => categoryLabel(item, value.code)), axisLabel: { width: 100, overflow: 'break', interval: 0 } },
       yAxis: { type: 'value', name: unit, min: subject.scale.minimum ?? undefined, max: subject.scale.kind === 'percentCorrect' ? 100 : undefined },
-      series: values.map(([stat, label]) => ({ name: label, type: 'bar', barMaxWidth: 35, data: ref.values.map(value => { const mean = observed(stat.values.find(row => row.code === value.code)?.mean); return mean === null ? null : roundTo(mean, digits); }) })) }, 340);
+      series: values.map(([stat, label]) => ({ name: label, type: 'bar', itemStyle: barStyle(stat, ref), barMaxWidth: 35, data: ref.values.map(value => { const mean = observed(stat.values.find(row => row.code === value.code)?.mean); return mean === null ? null : roundTo(mean, digits); }) })) }, 340);
   }
   function crossPercent(stat, rowCode, groupCode) {
     if (!stat) return null;
@@ -1058,9 +1061,9 @@
     if (comparison.status === 'blocked' || ref.normalization !== 'column') return;
     const options = ref.rows.filter(row => ref.groups.every(group => crossPercent(ref, row.code, group.code) !== null));
     if (options.length !== ref.rows.length) return;
-    setChart({ color: colors, tooltip: percentTooltip, legend: legendStyle, grid: { left: 10, right: 30, top: 25, bottom: 85, containLabel: true },
+    setChart({ tooltip: percentTooltip, legend: legendStyle, grid: { left: 10, right: 30, top: 25, bottom: 85, containLabel: true },
       xAxis: stackedPercentAxis, yAxis: { type: 'category', data: ref.groups.map(group => ref.geography.label + ' ' + group.label), inverse: true },
-      series: options.map(row => ({ name: categoryLabel(item, row.code), type: 'bar', stack: 'cross', barMaxWidth: 30, data: ref.groups.map(group => chartPercent(crossPercent(ref, row.code, group.code))) })) }, Math.max(280, ref.groups.length * 45 + 120));
+      series: options.map((row, index) => ({ name: categoryLabel(item, row.code), type: 'bar', stack: 'cross', itemStyle: { color: optionColor(index), borderColor: '#fff', borderWidth: 1 }, barMaxWidth: 30, data: ref.groups.map(group => chartPercent(crossPercent(ref, row.code, group.code))) })) }, Math.max(280, ref.groups.length * 45 + 120));
   }
   function renderDetails(data, school, ref, wave) {
     const details = byId('surveySourceDetails'); details.replaceChildren();

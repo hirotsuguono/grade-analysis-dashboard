@@ -25,7 +25,8 @@ module.exports = async (page, original) => {
     await toggle.focus(); await page.keyboard.press('Enter');
     await expectOpen(true);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'prepareToggleBtn');
-    assert.ok(collapsed < await height() / 2);
+    assert.equal(collapsed, 0, 'たたんだ準備欄は本文の場所を取らない');
+    assert.ok(await height() > 0);
     // 選んだ状態は、タブを替えても、データを開き直しても続く。
     await page.locator('[data-tab="input"]').click(); await expectOpen(true);
     await load(filled); await expectOpen(true);

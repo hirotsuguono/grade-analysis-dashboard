@@ -27,7 +27,8 @@ module.exports = async (parent, fixture) => {
     await sameRow(['newTestTplBtn', 'importTestBtn', 'deleteTestBtn', 'addTestBtn'], 'score input toolbar');
 
     await page.locator('[data-tab="metrics"]').click();
-    await sameRow(['metricSel', 'metricTplBtn', 'importMetricBtn', 'deleteMetricBtn', 'addMetricBtn'], 'metric toolbar');
+    await page.locator('#metViewInputBtn').click();
+    await sameRow(['metricSel', 'metInputClass', 'metricTplBtn', 'importMetricBtn', 'deleteMetricBtn', 'addMetricBtn'], 'metric toolbar');
 
     await page.locator('[data-tab="list"]').click();
     await sameRow(['listMode', 'listPivot', 'listExportBtn'], 'list toolbar');

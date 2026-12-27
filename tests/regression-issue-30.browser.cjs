@@ -20,7 +20,7 @@ module.exports = async (page, original) => {
     await page.locator(selector).setInputFiles({ name: filename, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await wb.xlsx.writeBuffer()) });
   }
   try {
-    await page.locator('#startFirstHeader').click();
+    await page.locator('#fileMenu > summary').click(); await page.locator('#startFirstHeader').click();
     const roster = await workbookDownload('#initialTemplateBtn');
     assert.deepEqual(roster.worksheets.map(s => s.name), ['名簿入力', '記入例']);
     const rs = roster.getWorksheet('名簿入力');

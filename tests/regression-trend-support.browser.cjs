@@ -28,8 +28,12 @@ module.exports = async (page, original) => {
     await page.locator('[data-tab="rti"]').click();
     await page.locator('#rtiSubject').selectOption('理科'); await page.locator('#rtiKind').selectOption('unit');
     await page.locator('#rtiClass').selectOption('架空B組'); await page.locator('#rtiBasis').selectOption('avg');
-    const filters = await rtiFilters();
     await page.locator('[data-tab="trend"]').click();
+    // クラスは全タブ共通：RTIで選んだクラスが個人推移にも入り、個人推移で戻すとRTIも戻る
+    assert.equal(await page.locator('#trendClass').inputValue(), '架空B組');
+    await page.locator('#trendClass').selectOption('all');
+    const filters = await rtiFilters();
+    assert.deepEqual(filters, ['理科', 'unit', 'all', 'avg']);
     assert.equal(await page.locator('#trendAddSupport').isDisabled(), true);
     await select('a');
     await page.locator('#trendKind').selectOption('regular');

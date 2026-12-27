@@ -82,9 +82,9 @@
     const pages = Math.max(1,Math.ceil(rows.length / 20)); state.page = Math.min(state.page,pages-1);
     const wrap = byId('teachingHistory'); wrap.replaceChildren();
     byId('teachingHistoryHelp').textContent = state.filter === 'current'
-      ? '入力欄と同じ教科・クラス・参考テストのメモを表示しています。'
-      : '選択中のテストに関係なく、これまでのメモを表示しています。';
-    if (!rows.length) wrap.append(element('p',state.filter === 'current' ? 'この対象の記録はまだありません。' : 'まだ記録はありません。上の入力欄から最初のメモを残せます。','teaching-empty'));
+      ? '上の入力欄と同じ教科・クラス・参考テストの記録です。' : '';
+    byId('teachingHistoryHelp').hidden = state.filter !== 'current';
+    if (!rows.length) wrap.append(element('p',state.filter === 'current' ? 'この対象の記録はまだありません。' : 'まだ記録はありません。','teaching-empty'));
     for (const note of rows.slice(state.page*20,state.page*20+20)) {
       const item = element('article',undefined,'teaching-note'); item.dataset.noteId = note.id;
       item.dataset.active = String(note.id === state.id);

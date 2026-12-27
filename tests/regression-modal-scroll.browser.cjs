@@ -24,7 +24,8 @@ module.exports = async (parent, fixture) => {
       const h = document.querySelector('.app-header').getBoundingClientRect(), t = document.querySelector('.tab-nav').getBoundingClientRect();
       return `${h.width}/${t.left}`;
     });
-    const wheel = async () => { await page.mouse.move(40, 560); await page.mouse.wheel(0, 600); await page.waitForTimeout(150); };
+    // Over the content: the side column scrolls by itself when the window is too short for it.
+    const wheel = async () => { await page.mouse.move(700, 560); await page.mouse.wheel(0, 600); await page.waitForTimeout(150); };
     await page.evaluate(() => window.scrollTo(0, 300));
     const start = await scrollY(), closedWidth = await width();
     assert.ok(start > 0, 'fixture page must be scrollable');

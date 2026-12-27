@@ -23,6 +23,10 @@ module.exports = async (parent, fixture) => {
       assert.match(await link.getAttribute('rel'), /noopener/);
       assert.match(await link.getAttribute('rel'), /noreferrer/);
     }
+    // 普段は版と状態の1行だけを出し、操作と手順は開いてから使う。
+    assert.equal(await page.locator('#appVersion').isVisible(), true);
+    assert.equal(await page.locator('#updateGuide').isVisible(), false);
+    await page.locator('#updatePanel > summary').click();
     const guide = page.locator('#updateGuide');
     const summary = guide.locator('summary');
     assert.equal(await guide.evaluate(el => el.open), false);
@@ -85,8 +89,8 @@ module.exports = async (parent, fixture) => {
     assert.equal(await updated.evaluate(() => dirty), false);
     assert.equal(await page.evaluate(() => JSON.stringify(data)), before.data);
     await updated.setViewportSize({ width: 1280, height: 900 });
-    await updated.locator('#updateCardTitle').click();
     await updated.locator('.app-footer').screenshot({ path: path.join(output, 'issue-32-footer-collapsed.png') });
+    await updated.locator('#updatePanel > summary').click();
     await updated.locator('#updateGuide summary').click();
     await updated.emulateMedia({ media: 'print' });
     assert.equal(await updated.locator('.app-footer').isVisible(), false);

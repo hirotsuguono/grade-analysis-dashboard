@@ -100,18 +100,20 @@ test('tiers filter the scatter, banner and comparison table within the class sco
   assert.match(note, /基準のテスト「架空テスト・数学」の得点率/);
   assert.match(note, /Tier 1：60%以上、Tier 2：40%以上60%未満、Tier 3：40%未満/);
   assert.match(note, /未受験・空欄の1名はTierなし/);
-  assert.match(note, /しきい値の設定/);
+  // しきい値の変え方は、画面の説明欄（基準・比べるもの・Tierの決め方）にいつも載せる
+  const html = fs.readFileSync(path.join(__dirname, '../src/Index.html'), 'utf8');
+  assert.match(html.slice(html.indexOf('id="metViewAnalysis"'), html.indexOf('id="metViewInput"')), /しきい値の設定/);
   assert.match(h.element('metTier').innerHTML, /Tier 1（60%以上）/);
   assert.equal(h.element('corrTierCard').hidden, false);
   // 95〜60 の7名がTier 1、55〜40 の4名がTier 2、Tier 3 は0名
   const table = h.element('corrTierTableWrap').innerHTML;
   assert.match(table, /基準の平均[\s\S]*比べるものの平均/);
-  assert.match(table, /Tier 1（60%以上）<\/td><td>7名<\/td><td>79\.3<\/td><td>12\.1<\/td>/);
+  assert.match(table, /Tier 1<\/span>（60%以上）<\/td><td>7名<\/td><td>79\.3<\/td><td>12\.1<\/td>/);
   assert.match(h.element('corrBanner').innerHTML, /基準 <strong>架空テスト・数学（合計）<\/strong> × 比べるもの <strong>架空の学習時間/);
   assert.match(h.getOption().yAxis.name, /^基準：/);
   assert.match(h.getOption().xAxis.name, /^比べるもの：/);
-  assert.match(table, /Tier 2（40%以上60%未満）<\/td><td>4名/);
-  assert.match(table, /Tier 3（40%未満）<\/td><td>0名<\/td><td>—<\/td><td>—<\/td><td>計算できません（3名未満）/);
+  assert.match(table, /Tier 2<\/span>（40%以上60%未満）<\/td><td>4名/);
+  assert.match(table, /Tier 3<\/span>（40%未満）<\/td><td>0名<\/td><td>—<\/td><td>—<\/td><td>計算できません（3名未満）/);
   assert.match(table, /人数が少ないため参考/);
   assert.match(table, /全体<\/td><td>11名/);
   const scatter = () => h.getOption().series.filter(s => s.type === 'scatter');
@@ -143,7 +145,7 @@ test('threshold changes apply to the tiers of the 基準 test', () => {
   h.ui.corrX = 'm:tier-metric';
   h.renderCorrelation();
   assert.match(h.element('corrTierNote').textContent, /Tier 1：90%以上、Tier 2：70%以上90%未満、Tier 3：70%未満/);
-  assert.match(h.element('corrTierTableWrap').innerHTML, /Tier 1（90%以上）<\/td><td>2名/);
+  assert.match(h.element('corrTierTableWrap').innerHTML, /Tier 1<\/span>（90%以上）<\/td><td>2名/);
 });
 
 test('only survey vs survey shows the Tierを決めるテスト select (default: newest test)', () => {
@@ -179,7 +181,7 @@ test('only survey vs survey shows the Tierを決めるテスト select (default:
   h.ui.metTierTest = 'old-test'; h.ui.metTier = 'all';
   h.renderCorrelation();
   assert.match(h.element('corrTierNote').textContent, /「以前の架空テスト・数学」の得点率/);
-  assert.match(h.element('corrTierTableWrap').innerHTML, /Tier 3（40%未満）<\/td><td>12名/);
+  assert.match(h.element('corrTierTableWrap').innerHTML, /Tier 3<\/span>（40%未満）<\/td><td>12名/);
 });
 
 test('without any test the tier filter is disabled and reset', () => {

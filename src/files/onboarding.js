@@ -126,8 +126,8 @@
   function selectTab(name) { document.querySelector(`[data-tab="${name}"]`).click(); }
   byId('prepareTestTemplateBtn').onclick = () => { if (data) { selectTab('input'); issueNewTestTemplate(); } };
   byId('prepareTestImportBtn').onclick = () => { if (data) { selectTab('input'); byId('testXlsxInput').click(); } };
-  byId('prepareMetricTemplateBtn').onclick = () => { if (data) { selectTab('metrics'); issueMetricTemplate(); } };
-  byId('prepareMetricImportBtn').onclick = () => { if (data) { selectTab('metrics'); byId('metricXlsxInput').click(); } };
+  byId('prepareMetricTemplateBtn').onclick = () => { if (data) { selectTab('metrics'); showMetricView('input'); issueMetricTemplate(); } };
+  byId('prepareMetricImportBtn').onclick = () => { if (data) { selectTab('metrics'); showMetricView('input'); byId('metricXlsxInput').click(); } };
   byId('prepareAnalyzeBtn').onclick = () => { if (data) selectTab(data.tests.length ? 'overview' : 'metrics'); };
 
   // 準備欄の折りたたみ。テストもアンケートもないデータは手順を見せるため開き、それ以外は前回の選択（なければたたむ）に従う。
@@ -136,11 +136,12 @@
     byId('prepareBody').hidden = !open;
     document.querySelector('.prepare-panel').classList.toggle('is-collapsed', !open);
     byId('prepareToggleBtn').setAttribute('aria-expanded', String(open));
-    byId('prepareToggleBtn').textContent = open ? 'たたむ' : '準備の操作を開く';
+    byId('prepareToggleBtn').textContent = open ? 'データの準備を閉じる' : 'データを追加';
   }
   byId('prepareToggleBtn').onclick = () => {
     const open = byId('prepareBody').hidden;
     setPrepareOpen(open);
+    if (open) window.scrollTo(0, 0); // 準備欄は本文の先頭に出る
     try { localStorage.setItem(PREPARE_KEY, open ? 'open' : 'closed'); } catch (_) { /* Storage is optional. */ }
   };
   // データを開いたときだけ決める。取込などの作業中に勝手に閉じない。

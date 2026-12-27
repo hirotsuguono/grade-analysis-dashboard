@@ -57,6 +57,7 @@ module.exports = async (page, original) => {
       ui.metricId = 'm1'; ui.tab = 'metrics'; renderAll();
     });
     await page.locator('[data-tab="metrics"]').click();
+    await page.locator('#metViewInputBtn').click();
     const metric = page.locator('input.metric-input[data-sid="a"]');
     await metric.fill('');
     await metric.pressSequentially('55');

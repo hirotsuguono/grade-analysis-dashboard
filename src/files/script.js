@@ -15,10 +15,17 @@ let activeDataToken = 0;
 const FILE_TYPES = [{ description: 'JSONファイル', accept: { 'application/json': ['.json'] } }];
 
 // 系列色。色だけに頼らず、パターンと数値のデータ表を併用する。
-const PALETTE = ['#2458a6', '#16715c', '#985900', '#7653a3', '#a33d63', '#56772b', '#08788d', '#994922'];
-const AVG_COLOR = '#9aa4b0';
-const CHART_TEXT = '#536276';
-const CHART_AXIS = '#e8eaf0';
+// 系列（クラス・生徒・分野）の色。この順のとき、隣どうしが色覚の違いがあっても見分けられる。順番を変えない。
+// Tierの色とは別にして、「赤い線＝Tier 3」のような読み違いを防ぐ。
+const PALETTE = ['#2458a6', '#d9661f', '#0a93a5', '#7653a3', '#8a7a00', '#c2417c', '#4f8a1f', '#5a78d6'];
+const SERIES_SYMBOLS = ['circle', 'triangle', 'diamond', 'rect']; // 9本目からは同じ色を使うので、点の形で分ける
+const TIER_COLORS = { 1: '#0f8a6d', 2: '#c98500', 3: '#b3261e' }; // style.css の --tier-1〜3 とそろえる
+const AVG_COLOR = '#6b7888';   // 平均・傾向線などの目安の線
+const BEFORE_COLOR = '#8595ab'; // 比較元・比較先（今回・自校は PALETTE[0]）
+const MUTED_BAR = '#8fa9d2';   // 1本だけを目立たせるときの、ほかの棒
+const CHART_INK = '#1b2638';
+const CHART_TEXT = '#4b5b70';
+const CHART_AXIS = '#e6eaf1';
 // 全チャート共通のテキスト/フォント設定
 const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', sans-serif", color: CHART_TEXT };
 
@@ -31,6 +38,7 @@ const ui = {
   trendClass: 'all', trendSearch: '', trendSubject: '', trendKind: 'all',
   trendSelected: new Set(), trendIncludeGraduated: false,
   trendCompareTest: '', trendCompareFrom: null, trendComparisonStarted: false,
+  metView: 'analysis', // 相関分析の画面：'analysis'＝関係を見る、'input'＝指標を入力
   metClass: 'all', metricId: '', metTier: 'all', metTierTest: '',
   corrX: '', corrY: '', // corrY＝基準（縦軸）、corrX＝比べるもの（横軸）
   listSubject: 'all', listClass: 'all', listMode: 'total', listHeat: true, listPivot: 60, listSort: null,
@@ -457,7 +465,7 @@ if (typeof echarts !== 'undefined') {
   echarts.registerTheme('gd', {
     color: PALETTE,
     textStyle: CHART_TEXT_STYLE,
-    title: { textStyle: { color: '#1e2330' } },
+    title: { textStyle: { color: CHART_INK } },
     legend: { textStyle: { color: CHART_TEXT } },
     categoryAxis: {
       axisLine: { lineStyle: { color: CHART_AXIS } },
@@ -474,9 +482,9 @@ if (typeof echarts !== 'undefined') {
     },
     tooltip: {
       backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#e8eaf0',
+      borderColor: CHART_AXIS,
       borderWidth: 1,
-      textStyle: { color: '#1e2330', fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', sans-serif" },
+      textStyle: { ...CHART_TEXT_STYLE, color: CHART_INK },
       extraCssText: 'box-shadow:0 6px 20px rgba(20,28,56,0.12);border-radius:10px;',
     },
   });
@@ -488,7 +496,7 @@ function warnChartLibMissing() {
   chartLibWarned = true;
   for (const id of chartIds) {
     const el = $(id);
-    if (el) el.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#6b7684;font-size:13px;text-align:center;padding:16px">グラフ表示用ファイル（vendor/echarts.min.js）が読み込めませんでした。<br>ファイル一式がそろっているか確認してください。</div>';
+    if (el) el.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--text-sub);font-size:var(--fs-sm);text-align:center;padding:16px">グラフ表示用ファイル（vendor/echarts.min.js）が読み込めませんでした。<br>ファイル一式がそろっているか確認してください。</div>';
   }
 }
 
@@ -508,12 +516,20 @@ function chart(id) {
       el.removeAttribute('aria-describedby');
     };
     inst.setOption = (option, ...args) => {
-      option.aria = { enabled: true, decal: { show: true } };
+      option.aria = chartAria(option);
+      fitCategoryLabels(option, el.clientWidth);
       option.animation = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       // Rich-text tooltips draw within the canvas instead of interpreting data as HTML.
       option.tooltip = { ...option.tooltip, renderMode: 'richText' };
       setOption(option, ...args);
       if (window.updateChartData) window.updateChartData(el, inst.getOption());
+    };
+    // 幅が変わったら、横軸の名前の折り返しも合わせ直す
+    inst.refitLabels = () => {
+      const { xAxis, grid } = inst.getOption();
+      if (!xAxis || !grid) return;
+      fitCategoryLabels({ xAxis, grid }, el.clientWidth);
+      setOption({ xAxis: xAxis.map(({ axisLabel }) => ({ axisLabel })), grid: grid.map(({ bottom }) => ({ bottom })) });
     };
     inst.accessibleSetOption = true;
   }
@@ -526,14 +542,87 @@ function resizeCharts() {
     for (const id of chartIds) {
       const el = $(id);
       const inst = el && echarts.getInstanceByDom(el);
-      if (inst) inst.resize();
+      if (inst) { inst.resize(); inst.refitLabels?.(); }
     }
   });
 }
 
 window.addEventListener('resize', resizeCharts);
 
-const BASE_GRID = { left: 50, right: 20, top: 30, bottom: 40 };
+const BASE_GRID = { left: 44, right: 20, top: 40, bottom: 40 };
+const LEGEND_GRID = { ...BASE_GRID, top: 66 }; // 凡例の行のぶん下げる
+const CHART_LEGEND = { top: 0, left: 0, type: 'scroll', itemWidth: 20, itemHeight: 10, itemGap: 16 };
+// 縦軸の名前は左上に置く。得点率は、グラフどうしを見比べられるよう必ず0〜100にする
+const axisName = (name) => ({ name, nameTextStyle: { align: 'left', padding: [0, 0, 0, -32] } });
+const rateAxis = (name = '得点率（%）') => ({ type: 'value', min: 0, max: 100, ...axisName(name) });
+
+// 棒が2系列以上並ぶときだけ模様を重ねる（白黒印刷や色覚の違いで見分けるため）。1系列なら色だけで足りる。
+function chartAria(option) {
+  const bars = (option.series || []).filter((s) => s.type === 'bar' && !s.stack);
+  return { enabled: true, decal: { show: bars.length > 1, decals: [{ symbol: 'none' }, { color: 'rgba(255,255,255,0.35)', dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4 }] } };
+}
+
+const chartTextWidth = (text) => [...text].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? 7.2 : 12), 0);
+
+// 横軸の名前は斜めにせず、「・」や「回」のあとで折り返す。入らない「テスト」は省く（吹き出しとデータの表には全体が出る）。
+function wrapAxisLabel(name, room) {
+  const lines = [''];
+  for (const part of name.replace(/(.)テスト$/, '$1').match(/[^・–回]*[・–回]|[^・–回]+/g) || []) {
+    for (const piece of chartTextWidth(part) <= room ? [part] : part) {
+      if (lines.at(-1) && chartTextWidth(lines.at(-1) + piece) > room) lines.push('');
+      lines[lines.length - 1] += piece;
+    }
+  }
+  return lines.length > 4 ? lines.slice(0, 4).join('\n') + '…' : lines.join('\n');
+}
+
+function fitCategoryLabels(option, width) {
+  const axis = [].concat(option.xAxis || [])[0], grid = [].concat(option.grid || [])[0];
+  if (!width || !grid || axis?.type !== 'category' || !axis.data?.length) return;
+  const names = axis.data.map((d) => String(d?.value ?? d));
+  const band = (width - grid.left - grid.right) / names.length;
+  const every = Math.max(1, Math.ceil(38 / band)); // せまいときは、何回かおきに出す
+  const room = band * every - 4;
+  const whole = names.every((name) => chartTextWidth(name) <= room);
+  const label = (name) => (whole ? name : wrapAxisLabel(String(name), room));
+  axis.axisLabel = { ...axis.axisLabel, rotate: 0, interval: every - 1, fontSize: 12, lineHeight: 16, formatter: label };
+  grid.bottom = 14 + 16 * Math.max(...names.map((name) => label(name).split('\n').length));
+}
+
+const seriesLook = (i) => ({
+  symbol: SERIES_SYMBOLS[Math.floor(i / PALETTE.length) % SERIES_SYMBOLS.length], symbolSize: 8, showAllSymbol: true,
+  itemStyle: { color: PALETTE[i % PALETTE.length] },
+});
+
+// クラスの色は、絞り込んでも変えない（並び順ではなくクラスごとに決める）
+function classLook(klass) {
+  const i = classList(true).indexOf(klass);
+  return i < 0 ? { symbol: 'circle', symbolSize: 8, itemStyle: { color: AVG_COLOR } } : seriesLook(i);
+}
+
+const averageLook = { symbol: 'none', lineStyle: { type: 'dashed', color: AVG_COLOR, width: 1.5 }, itemStyle: { color: AVG_COLOR } };
+
+// 凡例でも、平均・傾向線は破線で示す
+const legendOf = (series, extra) => ({ ...CHART_LEGEND, data: series.map((s) => (s.lineStyle?.type === 'dashed' ? { name: s.name, icon: 'path://M0 4h8v2h-8zM12 4h8v2h-8z' } : s.name)), ...extra });
+
+// 線の右端に名前を書く。端どうしが近くて重なるとき・5本以上のときは書かず、凡例で示す。
+function lineLabels(series, grid) {
+  const ends = series.map((s) => s.data.at(-1)).sort((a, b) => a - b);
+  const named = series.length > 0 && series.length <= 4 && ends.every((v, i) => v != null && (!i || v - ends[i - 1] >= 8));
+  if (!named) return { grid, legend: legendOf(series) };
+  for (const s of series) s.endLabel = { show: true, formatter: () => s.name, color: CHART_INK, fontSize: 12, distance: 8, width: 110, overflow: 'truncate' };
+  return { grid: { ...grid, top: BASE_GRID.top, right: Math.min(118, 12 + Math.max(...series.map((s) => chartTextWidth(s.name)))) }, legend: { show: false } };
+}
+
+// 全国学力調査の画面でも同じ色と模様を使う
+window.GD_CHART = {
+  palette: PALETTE, own: PALETTE[0], reference: BEFORE_COLOR, aria: chartAria,
+  // 棒の中の文字は、棒の明るさに合わせて白か濃い色にする
+  inkOn: (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? CHART_INK : '#fff';
+  },
+};
 
 /* ========== ファイルI/O ========== */
 async function openJson() {
@@ -784,7 +873,7 @@ function applyJsonText(text, name, handle) {
 
     // 選択状態を初期化
     ui.ovClass = ui.inClass = ui.anClass = ui.trendClass = ui.metClass = 'all';
-    ui.metTier = 'all'; ui.metTierTest = '';
+    ui.metTier = 'all'; ui.metTierTest = ''; ui.metView = 'analysis';
     ui.anAxis = 'domain';
     ui.inSubject = ui.ovSubject = ui.anSubject = ui.listSubject = 'all';
     ui.listClass = 'all'; ui.listMode = 'total'; ui.listSort = null; ui.listPivot = 60;
@@ -858,7 +947,10 @@ function openSaveDialog() {
   const invalid = invalidInputs();
   if (invalid.length) {
     showMessage(`範囲外の値が ${invalid.length}か所あります（赤い欄）。この欄は未入力として扱われているため、正しい値に直してから保存してください。`, { title: '保存できません', tone: 'warning' })
-      .then(() => invalid[0].focus());
+      .then(() => {
+        if (invalid[0].closest('#metViewInput')) showMetricView('input'); // 隠れている画面の欄にはフォーカスできない
+        invalid[0].focus();
+      });
     return;
   }
   const supported = canPickSaveFile();
@@ -987,6 +1079,42 @@ function fillClassSelect(sel, value) {
   sel.value = value;
 }
 
+/* ---- クラスの絞り込み（全タブ共通） ----
+   どのタブで選んでも、ほかのタブに同じクラスを引き継ぐ。選択は保存しない（データを開くたびに全クラスへ戻す）。 */
+const CLASS_FILTERS = {
+  overview: 'ovClass', input: 'inClass', trend: 'trendClass', metrics: 'metClass', rti: 'rtiClass', analysis: 'anClass', list: 'listClass',
+};
+
+function shareClass(klass) {
+  if (klass !== 'all' && !classList().includes(klass)) {
+    ui.trendClass = klass; // 卒業生だけのクラスは個人推移にしかないので、ほかのタブは変えない
+  } else {
+    for (const key of Object.values(CLASS_FILTERS)) ui[key] = klass;
+    // データ一覧で別の学年を選んでいたら、選んだクラスが隠れないように全学年へ戻す
+    if (klass !== 'all' && ui.listGrade !== 'all' && !klass.startsWith(ui.listGrade)) ui.listGrade = 'all';
+  }
+  fillClassFilters();
+}
+
+function fillClassFilters() {
+  // 名簿の変更でなくなったクラスを選んだままにしない（全タブが空に見えるのを防ぐ）
+  for (const key of Object.values(CLASS_FILTERS)) {
+    if (ui[key] !== 'all' && !classList(key === 'trendClass' && ui.trendIncludeGraduated).includes(ui[key])) ui[key] = 'all';
+  }
+  for (const key of Object.values(CLASS_FILTERS)) if (key !== 'listClass') fillClassSelect($(key), ui[key]);
+  fillClassSelect($('metInputClass'), ui.metClass);
+  fillListGradeSelect();
+  fillListClassSelect();
+}
+
+// 1クラスだけを見ていることを、左の列と選択欄の色で示す
+function showClassFilter() {
+  const klass = ui[CLASS_FILTERS[ui.tab]] || 'all';
+  $('classFilterNote').hidden = klass === 'all';
+  $('classFilterName').textContent = klass === 'all' ? '' : klass;
+  for (const id of [...Object.values(CLASS_FILTERS), 'metInputClass']) $(id).classList.toggle('is-filtered', $(id).value !== 'all');
+}
+
 function fillTestSelect(sel, value) {
   sel.innerHTML = sortTestsByTerm(data.tests).map((t) =>
     `<option value="${esc(t.id)}">${esc(termKeyOf(t))}（${esc(t.subject)}）</option>`).join('');
@@ -1047,26 +1175,19 @@ function applyAnalysisMode() {
 function renderAll() {
   applyAnalysisMode();
   window.GD_SURVEY_UI?.contextChanged();
-  fillClassSelect($('ovClass'), ui.ovClass);
   fillSubjectSelect($('ovSubject'), ui.ovSubject);
   fillScopedTestSelect('ovTest', 'ovSubject', 'ovTest');
-  fillClassSelect($('inClass'), ui.inClass);
   fillSubjectSelect($('inSubject'), ui.inSubject);
   fillScopedTestSelect('inTest', 'inSubject', 'inTest');
-  fillClassSelect($('anClass'), ui.anClass);
   fillSubjectSelect($('anSubject'), ui.anSubject);
   fillScopedTestSelect('anTest', 'anSubject', 'anTest');
-  fillClassSelect($('trendClass'), ui.trendClass);
   fillTrendSubjectSelect();
-  fillClassSelect($('metClass'), ui.metClass);
+  fillClassFilters();
   fillSubjectSelect($('listSubject'), ui.listSubject);
-  fillListGradeSelect();
   fillListTermSelect();
-  fillListClassSelect();
   fillSubjectSelect($('rtiSubject'), ui.rtiSubject);
   fillKindSelect('trendKind', ui.trendKind || 'all', true);
   fillKindSelect('rtiKind', ui.rtiKind || 'all', true);
-  fillClassSelect($('rtiClass'), ui.rtiClass);
   $('rtiBasis').value = ui.rtiBasis;
   $('listMode').value = ui.listMode;
   $('listHeat').checked = ui.listHeat;
@@ -1079,6 +1200,8 @@ function renderAll() {
 function renderCurrentTab() {
   const preparation = document.querySelector('.prepare-panel');
   if (preparation) preparation.hidden = ui.tab === 'survey';
+  if ($('sideData')) $('sideData').hidden = ui.tab === 'survey';
+  showClassFilter();
   if (ui.tab === 'overview') renderOverview();
   else if (ui.tab === 'input') renderInput();
   else if (ui.tab === 'trend') renderTrend();
@@ -1153,7 +1276,7 @@ function groupComparisonHtml(groups, context) {
   if (!groups) return '<p class="form-note">統計計算用ファイルを読み込めません。アプリをすべて展開し直してください。</p>';
   const {beforeCounts,missingBefore,missingAfter,scopeCount,currentCount,beforeMax,afterMax} = context;
   const { tier2, tier3 } = data.settings.rti;
-  const labels = {all:'全体',tier1:'Tier 1',tier2:'Tier 2',tier3:'Tier 3'};
+  const labels = {all:'全体',tier1:tierChip(1),tier2:tierChip(2),tier3:tierChip(3)};
   const ranges = {all:'選択中のクラス',tier1:`${tier2}%以上`,tier2:`${tier3}%以上${tier2}%未満`,tier3:`${tier3}%未満`};
   const statusText = row => row.status === 'empty' ? '両方受験0名'
     : row.status === 'insufficient' ? '比較1名のため算出不可'
@@ -1224,13 +1347,13 @@ function groupComparisonHtml(groups, context) {
 function renderGroupComparisonChart(groups) {
   if (!groups || typeof echarts === 'undefined') return;
   chart('ovGroupComparisonChart').setOption({
-    grid:{left:52,right:16,top:48,bottom:32},
-    legend:{data:['比較元','今回'],top:0},
+    grid:{...LEGEND_GRID},
+    legend:{...CHART_LEGEND,data:['比較元','今回']},
     tooltip:{trigger:'axis',valueFormatter:value => value == null ? 'データなし' : comparisonNumber(value) + '%'},
     xAxis:{type:'category',data:['全体','Tier 1','Tier 2','Tier 3']},
-    yAxis:{type:'value',name:'平均得点率（%）',min:0,max:100},
-    series:[{name:'比較元',type:'bar',data:groups.map(row=>row.beforeMean),itemStyle:{color:'#7b8ba4'},barMaxWidth:36},
-      {name:'今回',type:'bar',data:groups.map(row=>row.afterMean),itemStyle:{color:'#2458a6'},barMaxWidth:36}]
+    yAxis:rateAxis('平均得点率（%）'),
+    series:[{name:'比較元',type:'bar',data:groups.map(row=>row.beforeMean),itemStyle:{color:BEFORE_COLOR,borderRadius:[4,4,0,0]},barMaxWidth:32,barGap:'8%'},
+      {name:'今回',type:'bar',data:groups.map(row=>row.afterMean),itemStyle:{color:PALETTE[0],borderRadius:[4,4,0,0]},barMaxWidth:32}]
   },true);
 }
 
@@ -1302,7 +1425,7 @@ function renderOverview() {
       const dval = independentCohensD(lo.vals, hi.vals);
       if (dval != null) {
         classGapKpi = {
-          label: 'クラス間の差', value: round1(hi.m - lo.m), unit: `点（${hi.k}−${lo.k}）`,
+          label: 'クラス間の差', value: round1(hi.m - lo.m), unit: `点（${hi.k}−${lo.k}）`, look: ' is-wide',
           extra: `<div class="kpi-es es-link" title="クリックで効果量の説明を表示">効果量 d = ${esFmt(dval)}（${esLabel(dval)}）</div>`,
         };
       }
@@ -1310,15 +1433,15 @@ function renderOverview() {
   }
 
   const kpis = [
-    { label: '受験者数', value: totals.length, unit: `名 / ${students.length}名` },
-    { label: '平均点', value: totals.length ? round1(mean(totals)) : '—', unit: `/ ${test.maxScore}` },
+    { label: '平均点', value: totals.length ? round1(mean(totals)) : '—', unit: `/ ${test.maxScore}`, look: ' is-main' },
     { label: '中央値', value: totals.length ? round1(median(totals)) : '—', unit: `/ ${test.maxScore}` },
     { label: '最高点', value: totals.length ? Math.max(...totals) : '—', unit: '' },
     { label: '最低点', value: totals.length ? Math.min(...totals) : '—', unit: '' },
+    { label: '受験者数', value: totals.length, unit: `名 / ${students.length}名` },
   ];
   if (classGapKpi) kpis.push(classGapKpi);
   kpiEl.innerHTML = kpis.map((k) =>
-    `<div class="kpi"><div class="kpi-label">${esc(k.label)}</div>
+    `<div class="kpi${k.look || ''}"><div class="kpi-label">${esc(k.label)}</div>
      <div class="kpi-value">${esc(k.value)}<small>${esc(k.unit)}</small></div>${k.extra || ''}</div>`).join('');
 
   renderHistogram(test, totals);
@@ -1341,28 +1464,36 @@ function renderHistogram(test, totals) {
   const avg = totals.length ? mean(totals) : null;
   const avgMark = avg != null ? {
     silent: true, symbol: 'none',
-    lineStyle: { color: '#1a1a2e', type: 'dashed', width: 1.5 },
-    label: { formatter: `平均 ${round1(avg)}`, position: 'end', rotate: 0, fontSize: 11, color: '#1a1a2e', distance: 4 },
+    lineStyle: { color: CHART_INK, type: 'dashed', width: 1.5 },
+    label: { formatter: `平均 ${round1(avg)}`, position: 'end', rotate: 0, fontSize: 12, color: CHART_INK, distance: 4 },
     data: [{ xAxis: Math.min(bins.length - 1 + 0.49, avg / binSize - 0.5) }],
   } : undefined;
 
   chart('histChart').setOption({
-    grid: BASE_GRID,
-    tooltip: { trigger: 'axis' },
-    xAxis: {
-      type: 'category',
-      data: bins.map((b) => `${b.lo}–${b.hi}`),
-      axisLabel: { rotate: 40, fontSize: 11 },
-    },
-    yAxis: { type: 'value', name: '人数', minInterval: 1 },
+    grid: { ...BASE_GRID },
+    tooltip: { trigger: 'axis', valueFormatter: (v) => v + '名' },
+    xAxis: { type: 'category', data: bins.map((b) => `${b.lo}–${b.hi}`) },
+    yAxis: { type: 'value', ...axisName('人数'), minInterval: 1 },
     series: [{
       type: 'bar',
       data: bins.map((b) => b.count),
       itemStyle: { color: PALETTE[0], borderRadius: [4, 4, 0, 0] },
-      barWidth: '70%',
+      barCategoryGap: '8%',
       markLine: avgMark,
     }],
   }, true);
+}
+
+// 得点率の棒。いちばん低い項目は、色だけでなく「最も低い」の文字でも示す（Tier 3の赤は使わない）
+function rateBars(rates, lowest) {
+  const isLowest = (r) => lowest != null && r === lowest;
+  return {
+    data: rates.map((r) => ({ value: r, itemStyle: { color: lowest == null || isLowest(r) ? PALETTE[0] : MUTED_BAR, borderRadius: [4, 4, 0, 0] } })),
+    barWidth: '55%',
+    barMaxWidth: 48,
+    label: { show: true, position: 'top', fontSize: 12, lineHeight: 15, color: CHART_INK, formatter: ({ value }) => (value == null ? '' : `${isLowest(value) ? '最も低い\n' : ''}${value}%`) },
+    labelLayout: { hideOverlap: true },
+  };
 }
 
 // 分野別平均得点率の棒グラフ（概要・分析共用）
@@ -1378,21 +1509,13 @@ function renderDomainBar(chartId, test, students, highlightWeakest, axis = 'doma
   });
   const minRate = Math.min(...rates.filter((r) => r != null));
   chart(chartId).setOption({
-    grid: BASE_GRID,
-    tooltip: { trigger: 'axis', valueFormatter: (v) => v + '%' },
-    xAxis: { type: 'category', data: domains.map((d) => d.label), axisLabel: axis === 'perspective' ? { interval: 0, formatter: value => value === '思考・判断・表現' ? '思考・判断\n・表現' : value } : {} },
-    yAxis: { type: 'value', max: 100, name: '得点率%' },
+    grid: { ...BASE_GRID },
+    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
+    xAxis: { type: 'category', data: domains.map((d) => d.label) },
+    yAxis: rateAxis(),
     series: [{
       type: 'bar',
-      data: rates.map((r) => ({
-        value: r,
-        itemStyle: {
-          color: highlightWeakest && r === minRate ? '#c0392b' : PALETTE[1],
-          borderRadius: [4, 4, 0, 0],
-        },
-      })),
-      barWidth: '50%',
-      label: { show: true, position: 'top', formatter: '{c}%' },
+      ...rateBars(rates, highlightWeakest ? minRate : null),
     }],
   }, true);
   return { domains, rates };
@@ -1409,23 +1532,18 @@ function renderOverviewTrend() {
   const series = [];
   const targets = ui.ovClass === 'all' ? classes : [ui.ovClass];
 
-  targets.forEach((klass, i) => {
+  targets.forEach((klass) => {
     const students = studentsOf(klass);
     series.push({
       name: klass,
       type: 'line',
-      symbol: 'circle',
-      symbolSize: 8,
       connectNulls: true,
-      // 線の終端にクラス名を直接ラベル（凡例との往復を不要に）
-      endLabel: { show: true, formatter: klass, fontSize: 11, color: '#1a1a2e', fontWeight: 600, distance: 6 },
-      labelLayout: { moveOverlap: 'shiftY' },
       data: subjectTests.map((t) => {
         const vals = students.map((s) => getAttendedScore(s.id, t.id))
           .filter((r) => r && r.total != null).map((r) => r.total / t.maxScore * 100);
         return vals.length ? round1(mean(vals)) : null;
       }),
-      itemStyle: { color: PALETTE[i % PALETTE.length] },
+      ...classLook(klass),
     });
   });
 
@@ -1433,9 +1551,7 @@ function renderOverviewTrend() {
     series.push({
       name: '全体',
       type: 'line',
-      symbol: 'none',
-      lineStyle: { type: 'dashed', color: AVG_COLOR },
-      itemStyle: { color: AVG_COLOR },
+      ...averageLook,
       connectNulls: true,
       data: subjectTests.map((t) => {
         const vals = activeStudents().map((s) => getAttendedScore(s.id, t.id))
@@ -1457,11 +1573,10 @@ function renderOverviewTrend() {
   }
 
   chart('ovTrendChart').setOption({
-    grid: { ...BASE_GRID, right: 56, bottom: ovLabels.length > 6 ? 60 : 40 }, // 終端ラベルの逃げ場
+    ...lineLabels(series, LEGEND_GRID),
     tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
-    legend: { top: 0 },
-    xAxis: { type: 'category', data: ovLabels, boundaryGap: false, axisLabel: { rotate: ovLabels.length > 6 ? 30 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', min: 0, max: 100, name: '平均得点率%' },
+    xAxis: { type: 'category', data: ovLabels },
+    yAxis: rateAxis('平均得点率（%）'),
     series,
   }, true);
 }
@@ -1622,6 +1737,13 @@ function handleCellKeydown(e) {
   }
 }
 
+// 表の行数より多く貼り付けたとき、入らなかった行と、1クラスだけを表示していることを知らせる
+function pasteOverflowText(pasted, available, klass) {
+  if (pasted <= available) return '';
+  return `貼り付けた${pasted}行のうち${pasted - available}行は、表の行が足りないため入っていません。` +
+    (klass === 'all' ? '' : `今は${klass}だけを表示しています。別のクラスの点数や値が入っていないか確認してください。`);
+}
+
 // Excel貼り付け：起点セルから右・下へ流し込む
 function handleCellPaste(e, input) {
   const text = (e.clipboardData || window.clipboardData).getData('text');
@@ -1665,7 +1787,11 @@ function handleCellPaste(e, input) {
   });
   if (changed) markDirty();
   renderInput();
-  if (invalidCount) showMessage(`範囲外の点数 ${invalidCount}件は取り込みませんでした。各問題の0点〜満点の範囲で入力してください。`);
+  const messages = [
+    invalidCount && `範囲外の点数 ${invalidCount}件は取り込みませんでした。各問題の0点〜満点の範囲で入力してください。`,
+    pasteOverflowText(rows.length, students.length - startRow, ui.inClass),
+  ].filter(Boolean);
+  if (messages.length) showMessage(messages.join('\n\n'));
 }
 
 /* ---- テスト追加ダイアログ ---- */
@@ -1984,7 +2110,7 @@ function renderIndividualGroupReference(before, after, to, context) {
   if (context.reason) { reference.innerHTML = heading + `<p>${esc(context.reason)}</p>`; return; }
   const { row, tier, range, className } = context;
   reference.innerHTML = `${heading}<p class="individual-reference-label">以下はグループの集計です。本人の検定結果ではありません。</p>
-    <p class="individual-reference-scope">${esc(className)} ／ 比較元の得点率で分けた Tier ${tier}（${esc(range)}） ／ 両方受験 ${row.n}名</p>
+    <p class="individual-reference-scope">${esc(className)} ／ 比較元の得点率で分けた ${tierChip(tier)}（${esc(range)}） ／ 両方受験 ${row.n}名</p>
     <p class="individual-reference-tests">${esc(termKeyOf(before))} → ${esc(termKeyOf(after))}</p>
     ${to.rate == null ? '<p class="individual-reference-exclusion">本人は今回の得点率がないため、このグループの比較人数には含まれていません。</p>' : ''}
     <p class="individual-reference-reading">${esc(comparisonReading(row))}</p>
@@ -2037,7 +2163,7 @@ function renderTrendComparison() {
   $('trendCompareFrom').value = before?.id || '';
   controls.hidden = help.hidden = false;
   if (!before) {
-    result.textContent = candidates.length ? '比較元のテストを選択してください。自動で比較元が決まらない場合も、同じ教科の過去のテストを選べます。' : '同じ教科の過去のテストがないため、この回は比較できません。';
+    result.textContent = candidates.length ? '比較元のテストを選んでください。同じ教科の過去のテストから選べます。' : '同じ教科の過去のテストがないため、この回は比較できません。';
     return;
   }
   const from = individualTestScore(student.id, before);
@@ -2067,7 +2193,7 @@ function renderTrendComparison() {
     <p class="individual-value" data-stat="position">${esc(comparisonNumber(context.position, true))}${context.position == null ? '' : '<small>SD</small>'}</p></section></div>
     ${context.reason || context.positionReason ? `<p class="individual-metrics-note">${esc(context.reason || context.positionReason)}</p>` : ''}
     ${differentType ? '<p class="individual-type-note">種類・シリーズが異なります。比較に適した2回か確認してください。</p>' : ''}
-    <p class="comparison-caution">相対位置はグループ内での比較用の参考値です。テストの範囲・難しさも変わるため、個人の有意差や指導効果を判定するものではありません。</p>`;
+    <p class="comparison-caution">相対位置は参考値です。テストの範囲・難しさも変わるため、個人の有意差や指導効果は判定できません。</p>`;
   if (isActiveStudent(student)) renderIndividualGroupReference(before, after, to, context);
 }
 
@@ -2124,10 +2250,9 @@ function renderTrendSupport() {
   const active = ivs.filter(iv => iv.status === 'active');
   const done = ivs.filter(iv => iv.status !== 'active');
   const number = student.number == null || student.number === '' ? '' : ' ／ ' + student.number + '番';
-  summary.textContent = `${student.name}さん${archived ? '（卒業生・閲覧のみ）' : ''} ／ ${student.className || 'クラス未設定'}${number} ／ 実施中 ${active.length}件・完了 ${done.length}件` +
-    (!ivs.length && !archived ? '。まだ支援の記録がありません。「支援を追加」から記録できます。' : '');
+  summary.textContent = `${student.name}さん${archived ? '（卒業生・閲覧のみ）' : ''} ／ ${student.className || 'クラス未設定'}${number} ／ ${ivs.length || archived ? `実施中 ${active.length}件・完了 ${done.length}件` : 'まだ支援の記録がありません'}`;
   $('trendSupportProgress').hidden = archived || !ivs.length;
-  $('trendSupportBody').hidden = false;
+  $('trendSupportBody').hidden = !ivs.length; // 記録がないときは、上の1行だけで伝える
   $('trendAddSupport').disabled = archived;
   $('trendSupportSaveHint').hidden = archived;
   const recordHtml = iv => `<article class="individual-support-record" data-iv="${esc(iv.id)}">
@@ -2195,11 +2320,9 @@ function renderTrendChart() {
     return {
       name: s.name,
       type: 'line',
-      symbol: 'circle',
-      symbolSize: 8,
       connectNulls: true,
       data: points[i].map((p) => (p ? round1(rateOf(p)) : null)),
-      itemStyle: { color: PALETTE[i % PALETTE.length] },
+      ...seriesLook(i),
     };
   });
 
@@ -2210,9 +2333,7 @@ function renderTrendChart() {
   if (!hasGraduated) series.push({
     name: ui.trendClass === 'all' ? '全体平均' : `${ui.trendClass}平均`,
     type: 'line',
-    symbol: 'none',
-    lineStyle: { type: 'dashed', color: AVG_COLOR, width: 2 },
-    itemStyle: { color: AVG_COLOR },
+    ...averageLook,
     connectNulls: true,
     data: axis.labels.map((_, idx) => {
       const vals = scopeVals.map((arr) => arr[idx]).filter((v) => v != null);
@@ -2230,7 +2351,7 @@ function renderTrendChart() {
   }
 
   chart('trendChart').setOption({
-    grid: { ...BASE_GRID, top: 50, bottom: labels.length > 6 ? 60 : 40 },
+    ...lineLabels(series, LEGEND_GRID),
     tooltip: {
       trigger: 'axis',
       formatter: (params) => [params[0]?.name, ...params.map((p) => {
@@ -2238,9 +2359,8 @@ function renderTrendChart() {
         return `${p.seriesName}: ${p.value == null ? '—' : p.value + '%'}${point ? `（${point.total} / ${point.max}点）` : ''}`;
       })].map(tooltipText).join('\n'),
     },
-    legend: { top: 0, type: 'scroll' },
-    xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { rotate: labels.length > 6 ? 30 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', min: 0, max: 100, name: '得点率%' },
+    xAxis: { type: 'category', data: labels },
+    yAxis: rateAxis(),
     series,
   }, true);
 
@@ -2274,8 +2394,6 @@ function renderTrendDomainChart() {
   const series = [...keyLabel].map(([key, label], i) => ({
     name: label,
     type: 'line',
-    symbol: 'circle',
-    symbolSize: 8,
     connectNulls: true,
     data: subjectTests.map((t) => {
       const r = getAttendedScore(sid, t.id);
@@ -2283,7 +2401,7 @@ function renderTrendDomainChart() {
       const max = domainMax(t, key);
       return max ? round1(r.domains[key] / max * 100) : null;
     }),
-    itemStyle: { color: PALETTE[i % PALETTE.length] },
+    ...seriesLook(i),
   }));
 
   // 本人にデータがない回は表示しない
@@ -2295,11 +2413,10 @@ function renderTrendDomainChart() {
   }
 
   chart('trendDomainChart').setOption({
-    grid: { ...BASE_GRID, top: 50, bottom: dLabels.length > 6 ? 60 : 40 },
-    tooltip: { trigger: 'axis', valueFormatter: (v) => v + '%' },
-    legend: { top: 0 },
-    xAxis: { type: 'category', data: dLabels, boundaryGap: false, axisLabel: { rotate: dLabels.length > 6 ? 30 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', max: 100, name: '得点率%' },
+    ...lineLabels(series, LEGEND_GRID),
+    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
+    xAxis: { type: 'category', data: dLabels },
+    yAxis: rateAxis(),
     series,
   }, true);
 }
@@ -2321,7 +2438,7 @@ function renderAnalysis() {
   const unassigned = (test.questions || []).filter(q => axis === 'perspective' ? !q.perspective : !q.domain).length;
   $('anClassificationSummary').textContent = !test.questions?.length
     ? '問題ごとの点数がないため、観点別は集計できません。小問または採点する内訳ごとの点数が必要です。'
-    : `${test.questions.length}項目 ／ ${axis === 'perspective' ? '観点' : '分野'}未設定 ${unassigned}項目・${(test.questions || []).filter(q => axis === 'perspective' ? !q.perspective : !q.domain).reduce((sum, q) => sum + q.max, 0)}点分。${axis === 'perspective' ? '観点未設定の項目は観点別の得点率に含めません。' : ''}総合点は重複して加算しません。`;
+    : `${test.questions.length}項目` + (!unassigned ? '' : ` ／ ${axis === 'perspective' ? '観点' : '分野'}未設定 ${unassigned}項目・${(test.questions || []).filter(q => axis === 'perspective' ? !q.perspective : !q.domain).reduce((sum, q) => sum + q.max, 0)}点分。${axis === 'perspective' ? '観点未設定の項目は観点別の得点率に含めません。' : ''}`);
   const { domains, rates } = renderDomainBar('anDomainChart', test, students, true, axis);
   $('anClassificationTable').innerHTML = summary.length ? `<table class="data-table classification-table"><caption>${axis === 'perspective' ? '評価の観点' : '分野'}ごとの集計</caption><thead><tr><th>分類</th><th>項目数</th><th>満点</th><th>集計人数</th><th>平均得点率</th></tr></thead><tbody>${summary.map(g => `<tr><th scope="row">${esc(g.label)}</th><td>${g.count}</td><td>${esc(g.max)}点</td><td>${g.n}名</td><td>${g.rate == null ? '—' : round1(g.rate) + '%'}</td></tr>`).join('')}</tbody></table>` : '';
   const qResult = renderQuestionBar(test, students);
@@ -2387,22 +2504,11 @@ function renderQuestionBar(test, students) {
   });
   const minRate = Math.min(...result.filter((x) => x.rate != null).map((x) => x.rate));
   chart('anQuestionChart').setOption({
-    grid: BASE_GRID,
-    tooltip: { trigger: 'axis', valueFormatter: (v) => v + '%' },
-    xAxis: { type: 'category', data: result.map((x) => x.label), axisLabel: { rotate: 20, fontSize: 11 } },
-    yAxis: { type: 'value', max: 100, name: '得点率%' },
-    series: [{
-      type: 'bar',
-      data: result.map((x) => ({
-        value: x.rate,
-        itemStyle: {
-          color: x.rate === minRate ? '#c0392b' : PALETTE[0],
-          borderRadius: [4, 4, 0, 0],
-        },
-      })),
-      barWidth: '55%',
-      label: { show: true, position: 'top', formatter: '{c}%' },
-    }],
+    grid: { ...BASE_GRID },
+    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
+    xAxis: { type: 'category', data: result.map((x) => x.label) },
+    yAxis: rateAxis(),
+    series: [{ type: 'bar', ...rateBars(result.map((x) => x.rate), minRate) }],
   }, true);
   return result;
 }
@@ -2443,17 +2549,18 @@ function renderQuestionBox(test, students) {
     ]);
   }
   chart('anBoxChart').setOption({
-    grid: BASE_GRID,
+    grid: { ...BASE_GRID },
     tooltip: {
       trigger: 'item',
       formatter: formatBoxTooltip,
     },
-    xAxis: { type: 'category', data: labels, axisLabel: { rotate: 20, fontSize: 11 } },
-    yAxis: { type: 'value', max: 100, name: '得点率%' },
+    xAxis: { type: 'category', data: labels },
+    yAxis: rateAxis(),
     series: [{
       type: 'boxplot',
       data: boxData,
-      itemStyle: { color: '#dceaf7', borderColor: PALETTE[0] },
+      itemStyle: { color: '#d5e3fa', borderColor: PALETTE[0], borderWidth: 1.5 },
+      boxWidth: [12, 40],
     }],
   }, true);
 }
@@ -2572,9 +2679,9 @@ function jitterFor(sid) {
 /* ---- 相関分析のTier（支援（RTI）と同じしきい値） ---- */
 // 形でも区別できるよう、Tierごとに記号を変える（色だけに頼らない）
 const CORR_TIERS = [
-  { tier: 1, symbol: 'triangle', color: PALETTE[0] },
-  { tier: 2, symbol: 'circle', color: PALETTE[2] },
-  { tier: 3, symbol: 'rect', color: PALETTE[4] },
+  { tier: 1, symbol: 'triangle', color: TIER_COLORS[1] },
+  { tier: 2, symbol: 'circle', color: TIER_COLORS[2] },
+  { tier: 3, symbol: 'rect', color: TIER_COLORS[3] },
 ];
 const CORR_SMALL_N = 10;     // これ未満の相関係数は「参考」と表示する
 
@@ -2647,12 +2754,13 @@ function computeCorrTiers(scope) {
   const role = ui.corrY === 't:' + test.id ? '基準のテスト' : ui.corrX === 't:' + test.id ? '比べるもののテスト' : '';
   note.textContent = `各生徒のTierは${role}「${tierTestLabel(test)}」の得点率で決めています` +
     `（${CORR_TIERS.map(t => `Tier ${t.tier}：${tierRangeText(t.tier, th)}`).join('、')}。支援（RTI）と同じ区分です）。` +
-    (info.missing ? `このテストが未受験・空欄の${info.missing}名はTierなしとし、0点としては扱いません。` : '') +
-    'しきい値は、支援（RTI）タブの「しきい値の設定」（管理者）で変えられます。';
+    (info.missing ? `このテストが未受験・空欄の${info.missing}名はTierなしとし、0点としては扱いません。` : '');
   note.hidden = false;
   return { test, ...info };
 }
 
+// 表や説明の中のTier名。支援（RTI）・散布図と同じ色の印をつける
+const tierChip = tier => `<span class="tier-chip" data-tier="${tier}">Tier ${tier}</span>`;
 const tierLabelOf = tier => (tier ? `Tier ${tier}` : '');
 
 function formatCorrR(r, n) {
@@ -2670,7 +2778,7 @@ function renderCorrTierTable(points, x, y, tiers) {
   const row = (label, pts) => {
     const r = pearson(pts.map(p => [p.x, p.y]));
     const avg = vals => vals.length ? round1(mean(vals)) : '—';
-    return `<tr><td class="cell-name">${esc(label)}</td><td>${pts.length}名</td>` +
+    return `<tr><td class="cell-name">${label}</td><td>${pts.length}名</td>` +
       `<td>${avg(pts.map(p => p.y))}</td><td>${avg(pts.map(p => p.x))}</td>` +
       `<td>${esc(formatCorrR(r, pts.length))}</td></tr>`;
   };
@@ -2679,7 +2787,7 @@ function renderCorrTierTable(points, x, y, tiers) {
     '<table class="score-table corr-tier-table"><caption class="sr-only">Tierごとの人数・平均・相関係数</caption><thead><tr>' +
     `<th scope="col">Tier</th><th scope="col">人数</th><th scope="col">基準の平均<span class="th-max">${esc(y.label)}</span></th>` +
     `<th scope="col">比べるものの平均<span class="th-max">${esc(x.label)}</span></th><th scope="col">相関係数 r</th></tr></thead><tbody>` +
-    CORR_TIERS.map(t => row(`Tier ${t.tier}（${tierRangeText(t.tier, th)}）`, points.filter(p => p.tier === t.tier))).join('') +
+    CORR_TIERS.map(t => row(`${tierChip(t.tier)}（${esc(tierRangeText(t.tier, th))}）`, points.filter(p => p.tier === t.tier))).join('') +
     (untiered ? row('Tierなし（未受験・空欄）', points.filter(p => !p.tier)) : '') +
     row('全体', points) +
     '</tbody></table>';
@@ -2692,8 +2800,28 @@ function clearCorrTierTable() {
 }
 
 function renderMetricsTab() {
+  $('metClass').value = $('metInputClass').value = ui.metClass; // クラスは2つの画面で共通
   renderMetricTable();
+  showMetricView();
+}
+
+// 「関係を見る」と「指標を入力」のどちらかだけを出す。
+// 入力の表は作り直さない（直す前の赤い欄を、切り替えただけで消さないため）。
+function showMetricView(view = ui.metView) {
+  ui.metView = view;
+  const input = view === 'input';
+  $('metViewAnalysis').hidden = input;
+  $('metViewInput').hidden = !input;
+  $('metViewAnalysisBtn').setAttribute('aria-pressed', String(!input));
+  $('metViewInputBtn').setAttribute('aria-pressed', String(input));
+  refreshCorrelation();
+}
+
+// 入力中は隠れている散布図を描かず、「関係を見る」に戻ったときにまとめて描く
+function refreshCorrelation() {
+  if (ui.metView === 'input') return;
   renderCorrelation();
+  resizeCharts();
 }
 
 function clearCorrOutliers() {
@@ -2747,7 +2875,10 @@ function renderCorrelation() {
   const x = axisInfo(ui.corrX);
   const y = axisInfo(ui.corrY);
   const banner = $('corrBanner');
-  if (!x || !y) {
+  const few = data.tests.length + data.metrics.length < 2;
+  $('corrEmpty').hidden = !few;
+  $('corrBody').hidden = few;
+  if (few || !x || !y) {
     clearCorrelation();
     return;
   }
@@ -2792,15 +2923,12 @@ function renderCorrelation() {
         symbol: t.symbol,
         symbolSize: 12,
         data: groups.get(t.tier),
-        itemStyle: { color: t.color, opacity: 0.75 },
+        itemStyle: { color: t.color, opacity: 0.85, borderColor: '#fff', borderWidth: 1 },
       }))
-    : [...groups].map(([klass, pts], i) => ({
-      name: klass,
-      type: 'scatter',
-      symbolSize: 11,
-      data: pts,
-      itemStyle: { color: PALETTE[i % PALETTE.length], opacity: 0.7 },
-    }));
+    : [...groups].map(([klass, pts]) => {
+      const look = classLook(klass);
+      return { name: klass, type: 'scatter', data: pts, symbol: look.symbol, symbolSize: 11, itemStyle: { ...look.itemStyle, opacity: 0.85, borderColor: '#fff', borderWidth: 1 } };
+    });
 
   const r = pearson(points.map((p) => [p.x, p.y]));
   let mx = null, my = null, slope = 0;
@@ -2824,9 +2952,9 @@ function renderCorrelation() {
       markLine: {
         silent: true,
         symbol: 'none',
-        lineStyle: { type: 'dashed', color: '#cfd3dc', width: 1 },
-        label: { formatter: '平均', color: CHART_TEXT, fontSize: 10 },
-        data: [{ xAxis: round1(mx) }, { yAxis: round1(my) }],
+        lineStyle: { type: 'dotted', color: '#a5b1c1', width: 1 },
+        label: { formatter: '平均', color: CHART_TEXT, fontSize: 12 },
+        data: [{ xAxis: round1(mx) }, { yAxis: round1(my), label: { position: 'insideEndTop' } }],
       },
     });
   }
@@ -2839,7 +2967,7 @@ function renderCorrelation() {
     corr.on('click', p => { if (p.data?.sid) { ui.corrStudent = p.data.sid; renderCorrStudent(); } });
   }
   corr.setOption({
-    grid: { ...BASE_GRID, top: 50, left: 60 },
+    grid: { ...BASE_GRID, top: 66, left: 16 },
     tooltip: {
       trigger: 'item',
       formatter: (p) => {
@@ -2849,9 +2977,9 @@ function renderCorrelation() {
         return [`${p.name}（${where}）`, `基準 ${y.label}: ${d.oy}`, `比べるもの ${x.label}: ${d.ox}`].map(tooltipText).join('\n');
       },
     },
-    legend: { top: 0, type: 'scroll' },
+    legend: legendOf(series, { itemWidth: 14 }),
     xAxis: { type: 'value', name: `比べるもの：${x.label}`, nameLocation: 'middle', nameGap: 28, scale: true },
-    yAxis: { type: 'value', name: `基準：${y.label}`, scale: true },
+    yAxis: { type: 'value', name: `基準：${y.label}`, nameTextStyle: { align: 'left' }, scale: true },
     series,
   }, true);
 
@@ -2862,12 +2990,11 @@ function renderCorrelation() {
   } else {
     const rTxt = `${r >= 0 ? '+' : ''}${(Math.round(r * 100) / 100).toFixed(2)}`;
     const pct = Math.round(Math.abs(r) * 100);
-    const barColor = Math.abs(r) >= 0.7 ? 'var(--primary)' : Math.abs(r) >= 0.4 ? 'var(--warn)' : 'var(--text-faint)';
     banner.innerHTML =
-      `<div class="corr-head">基準 <strong>${esc(y.label)}</strong> × 比べるもの <strong>${esc(x.label)}</strong>${tierFilter ? `（${tierLabelOf(tierFilter)}：${tierRangeText(tierFilter, data.settings.rti)}）` : ''}　相関係数 <strong>r = ${rTxt}</strong></div>` +
-      `<div class="corr-strength"><div class="corr-bar"><span style="width:${pct}%;background:${barColor}"></span></div>` +
+      `<div class="corr-value"><span>相関係数</span> <strong>r = ${rTxt}</strong></div><div class="corr-read"><div class="corr-head">基準 <strong>${esc(y.label)}</strong> × 比べるもの <strong>${esc(x.label)}</strong>${tierFilter ? `（${tierLabelOf(tierFilter)}：${tierRangeText(tierFilter, data.settings.rti)}）` : ''}</div>` +
+      `<div class="corr-strength"><div class="corr-bar"><span style="width:${pct}%"></span></div>` +
       `<span class="corr-strength-label">${corrStrength(r)}・対象 ${points.length} 名${points.length < CORR_SMALL_N ? '・人数が少ないため参考' : ''}</span></div>` +
-      `<div class="corr-interp">${esc(corrInterpretation(x.label, y.label, r))}</div>`;
+      `<div class="corr-interp">${esc(corrInterpretation(x.label, y.label, r))}</div></div>`;
     banner.hidden = false;
   }
 
@@ -2963,7 +3090,7 @@ function handleMetricInput(input) {
     m.values[sid] = value;
   }
   markDirty();
-  renderCorrelation();
+  refreshCorrelation();
 }
 
 // 縦1列貼り付け（起点から下方向）
@@ -2993,8 +3120,12 @@ function handleMetricPaste(e, input) {
   });
   if (changed) markDirty();
   renderMetricTable();
-  renderCorrelation();
-  if (invalidCount) showMessage(`不正な値 ${invalidCount}件は取り込みませんでした。${m.type === 'scale' ? '5段階は1〜5の整数で入力してください。' : '数値を入力してください。'}`);
+  refreshCorrelation();
+  const messages = [
+    invalidCount && `不正な値 ${invalidCount}件は取り込みませんでした。${m.type === 'scale' ? '5段階は1〜5の整数で入力してください。' : '数値を入力してください。'}`,
+    pasteOverflowText(text.trimEnd().split('\n').length, students.length - startRow, ui.metClass),
+  ].filter(Boolean);
+  if (messages.length) showMessage(messages.join('\n\n'));
 }
 
 function submitMetricDialog(e) {
@@ -3359,7 +3490,7 @@ function submitSettingsDialog(e) {
   if (ui.tab === 'rti') renderRti();
   else if (ui.tab === 'overview') renderOverview();
   else if (ui.tab === 'trend') renderTrendComparison();
-  else if (ui.tab === 'metrics') renderCorrelation();
+  else if (ui.tab === 'metrics') refreshCorrelation();
 }
 
 /* ========== 支援（RTI）タブ ========== */
@@ -3674,30 +3805,34 @@ function renderRtiProgress() {
 
   const { tier2, tier3 } = data.settings.rti;
   const markLines = [
-    { yAxis: tier2, lineStyle: { color: '#d9a10a' }, label: { formatter: `Tier2 ${tier2}%`, fontSize: 10 } },
-    { yAxis: tier3, lineStyle: { color: '#c0392b' }, label: { formatter: `Tier3 ${tier3}%`, fontSize: 10 } },
+    { yAxis: tier2, lineStyle: { color: TIER_COLORS[2], type: 'solid', width: 1.5 }, label: { formatter: `Tier 2：${tier2}%未満`, fontSize: 12, color: CHART_INK } },
+    { yAxis: tier3, lineStyle: { color: TIER_COLORS[3], type: 'solid', width: 1.5 }, label: { formatter: `Tier 3：${tier3}%未満`, fontSize: 12, color: CHART_INK } },
   ];
   if (iv.baseline != null) {
-    markLines.push({ yAxis: iv.baseline, lineStyle: { color: '#7c4a9c', type: 'dotted', width: 2 }, label: { formatter: `開始時 ${iv.baseline}%`, fontSize: 10 } });
+    // しきい値に近いときは、名前が重ならないように「開始時」を上か下へずらす
+    const near = [tier2, tier3].find((v) => Math.abs(v - iv.baseline) < 7);
+    const gap = near == null ? 0 : (7 - Math.abs(iv.baseline - near)) * 2.5;
+    markLines.push({ yAxis: iv.baseline, lineStyle: { color: CHART_INK, type: 'dotted', width: 1.5 }, label: { formatter: `開始時 ${iv.baseline}%`, fontSize: 12, color: CHART_INK, offset: [0, iv.baseline < near ? gap : -gap] } });
   }
 
+  const progressSeries = [
+    {
+      name: s.name, type: 'line', ...seriesLook(0), connectNulls: true,
+      data: rates, lineStyle: { width: 3 },
+      markLine: { silent: true, symbol: 'none', data: markLines },
+    },
+    {
+      name: 'クラス平均', type: 'line', ...averageLook, connectNulls: true, data: avg,
+    },
+  ];
+
   chart('rtiProgressChart').setOption({
-    grid: { ...BASE_GRID, top: 50, right: 90 },
+    grid: { ...LEGEND_GRID, right: 112 },
     tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
-    legend: { top: 0 },
-    xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { rotate: labels.length > 5 ? 25 : 0, fontSize: 11 } },
-    yAxis: { type: 'value', max: 100, min: 0, name: '得点率%' },
-    series: [
-      {
-        name: s.name, type: 'line', symbol: 'circle', symbolSize: 9, connectNulls: true,
-        data: rates, itemStyle: { color: PALETTE[0] }, lineStyle: { width: 3 },
-        markLine: { silent: true, symbol: 'none', data: markLines },
-      },
-      {
-        name: 'クラス平均', type: 'line', symbol: 'none', connectNulls: true,
-        lineStyle: { type: 'dashed', color: AVG_COLOR }, itemStyle: { color: AVG_COLOR }, data: avg,
-      },
-    ],
+    legend: legendOf(progressSeries),
+    xAxis: { type: 'category', data: labels },
+    yAxis: rateAxis(),
+    series: progressSeries,
   }, true);
 }
 
@@ -4042,6 +4177,7 @@ function chartImageFrom(domId, width, height) {
   if (!live) return '';
   const opt = live.getOption();
   opt.animation = false;
+  fitCategoryLabels(opt, width);
   const div = document.createElement('div');
   div.style.cssText = `position:absolute;left:-10000px;top:0;width:${width}px;height:${height}px;`;
   document.body.appendChild(div);
@@ -4612,18 +4748,26 @@ function init() {
   }
 
   // セレクト
-  $('ovClass').onchange = (e) => { ui.ovClass = e.target.value; renderOverview(); resizeCharts(); };
+  for (const id of [...Object.values(CLASS_FILTERS), 'metInputClass']) {
+    $(id).onchange = (e) => { shareClass(e.target.value); renderCurrentTab(); };
+  }
+  $('classFilterClear').onclick = () => {
+    shareClass('all');
+    renderCurrentTab();
+    $(ui.tab === 'metrics' && ui.metView === 'input' ? 'metInputClass' : CLASS_FILTERS[ui.tab]).focus(); // 押したボタンは消えるため
+  };
   $('ovSubject').onchange = (e) => { ui.ovSubject = e.target.value; fillScopedTestSelect('ovTest', 'ovSubject', 'ovTest'); renderOverview(); resizeCharts(); };
   $('ovTest').onchange = (e) => { ui.ovTest = e.target.value; renderOverview(); resizeCharts(); };
-  $('inClass').onchange = (e) => { ui.inClass = e.target.value; renderInput(); };
   $('inTest').onchange = (e) => { ui.inTest = e.target.value; renderInput(); };
   $('inSubject').onchange = (e) => { ui.inSubject = e.target.value; fillScopedTestSelect('inTest', 'inSubject', 'inTest'); renderInput(); };
-  $('anClass').onchange = (e) => { ui.anClass = e.target.value; renderAnalysis(); resizeCharts(); };
   $('anClassificationAxis').onchange = e => { ui.anAxis = e.target.value; renderAnalysis(); resizeCharts(); };
   $('anSubject').onchange = (e) => { ui.anSubject = e.target.value; fillScopedTestSelect('anTest', 'anSubject', 'anTest'); renderAnalysis(); resizeCharts(); };
   $('anTest').onchange = (e) => { ui.anTest = e.target.value; renderAnalysis(); resizeCharts(); };
-  $('trendIncludeGraduated').onchange = event => { ui.trendIncludeGraduated = event.target.checked; ui.trendClass = 'all'; fillClassSelect($('trendClass'), ui.trendClass); renderTrend(); resizeCharts(); };
-  $('trendClass').onchange = (e) => { ui.trendClass = e.target.value; renderTrend(); resizeCharts(); };
+  $('trendIncludeGraduated').onchange = event => { ui.trendIncludeGraduated = event.target.checked;
+    // 卒業生を出すときは、今のクラスで隠れないように個人推移だけ全クラスにする。戻すとほかのタブと同じクラスに戻る
+    ui.trendClass = ui.trendIncludeGraduated ? 'all' : ui.ovClass;
+    fillClassSelect($('trendClass'), ui.trendClass); renderCurrentTab();
+  };
   $('trendSubject').onchange = (e) => { ui.trendSubject = e.target.value; ui.trendCompareTest = ''; ui.trendCompareFrom = null; renderTrend(); resizeCharts(); };
   $('trendCompareTest').onchange = e => { ui.trendCompareTest = e.target.value; ui.trendCompareFrom = null; renderTrendComparison(); };
   $('trendCompareFrom').onchange = e => { ui.trendCompareFrom = e.target.value; renderTrendComparison(); };
@@ -4631,12 +4775,13 @@ function init() {
 
   // データ一覧
   $('listSubject').onchange = (e) => { ui.listSubject = e.target.value; ui.listSort = null; renderList(); };
-  $('listClass').onchange = (e) => { ui.listClass = e.target.value; renderList(); };
   $('listGrade').onchange = (e) => {
     ui.listGrade = e.target.value;
+    const klass = ui.listClass;
     fillListClassSelect(); // クラスの選択肢を学年に合わせて絞る
+    if (ui.listClass !== klass) shareClass(ui.listClass); // 学年に合わないクラスを外したら、ほかのタブもそろえる
     ui.listSort = null;
-    renderList();
+    renderCurrentTab();
   };
   $('listTerm').onchange = (e) => { ui.listTerm = e.target.value; ui.listSort = null; renderList(); };
   $('listMode').onchange = (e) => { ui.listMode = e.target.value; renderList(); };
@@ -4680,7 +4825,9 @@ function init() {
   // 相関分析
   $('corrX').onchange = (e) => { ui.corrX = e.target.value; renderCorrelation(); resizeCharts(); };
   $('corrY').onchange = (e) => { ui.corrY = e.target.value; renderCorrelation(); resizeCharts(); };
-  $('metClass').onchange = (e) => { ui.metClass = e.target.value; renderMetricsTab(); resizeCharts(); };
+  $('metViewAnalysisBtn').onclick = () => showMetricView('analysis');
+  $('metViewInputBtn').onclick = () => showMetricView('input');
+  $('corrEmptyInputBtn').onclick = () => { showMetricView('input'); $('metViewInputBtn').focus(); };
   $('metTier').onchange = (e) => { ui.metTier = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metTierTest').onchange = (e) => { ui.metTierTest = e.target.value; renderCorrelation(); resizeCharts(); };
   $('metricSel').onchange = (e) => { ui.metricId = e.target.value; renderMetricTable(); };
@@ -4718,7 +4865,6 @@ function init() {
 
   // 支援（RTI）
   $('rtiSubject').onchange = (e) => { ui.rtiSubject = e.target.value; renderRti(); };
-  $('rtiClass').onchange = (e) => { ui.rtiClass = e.target.value; renderRti(); };
   $('rtiBasis').onchange = (e) => { ui.rtiBasis = e.target.value; renderRti(); };
   $('rtiSettingsBtn').onclick = openSettingsDialog;
   document.querySelector('.rti-board').addEventListener('click', (e) => {

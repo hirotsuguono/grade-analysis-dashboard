@@ -27,11 +27,16 @@ module.exports = async (parent, fixture) => {
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   const state = async expected => page.waitForFunction(value => document.getElementById('updateStatus').dataset.state === value, expected);
+  const openPanel = () => page.locator('#updatePanel').evaluate(el => { el.open = true; });
   const check = async expected => { await page.locator('#checkUpdateBtn').click(); await state(expected); };
   try {
     await page.goto(parent.url());
     await state('current');
     assert.equal(calls.length, 1, 'one automatic startup request');
+    assert.equal(await page.locator('#updateStatus').isVisible(), true, 'the status stays visible while the actions are closed');
+    assert.equal(await page.locator('#checkUpdateBtn').isVisible(), false);
+    await page.locator('#updatePanel > summary').click();
+    assert.equal(await page.locator('#checkUpdateBtn').isVisible(), true);
     assert.match(await page.locator('#updateStatus').textContent(), /最新の正式リリースと同じ/);
     await page.evaluate(d => { applyJsonText(JSON.stringify(d), 'fictional-update-check.json', null); dirty = true; }, fixture);
     const saved = await page.evaluate(() => ({ json: JSON.stringify(data), dirty, fileName, hasHandle: !!fileHandle }));
@@ -71,7 +76,7 @@ module.exports = async (parent, fixture) => {
       assert.doesNotMatch(JSON.stringify(call), /fictional-update-check|架空生徒|studentId/);
     }
     await page.evaluate(() => { dirty = false; });
-    await page.reload(); await state('disabled');
+    await page.reload(); await state('disabled'); await openPanel();
     const disabledCount = calls.length;
     await page.waitForTimeout(100); assert.equal(calls.length, disabledCount);
     await page.locator('#autoUpdateCheck').check();
@@ -79,7 +84,7 @@ module.exports = async (parent, fixture) => {
     assert.match(await page.locator('#updateStatus').textContent(), /自動確認はオン/);
     assert.equal(calls.length, disabledCount, 'enabling applies to startup without an extra request');
     await page.evaluate(() => { window.name = 'fictional-offline'; });
-    await page.reload(); await state('unconfirmed');
+    await page.reload(); await state('unconfirmed'); await openPanel();
     assert.match(await page.locator('#updateStatus').textContent(), /オフライン/);
     assert.equal(calls.length, disabledCount);
     for (const width of [320, 390, 1280]) {
@@ -90,7 +95,7 @@ module.exports = async (parent, fixture) => {
     }
     // Storage denial must not prevent the app or the current session's opt out.
     await page.evaluate(() => { window.name = 'fictional-storage-denied'; });
-    await page.reload(); await state('available');
+    await page.reload(); await state('available'); await openPanel();
     await page.locator('#autoUpdateCheck').uncheck(); await state('disabled');
     assert.equal(await page.locator('#emptyState').isVisible(), true);
     await check('available');

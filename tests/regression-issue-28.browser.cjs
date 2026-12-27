@@ -7,7 +7,7 @@ module.exports = async (page, original) => {
   d.metrics = [{ id: 'scale', label: '架空の5段階', type: 'scale', values: { a: 2 } }, { id: 'number', label: '架空の数値', type: 'number', values: { a: 2 } }];
   try {
     await upload(page, d, 'fictional-28-input.json');
-    await page.locator('[data-tab="metrics"]').click();
+    await page.locator('[data-tab="metrics"]').click(); await page.locator('#metViewInputBtn').click();
     await page.locator('#metricSel').selectOption('scale');
     const first = page.locator('#metricTableWrap input[data-sid="a"]');
     await first.fill('2.5');
@@ -29,7 +29,7 @@ module.exports = async (page, original) => {
     assert.deepEqual(await page.evaluate(() => data.metrics[1].values), { a: 4.5, b: 2.5 });
     await upload(page, await download(page), 'fictional-28-reopened.json');
     assert.equal(await page.evaluate(() => validateDataset(data).length), 0);
-    await page.locator('[data-tab="metrics"]').click(); await page.locator('#metricSel').selectOption('scale');
+    await page.locator('[data-tab="metrics"]').click(); await page.locator('#metViewInputBtn').click(); await page.locator('#metricSel').selectOption('scale');
     await screenshot(page, 28);
   } finally { await upload(page, original, 'fictional-28-restored.json'); }
 };
