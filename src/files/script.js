@@ -4060,6 +4060,8 @@ function buildKarteHtml(selected = defaultKarteOptions) {
   const student = data.students.find(s => s.id === [...ui.trendSelected][0]);
   if (!student) return '';
   const opts = { ...defaultKarteOptions, ...selected };
+  // 基本では項目を隠しているので数えない。チェックの選択（karteOptions）は残す。
+  if (!isDetailedMode()) opts.domain = false;
   if (!['basic', 'history', 'records', 'trend', 'domain', 'memo'].some(key => opts[key])) return '';
   const sid = student.id;
   const columns = [{ label: 'テスト', cell: t => `${esc(termKeyOf(t))}（${esc(t.subject)}）` }];

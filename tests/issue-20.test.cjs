@@ -32,3 +32,11 @@ test('全項目を非表示にすると印刷内容を作らず、記録のみ�
   h.getData().scores.forEach(r => { r.absent=true; });
   assert.match(h.buildKarteHtml({score:false,rate:false,average:false}),/colspan="1"/);
 });
+test('分野別推移グラフは詳しい分析のときだけ数え、基本では単独で選ばれていても印刷内容を作らない',()=>{
+  const h=harness(), only={basic:false,history:false,records:false,trend:false,domain:true,memo:false};
+  assert.equal(h.buildKarteHtml(only),'');
+  assert.ok(!h.buildKarteHtml().includes('alt="分野別推移"'));
+  h.getData().settings={analysisMode:'detailed'};
+  assert.match(h.buildKarteHtml(only),/alt="分野別推移"/);
+  assert.equal(only.domain,true);
+});
