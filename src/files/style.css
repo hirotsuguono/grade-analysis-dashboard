@@ -1485,6 +1485,14 @@ body:not(.is-admin) .admin-only {
   color: var(--text-faint);
 }
 
+#rtiDeltaNote {
+  display: block;
+}
+
+#rtiDeltaNote[hidden] {
+  display: none;
+}
+
 .rti-board {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -1568,8 +1576,10 @@ body:not(.is-admin) .admin-only {
   overflow: auto;
 }
 
+/* 左に氏名・組・支援中、右に得点率と差。幅が足りないときは左側だけを、語の途中ではなく項目ごとに折り返す */
 .rti-card {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -1593,8 +1603,32 @@ body:not(.is-admin) .admin-only {
   transform: translateY(1px);
 }
 
+.rti-card-who {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.rti-card-class,
+.rti-card-rate,
+.rti-delta,
+.rti-iv-badge {
+  white-space: nowrap;
+}
+
 .rti-card-name {
+  max-width: 100%;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rti-card-comparison {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-sub);
 }
 
 .rti-card-class {
@@ -1609,6 +1643,8 @@ body:not(.is-admin) .admin-only {
 }
 
 .rti-delta {
+  min-width: 3.2em;
+  text-align: right;
   font-size: var(--fs-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;

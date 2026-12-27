@@ -3572,20 +3572,31 @@ function renderRti() {
   // 低い順（支援優先度が高い順）に並べる
   for (const k of [1, 2, 3]) buckets[k].sort((a, b) => a.rate - b.rate);
 
+  // 比べる相手はほとんどの生徒で同じなので、表の上に1回だけ書く。違う相手と比べた生徒だけカードにも書く。
+  const comparisonCounts = new Map();
+  for (const { delta, comparison } of [1, 2, 3].flatMap((k) => buckets[k])) {
+    if (delta != null) comparisonCounts.set(comparison, (comparisonCounts.get(comparison) || 0) + 1);
+  }
+  const commonComparison = [...comparisonCounts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  $('rtiDeltaNote').hidden = commonComparison == null;
+  $('rtiDeltaNote').textContent = commonComparison == null ? ''
+    : `▲▼は、直近の回と${commonComparison}の得点率の差（ポイント）です。→は差が3未満、—は比べる点数なし。`;
+
   for (const tier of [1, 2, 3]) {
     const list = buckets[tier];
     $('rtiCount' + tier).textContent = `${list.length}名`;
     $('rtiCards' + tier).innerHTML = list.map(({ s, rate, delta, comparison }) => {
-      const deltaHtml = delta == null ? ''
+      const deltaHtml = delta == null ? (commonComparison == null ? '' : '<span class="rti-delta flat">—</span>')
         : delta >= 3 ? `<span class="rti-delta up">▲${round1(delta)}</span>`
         : delta <= -3 ? `<span class="rti-delta down">▼${round1(Math.abs(delta))}</span>`
         : `<span class="rti-delta flat">→</span>`;
       const ivBadge = hasActiveIntervention(s.id) ? '<span class="rti-iv-badge" title="支援実施中">支援中</span>' : '';
       return `<button class="rti-card" data-sid="${esc(s.id)}">
-        <span class="rti-card-name">${esc(s.name)}</span>
-        <span class="rti-card-class">${esc(s.className || '')}</span>
+        <span class="rti-card-who"><span class="rti-card-name">${esc(s.name)}</span>
+          ${ui.rtiClass === 'all' ? `<span class="rti-card-class">${esc(s.className || '')}</span>` : ''}${ivBadge}
+          ${delta == null || comparison === commonComparison ? '' : `<span class="rti-card-comparison">差は${esc(comparison)}との比較</span>`}</span>
         <span class="rti-card-rate">${round1(rate)}%</span>
-        ${deltaHtml}${delta == null ? '' : `<span class="card-note">${esc(comparison)}との得点率差（ポイント）</span>`}${ivBadge}
+        ${deltaHtml}
       </button>`;
     }).join('') || '<div class="rti-empty">該当なし</div>';
   }

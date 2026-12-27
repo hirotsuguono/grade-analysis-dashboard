@@ -126,6 +126,41 @@ module.exports = async (parent, fixture) => {
     assert.match(await page.locator('#meetingRecordForm .teaching-save-note').textContent(), /ファイルに残りません.*「保存」/s);
     await page.locator('[data-tab="overview"]').click();
 
+    // 支援のカード：文字は枠に収まり、得点率と差は1行に並ぶ。比べる相手は表の上に1回だけ書き、違う生徒だけカードにも書く
+    const cardTests = ['前期中間テスト', '前期期末テスト', '後期中間テスト'].map((name, i) => ({ id: 'rt' + i, name, kind: 'regular', subject: '英語', grade: 1,
+      date: `2026-0${i + 5}-01`, maxScore: 100, questions: [], domains: [] }));
+    const cardStudents = ['架空 一', '架空 二', '架空 三', '架空の長い名前の生徒 アレクサンドリア', '架空 五'].map((name, i) => ({ id: 'rs' + i, name, number: i + 1, className: '1年1組' }));
+    const points = [[50, 60, 30], [50, 50, 70], [50, 40, 41], [50, null, 35], [20, 45, null]];
+    const cardData = { version: 3, name: '架空の支援カード', students: cardStudents, tests: cardTests, metrics: [],
+      scores: points.flatMap((row, i) => row.flatMap((total, t) => total == null ? [] : [{ studentId: 'rs' + i, testId: 'rt' + t, total, absent: false, questions: {} }])),
+      interventions: [{ id: 'riv', studentId: 'rs3', title: '架空の支援', subject: '英語', tier: 3, startDate: '2026-06-01', baseline: 50, status: 'active', note: '' }],
+      settings: { rti: { tier2: 60, tier3: 40 }, adminPinHash: null } };
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-rti-cards.json', null), cardData);
+    await open('rti');
+    await page.locator('#rtiSubject').selectOption('英語');
+    assert.match(await page.locator('#rtiDeltaNote').textContent(), /直近の回と.*前期期末テストの得点率の差/);
+    const cardText = sid => page.locator(`.rti-card[data-sid="${sid}"]`).evaluate(el => el.innerText.replace(/\s+/g, ' '));
+    assert.match(await cardText('rs0'), /1年1組 30% ▼30$/);
+    assert.match(await cardText('rs2'), /41% →$/);
+    assert.match(await cardText('rs3'), /支援中 35% —$/);
+    assert.match(await cardText('rs4'), /差は.*前期中間テストとの比較 45% ▲25$/);
+    assert.equal(await page.locator('.rti-card-comparison').count(), 1);
+    for (const width of [1366, 1024, 1000, 390]) {
+      await page.setViewportSize({ width, height: 680 });
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.rti-card')].flatMap(card => {
+        const c = card.getBoundingClientRect(), [rate, delta] = ['.rti-card-rate', '.rti-delta'].map(q => card.querySelector(q).getBoundingClientRect());
+        const outside = [...card.querySelectorAll('span')].filter(el => { const r = el.getBoundingClientRect(); return r.top < c.top || r.bottom > c.bottom || r.left < c.left || r.right > c.right; });
+        const broken = [...card.querySelectorAll('.rti-card-class, .rti-card-rate, .rti-delta, .rti-iv-badge')].filter(el => { const g = document.createRange(); g.selectNodeContents(el); return g.getClientRects().length > 1; });
+        return [...outside, ...broken].map(el => el.className).concat(Math.abs(rate.top + rate.bottom - delta.top - delta.bottom) > 4 ? ['得点率と差が別の行'] : []);
+      })), [], `${width}px: 支援カードの文字が枠からはみ出さず、組・得点率・差が途中で折り返さない`);
+    }
+    await page.setViewportSize({ width: 1366, height: 680 });
+    await page.locator('#rtiClass').selectOption('1年1組');
+    assert.equal(await page.locator('.rti-card-class').count(), 0, '1クラスだけの表示では、カードに組をくり返さない');
+    await page.locator('#rtiSubject').selectOption('all');
+    assert.equal(await page.locator('#rtiDeltaNote').isVisible(), false, '差を出さないときは説明も出さない');
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-layout.json', null), fixture);
+
     // メモのボタンは出したままで、もう一度押すとしまえる
     await page.locator('#meetingMemoBtn').click();
     assert.equal(await page.locator('#meetingMemoPanel').isVisible(), true);
