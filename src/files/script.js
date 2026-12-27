@@ -1635,7 +1635,8 @@ function handleCellPaste(e, input) {
   const startRow = Number(input.dataset.row);
   const startCol = Number(input.dataset.col);
 
-  const rows = text.replace(/\r/g, '').split('\n').filter((r) => r.length);
+  // 途中の空行は空欄の生徒の行。取り除くと下の点数がずれるため、末尾の改行だけを除く。
+  const rows = text.replace(/[\r\n]+$/, '').replace(/\r/g, '').split('\n');
   let invalidCount = 0, changed = false;
   rows.forEach((rowText, ri) => {
     const student = students[startRow + ri];
@@ -1651,6 +1652,7 @@ function handleCellPaste(e, input) {
           const parsed = parseBoundedNumber(v, q.max);
           if (!parsed.valid) { invalidCount++; return; }
           editableRec().questions[q.key] = parsed.value;
+          recalcScore(rec, test);
           changed = true;
         }
       } else if (ci === 0) {
@@ -1660,7 +1662,6 @@ function handleCellPaste(e, input) {
         changed = true;
       }
     });
-    if (hasQ && rec) recalcScore(rec, test);
   });
   if (changed) markDirty();
   renderInput();
