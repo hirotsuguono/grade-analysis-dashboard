@@ -451,7 +451,7 @@
       const ws = book.addWorksheet(name, { views: [{ showGridLines: !!source['!gridLines'], zoomScale: 100, ...(freeze ? { state: 'frozen', xSplit: freeze.cols, ySplit: freeze.rows } : {}) }],
         properties: { defaultRowHeight: 24, tabColor: { argb: /記入例|使い方/.test(name) ? 'FFA8B9C8' : color.blue } },
         pageSetup: { paperSize: 9, orientation: source['!landscape'] ? 'landscape' : 'portrait', fitToPage: !source['!multiPage'], fitToWidth: 1, fitToHeight: 0,
-          printArea: source['!printArea'], ...(source['!repeatRows'] ? { printTitlesRow: source['!repeatRows'] } : {}),
+          printArea: source['!printArea'], ...(source['!repeatRows'] ? { printTitlesRow: source['!repeatRows'] } : {}), ...(source['!repeatCols'] ? { printTitlesColumn: source['!repeatCols'] } : {}),
           margins: { left: .25, right: .25, top: .28, bottom: .28, header: .1, footer: .1 } } });
       (source['!cols'] || []).forEach((c, i) => { ws.getColumn(i+1).width = c.wch; });
       (source['!rows'] || []).forEach((r, i) => { if (r?.hpt) ws.getRow(i+1).height = r.hpt; });

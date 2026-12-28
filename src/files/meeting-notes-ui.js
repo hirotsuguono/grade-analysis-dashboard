@@ -296,8 +296,7 @@
   /* ---------- 印刷（1件） ---------- */
   function printRecord(id) {
     const record = records().find(r => r.id === id);
-    const area = byId('printArea');
-    if (!record || !area) return;
+    if (!record) return;
     const sheet = element('article', undefined, 'meeting-print');
     sheet.append(element('h1', '会議の記録'));
     const meta = element('dl', undefined, 'meeting-print-meta');
@@ -311,7 +310,7 @@
       sheet.append(section);
     }
     sheet.append(element('p', `作成：${core.formatDateTime(record.createdAt)}　更新：${core.formatDateTime(record.updatedAt)}${data?.name ? '　データ：' + data.name : ''}`, 'meeting-print-foot'));
-    area.replaceChildren(sheet);
+    setPrintSheet(sheet);
     window.print();
   }
 

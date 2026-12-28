@@ -3242,7 +3242,7 @@ function listColumns() {
     const termTests = listScopedTests();
     const maxSum = termTests.reduce((a, t) => a + (t.maxScore || 0), 0);
     if (termTests.length >= 2 && maxSum > 0) {
-      cols.push({ key: 'termTotal', label: `合計<span class="th-sub">/${maxSum}</span>`, kind: 'termTotal', tests: termTests, maxSum });
+      cols.push({ key: 'termTotal', label: `合計<span class="th-sub">${ui.listMode === 'rate' ? '得点率' : '/' + maxSum}</span>`, kind: 'termTotal', tests: termTests, maxSum });
     }
   }
   for (const m of data.metrics) cols.push({ key: 'm:' + m.id, label: esc(m.label), kind: 'metric', metric: m });
@@ -3394,6 +3394,7 @@ function safeExcelRows(rows) {
   }));
 }
 
+const LIST_EXPORT_CELL = { alignment: { vertical: 'middle', horizontal: 'center' } };
 const LIST_EXPORT_HEADER = { font: { bold: true }, alignment: { vertical: 'middle', horizontal: 'center', wrapText: true } };
 
 async function exportList() {
@@ -3402,9 +3403,9 @@ async function exportList() {
   const students = listSortedStudents();
   const pct = ui.listMode === 'rate';
   const header = cols.map((c) =>
-    c.kind === 'test' ? `${termKeyOf(c.test)}(${c.test.subject})` :
-    c.kind === 'termTotal' ? `合計(${c.maxSum}点満点)` :
-    c.label.replace(/<[^>]*>/g, '') + (c.kind === 'avg' && c.mixedMax ? '(%)' : ''));
+    c.kind === 'test' ? `${termKeyOf(c.test)}(${c.test.subject})${pct ? ' 得点率(%)' : ''}` :
+    c.kind === 'termTotal' ? (pct ? '合計 得点率(%)' : `合計(${c.maxSum}点満点)`) :
+    c.label.replace(/<[^>]*>/g, '') + (c.kind === 'avg' && (pct || c.mixedMax) ? '(%)' : ''));
   const rows = [header];
   for (const s of students) {
     const row = [];
@@ -3430,7 +3431,10 @@ async function exportList() {
   ws['!freeze'] = { rows: 1, cols: nameIndex + 1 };
   ws['!landscape'] = ws['!gridLines'] = ws['!multiPage'] = true;
   ws['!repeatRows'] = '1:1';
+  ws['!repeatCols'] = `A:${XLSX.utils.encode_col(nameIndex)}`;
   cols.forEach((c, i) => { ws[XLSX.utils.encode_cell({ r: 0, c: i })].s = LIST_EXPORT_HEADER; });
+  // 「欠」（文字）と点数（数）の位置をそろえる
+  for (let r = 1; r < rows.length; r++) cols.forEach((c, i) => { if (c.kind !== 'name') ws[XLSX.utils.encode_cell({ r, c: i })].s = LIST_EXPORT_CELL; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'データ一覧');
   const cls = ui.listClass === 'all' ? '全クラス' : ui.listClass;
@@ -4213,22 +4217,45 @@ function downloadBackupJson(text) {
 
 /* ========== 面談カルテ印刷 ========== */
 // 画面上のチャートを、固定サイズ・アニメ無効でクリーンに画像化する
-function chartImageFrom(domId, width, height) {
-  if (typeof echarts === 'undefined') return '';
-  const live = echarts.getInstanceByDom($(domId));
-  if (!live) return '';
+// 紙では凡例のページを送れないので、すべての名前を並べ、増えた行のぶんグラフの高さを足す。足した高さを返す
+function unfoldLegend(opt, width) {
+  const legend = [].concat(opt.legend || [])[0], grid = [].concat(opt.grid || [])[0];
+  if (!legend || !grid || legend.show === false || legend.type !== 'scroll') return 0;
+  const names = (legend.data?.length ? legend.data : opt.series).map((d) => String(d.name ?? d));
+  let rows = 1, x = 0;
+  for (const name of names) {
+    const w = Math.min(chartTextWidth(name), legend.textStyle?.width || Infinity) + 42;
+    if (x && x + w > width - 10) { rows++; x = 0; }
+    x += w;
+  }
+  Object.assign(legend, { type: 'plain', itemGap: 12 });
+  const extra = (rows - 1) * 27;
+  const side = typeof legend.bottom === 'number' ? 'bottom' : 'top';
+  grid[side] += extra;
+  return extra;
+}
+
+// 画面のグラフと同じ内容を、紙の幅で別に描く
+function paperChart(live, width, height, take) {
   const opt = live.getOption();
   opt.animation = false;
-  fitCategoryLabels(opt, width);
+  if (live.accessibleSetOption) fitCategoryLabels(opt, width);
+  height += unfoldLegend(opt, width);
   const div = document.createElement('div');
   div.style.cssText = `position:absolute;left:-10000px;top:0;width:${width}px;height:${height}px;`;
   document.body.appendChild(div);
   const tmp = echarts.init(div, 'gd');
   tmp.setOption(opt);
-  const url = tmp.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' });
+  const result = take(tmp);
   tmp.dispose();
   div.remove();
-  return url;
+  return result;
+}
+
+function chartImageFrom(domId, width, height) {
+  if (typeof echarts === 'undefined') return '';
+  const live = echarts.getInstanceByDom($(domId));
+  return live ? paperChart(live, width, height, (tmp) => tmp.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' })) : '';
 }
 
 const defaultKarteOptions = { basic: true, history: true, records: true, score: true, rate: true, average: true, trend: true, domain: true, memo: true };
@@ -4239,8 +4266,8 @@ function buildKarteHtml(selected = defaultKarteOptions) {
   const student = data.students.find(s => s.id === [...ui.trendSelected][0]);
   if (!student) return '';
   const opts = { ...defaultKarteOptions, ...selected };
-  // 基本では項目を隠しているので数えない。チェックの選択（karteOptions）は残す。
-  if (!isDetailedMode()) opts.domain = false;
+  // 分野別のグラフが出ていないとき（基本・全教科合計）は項目も隠しているので数えない。チェックの選択（karteOptions）は残す。
+  if (!isDetailedMode() || $('trendDomainCard').hidden) opts.domain = false;
   if (!['basic', 'history', 'records', 'trend', 'domain', 'memo'].some(key => opts[key])) return '';
   const sid = student.id;
   const columns = [{ label: 'テスト', cell: t => `${esc(termKeyOf(t))}（${esc(t.subject)}）` }];
@@ -4253,8 +4280,8 @@ function buildKarteHtml(selected = defaultKarteOptions) {
   }});
   let records = '';
   if (opts.records) {
-    const rows = data.tests.filter(t => testKindMatches(t, ui.trendKind) &&
-      (!ui.trendSubject || ui.trendSubject === SUM_KEY || t.subject === ui.trendSubject)).flatMap(t => {
+    const rows = sortTestsByTerm(data.tests.filter(t => testKindMatches(t, ui.trendKind) &&
+      (!ui.trendSubject || ui.trendSubject === SUM_KEY || t.subject === ui.trendSubject))).flatMap(t => {
       const rec = getAttendedScore(sid, t.id);
       return !rec || rec.total == null ? [] : ['<tr>' + columns.map((col, i) => `<td${i === 0 ? ' class="k-name"' : ''}>${col.cell(t, rec)}</td>`).join('') + '</tr>'];
     });
@@ -4266,7 +4293,7 @@ function buildKarteHtml(selected = defaultKarteOptions) {
     const url = chartImageFrom('trendChart', 520, 340);
     if (url) images.push(`<img src="${url}" alt="得点率の推移">`);
   }
-  if (opts.domain && !$('trendDomainCard').hidden) {
+  if (opts.domain) {
     const url = chartImageFrom('trendDomainChart', 520, 340);
     if (url) images.push(`<img src="${url}" alt="分野別推移">`);
   }
@@ -4294,14 +4321,73 @@ function renderKartePreview() {
 function openKarteDialog() {
   if (ui.trendSelected.size !== 1) return;
   for (const input of $('karteOptions').querySelectorAll('[data-karte]')) input.checked = karteOptions[input.dataset.karte];
+  $('karteDomainOption').hidden = $('trendDomainCard').hidden;
   renderKartePreview();
   $('karteDialog').showModal();
 }
 
+/* ---- 印刷 ----
+   カルテ・会議の記録は printArea に入れて印刷する。印刷が終わったら消し、別の生徒の内容が後から印刷されないようにする。
+   それ以外は、開いている画面をそのまま印刷する。 */
+const PRINT_WIDTH = 660; // A4縦の余白とカードの枠を除いた幅
+const PRINT_MIN_ZOOM = 0.6; // これより縮めると読めない
+let sheetPrinting = false;
+
+function setPrintSheet(content) {
+  sheetPrinting = true;
+  const area = $('printArea');
+  if (typeof content === 'string') area.innerHTML = content;
+  else area.replaceChildren(content);
+}
+
+// 紙の幅に合わせたグラフと、表の縮小・案内を用意する。画面のグラフそのものは変えない
+function preparePaper() {
+  const content = document.querySelector('.app-content');
+  content.dataset.printTitle = document.querySelector('.tab-btn.is-active')?.textContent || '';
+  for (const el of content.querySelectorAll('[_echarts_instance_]')) {
+    if (!el.clientWidth) continue;
+    const canvas = paperChart(echarts.getInstanceByDom(el), PRINT_WIDTH, el.clientHeight, (tmp) => tmp.getRenderedCanvas({ pixelRatio: 2, backgroundColor: '#fff' }));
+    canvas.className = 'print-only print-chart';
+    canvas.removeAttribute('style');
+    el.after(canvas);
+  }
+  for (const wrap of content.querySelectorAll('.table-wrap')) {
+    const table = wrap.querySelector('table');
+    if (!table || !wrap.clientWidth) continue;
+    table.style.width = 'min-content';
+    const zoom = PRINT_WIDTH / table.offsetWidth;
+    table.style.width = '';
+    if (zoom < 1) wrap.style.setProperty('--print-zoom', Math.max(PRINT_MIN_ZOOM, zoom).toFixed(3));
+    if (zoom >= PRINT_MIN_ZOOM) continue;
+    const note = document.createElement('p');
+    note.className = 'print-only print-note';
+    note.textContent = 'この表は紙の幅に入りきらないため、右側の列は印刷されていません。教科やテストを絞り込むか、Excelに出力して印刷してください。';
+    wrap.before(note);
+  }
+}
+
+function clearPaper() {
+  for (const el of document.querySelectorAll('.app-content .print-only')) el.remove();
+  for (const wrap of document.querySelectorAll('.app-content .table-wrap')) wrap.style.removeProperty('--print-zoom');
+}
+
+window.addEventListener('beforeprint', () => {
+  if (sheetPrinting) return;
+  $('printArea').replaceChildren();
+  clearPaper();
+  preparePaper();
+});
+
+window.addEventListener('afterprint', () => {
+  if (sheetPrinting) $('printArea').replaceChildren();
+  sheetPrinting = false;
+  clearPaper();
+});
+
 function printKarte(options = defaultKarteOptions) {
   const html = buildKarteHtml(options);
   if (!html) return;
-  $('printArea').innerHTML = html;
+  setPrintSheet(html);
   const imgs = [...$('printArea').querySelectorAll('img')];
   const ready = imgs.map(img => img.complete && img.naturalWidth ? Promise.resolve() :
     img.decode ? img.decode().catch(() => {}) : new Promise(resolve => { img.onload = img.onerror = resolve; }));
