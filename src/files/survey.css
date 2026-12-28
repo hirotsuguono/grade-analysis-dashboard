@@ -68,8 +68,10 @@
 .survey-format { display:grid; grid-template-columns:1fr 1fr; min-width:0; padding:0; margin:0; border:0; }
 .survey-format legend { margin-bottom:5px; font-size:var(--fs-sm); font-weight:600; }
 .survey-panel .survey-format label { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:5px; min-height:42px; padding:4px; border:1px solid var(--border-strong); background:var(--surface); cursor:pointer; }
-.survey-panel .survey-format label:first-of-type { border-radius:var(--radius-sm) 0 0 6px; }
-.survey-panel .survey-format label:last-of-type { border-radius:0 6px 6px 0; margin-left:-1px; }
+.survey-panel .survey-format label:nth-of-type(1) { border-radius:var(--radius-sm) 0 0 0; }
+.survey-panel .survey-format label:nth-of-type(2) { border-radius:0 var(--radius-sm) 0 0; margin-left:-1px; }
+/* 3つ目は文字が長いので、下の段を横いっぱいに使う */
+.survey-panel .survey-format label:nth-of-type(3) { grid-column:1 / -1; border-radius:0 0 var(--radius-sm) var(--radius-sm); margin-top:-1px; }
 .survey-panel .survey-format label:has(:checked) { color:var(--primary-dark); border-color:var(--primary); background:var(--primary-light); z-index:1; }
 .survey-format input[type=radio] { width:14px; height:14px; min-height:0; margin:0; padding:0; accent-color:var(--primary); }
 .survey-panel .survey-issue-panel > .btn { width:100%; }
@@ -80,9 +82,11 @@
 .survey-school-import[open] > .survey-file-picker { margin-bottom:8px; }
 .survey-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; }
 .survey-panel label { display:flex; flex-direction:column; gap:6px; min-width:0; font-size:var(--fs-sm); font-weight:600; color:var(--text); }
-.survey-panel input:not([type=checkbox]):not([type=radio]), .survey-panel select { width:100%; min-width:0; min-height:39px; padding:8px 10px; border:1px solid var(--border-strong); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font:inherit; font-size:var(--fs-sm); }
+.survey-panel input:not([type=checkbox]):not([type=radio]), .survey-panel select { width:100%; min-width:0; min-height:39px; padding:8px 10px; border:1px solid var(--border-strong); border-radius:var(--radius-sm); background-color:var(--surface); color:var(--text); font:inherit; font-size:var(--fs-sm); }
+/* 下向きの矢印（共通の select の背景画像）を消さず、文字と重ねない */
+.survey-panel select { padding-right:30px; }
 .survey-panel input:focus-visible, .survey-panel select:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
-.survey-panel input:disabled, .survey-panel select:disabled { background:var(--surface-2); color:var(--text-faint); }
+.survey-panel input:disabled, .survey-panel select:disabled { background-color:var(--surface-2); color:var(--text-faint); }
 .survey-panel .btn { justify-self:start; }
 .survey-selection-actions, .survey-action-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .survey-action-row { margin-top:16px; }

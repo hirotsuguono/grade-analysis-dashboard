@@ -180,6 +180,40 @@ module.exports = async (parent, fixture) => {
     await page.keyboard.press('Escape'); assert.equal(await isOpen(), false);
     await menu.locator('summary').click(); await page.locator('#kpiGrid').click({ position: { x: 5, y: 5 } }); assert.equal(await isOpen(), false);
 
+    // 別の画面へ移ったら先頭から始める。同じ画面のボタンを押しただけなら動かさない
+    await page.locator('[data-tab="list"]').click();
+    await page.evaluate(() => window.scrollTo(0, 200));
+    const scrolled = await page.evaluate(() => scrollY); assert.ok(scrolled > 0);
+    await page.locator('[data-tab="list"]').click(); assert.equal(await page.evaluate(() => scrollY), scrolled);
+    await page.locator('[data-tab="input"]').click(); assert.equal(await page.evaluate(() => scrollY), 0);
+
+    // 幅の狭いノートPC：9つ目のタブだけが横いっぱいに伸びない。保存の案内が出ても上部は1段増えない
+    await page.setViewportSize({ width: 904, height: 835 });
+    const tabWidths = await page.locator('.tab-btn').evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect().width));
+    assert.equal(tabWidths.length, 9); assert.ok(Math.max(...tabWidths) < 200, tabWidths.join());
+    const headerHeight = (await box('.app-header')).height;
+    await page.locator('#saveBtn').click(); await page.locator('#saveDownloadBtn').click();
+    assert.match(await page.locator('#saveStatus').textContent(), /保存先を確認/);
+    await page.locator('#downloadConfirmBtn').click();
+    assert.equal((await box('.app-header')).height, headerHeight);
+
+    // 横へスクロールしても、氏名の見出しは氏名の列とそろう
+    for (const [tab, wrap] of [['input', '#scoreTableWrap'], ['list', '#listTableWrap']]) {
+      await page.setViewportSize({ width: 500, height: 835 });
+      await page.locator(`[data-tab="${tab}"]`).click();
+      const [moved, head, cell] = await page.locator(wrap).evaluate(el => {
+        el.scrollLeft = 120;
+        const x = node => Math.round(node.getBoundingClientRect().left);
+        return [el.scrollLeft, x(el.querySelector('thead .th-name')), x(el.querySelector('td.cell-name'))];
+      });
+      assert.ok(moved > 0, tab + ' scrolls'); assert.equal(head, cell, tab);
+    }
+
+    // 学力調査の選択欄にも矢印が出て、文字と重ならない
+    await page.locator('[data-tab="survey"]').click();
+    const selects = await page.locator('.survey-panel select').evaluateAll(els => els.map(el => [getComputedStyle(el).backgroundImage !== 'none', getComputedStyle(el).paddingRight]));
+    assert.ok(selects.length && selects.every(([arrow, padding]) => arrow && padding === '30px'), JSON.stringify(selects));
+
     // 狭い画面では上に並び、固定しない。横にはみ出さない
     await page.setViewportSize({ width: 390, height: 800 });
     assert.equal(await page.locator('.app-header').evaluate(el => getComputedStyle(el).position), 'static');

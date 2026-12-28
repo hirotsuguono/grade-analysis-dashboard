@@ -989,7 +989,7 @@ async function saveJson(mode = 'download') {
     pendingDownload = { text, token };
     $('downloadConfirmBtn').hidden = false;
     $('saveResult').textContent = 'ダウンロードを開始しました。保存されたJSONを確認してください。';
-    $('saveStatus').textContent = 'JSONを出力しました。保存先でファイルを確認してください。';
+    $('saveStatus').textContent = 'JSONを出力済み（保存先を確認）';
     return;
   }
   if (!canPickSaveFile()) { $('saveResult').textContent = '直接保存を利用できません。JSONをダウンロードしてください。'; return; }
@@ -1037,7 +1037,7 @@ function confirmDownloadedJson() {
   }
   dirty = false; pendingDownload = null;
   updateSaveStatus();
-  $('saveStatus').textContent = '✓ ダウンロードしたJSONの保存を確認済み';
+  $('saveStatus').textContent = '✓ JSONの保存を確認済み';
   $('saveDialog').close();
 }
 
@@ -1601,7 +1601,7 @@ function renderInput() {
   const hasQ = hideQuestions || qs.length > 0;
 
   let html = '<table class="score-table"><thead><tr>';
-  html += '<th>No.</th><th style="text-align:left">氏名</th><th>クラス</th>';
+  html += '<th>No.</th><th class="th-name" style="text-align:left">氏名</th><th>クラス</th>';
   for (const q of qs) {
     html += `<th>${esc(q.label)}<span class="th-max">/${q.max}</span></th>`;
   }
@@ -3054,7 +3054,7 @@ function renderMetricTable() {
   const isScale = m.type === 'scale';
   const students = studentsOf(ui.metClass);
   let html = '<table class="score-table"><thead><tr>';
-  html += `<th>No.</th><th style="text-align:left">氏名</th><th>クラス</th>`;
+  html += `<th>No.</th><th class="th-name" style="text-align:left">氏名</th><th>クラス</th>`;
   html += `<th>${esc(m.label)}<span class="th-max">${isScale ? '5段階（1〜5）' : '数値'}</span></th>`;
   html += '</tr></thead><tbody>';
   students.forEach((s, rowIdx) => {
@@ -4750,11 +4750,13 @@ function init() {
   // タブ
   for (const btn of document.querySelectorAll('.tab-btn')) {
     btn.onclick = () => {
+      const changed = ui.tab !== btn.dataset.tab;
       ui.tab = btn.dataset.tab;
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
       document.querySelectorAll('.tab-panel').forEach((p) =>
         p.classList.toggle('is-active', p.id === 'panel-' + ui.tab));
       renderCurrentTab();
+      if (changed) window.scrollTo({ top: 0, behavior: 'instant' }); // 前の画面の途中の位置から始めない
     };
   }
 
