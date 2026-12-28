@@ -190,6 +190,8 @@
     }
     byId('surveyModeSwitchLabel').hidden = true;
     byId('surveyModeSwitch').checked = false;
+    byId('surveyClearConfirmLabel').hidden = true;
+    byId('surveyClearConfirm').checked = false;
     byId('surveyOfficialOpenBtn').disabled = !ready;
     byId('surveyBundledBtn').disabled = !ready || !bundledSurvey();
     byId('surveyTemplateBtn').disabled = !ready || !currentWave();
@@ -638,7 +640,8 @@
       paragraph(preview, summaryText(plan.summary));
       paragraph(preview, '入力された数値 ' + (parsed.preview?.observedCount || 0) + '項目 ／ 空欄 ' + (parsed.preview?.blankCount || 0) + '項目 ／ 欠測状態 ' + (parsed.preview?.missingCount || 0) + '項目');
       paragraph(preview, 'このExcelの入力対象範囲を反映します。対象範囲内で空欄にした項目は未入力に戻ります。対象外の質問・教科は保持します。');
-      const before = root.GD_SURVEY_STATE.getLatest(surveys(), wave.id), changes = new Map();
+      const before = root.GD_SURVEY_STATE.getLatest(surveys(), wave.id), changes = new Map(), cleared = new Set();
+      const individual = parsed.preview?.mode === 'individual';
       for (const value of parsed.payload.results || []) {
         const prior = before.find(item => item.instrumentId === value.instrumentId && item.type === value.type && item.subjectInstrumentId === value.subjectInstrumentId);
         const oldFields = rawFields(prior), fields = rawFields(value), group = keyFor(value);
@@ -647,8 +650,10 @@
           if (JSON.stringify(old) === JSON.stringify(cell)) continue;
           if (!changes.has(group)) changes.set(group, { title: resultTitle(surveys(), value), rows: [] });
           changes.get(group).rows.push([label, old ? cellText(old) : '未登録', cellText(cell)]);
+          if (losesValue(key, old, cell, fields, individual)) cleared.add(group);
         }
       }
+      if (cleared.size) preview.querySelector('h4').after(clearWarning(cleared.size, individual && parsed.preview.blankCount > 0));
       const changeCount = [...changes.values()].reduce((sum, entry) => sum + entry.rows.length, 0);
       preview.append(element('h5', '変更される値（' + changeCount + '項目）'));
       if (!changes.size) paragraph(preview, '変更する数値はありません。');
@@ -663,17 +668,23 @@
         messages(preview, switches.map(change => (change.key || '学校結果') + '：' + display(change.from) + ' → ' + display(change.to)));
       }
       byId('surveyModeSwitchLabel').hidden = !switches.length;
-      schoolPending = { ticket, plan, requiresSwitch: !!switches.length, resultKeys: parsed.payload.results.map(keyFor) };
-      byId('surveySchoolApplyBtn').hidden = false; byId('surveySchoolApplyBtn').disabled = !!switches.length;
+      schoolPending = { ticket, plan, requiresSwitch: !!switches.length, clears: cleared.size > 0, resultKeys: parsed.payload.results.map(keyFor) };
+      byId('surveyClearConfirmLabel').hidden = !cleared.size;
+      byId('surveySchoolApplyBtn').hidden = false; byId('surveySchoolApplyBtn').disabled = !schoolConfirmed();
       notify('学校結果はまだ反映していません。変更する値と空欄に戻る項目を確認してください。');
     } catch (error) {
       if (!stillCurrent(ticket, true)) return;
       previewError(byId('surveySchoolPreview'), error); notify('学校結果を反映できませんでした。作業中のデータは保持しています。', true);
     } finally { if (stillCurrent(ticket, true)) byId('surveySchoolOpenBtn').disabled = false; }
   }
+  // 採用元の切り替え、または結果が消える変更は、確認のチェックが入るまで反映できない。
+  function schoolConfirmed() {
+    return !!schoolPending && (!schoolPending.requiresSwitch || byId('surveyModeSwitch').checked) &&
+      (!schoolPending.clears || byId('surveyClearConfirm').checked);
+  }
   function applySchool() {
     if (!schoolPending || !stillCurrent(schoolPending.ticket, true)) { clearPreviews(); notify('表示が切り替わったため、学校用Excelを選び直してください。', true); return; }
-    if (schoolPending.requiresSwitch && !byId('surveyModeSwitch').checked) return;
+    if (!schoolConfirmed()) return;
     try {
       const result = root.GD_SURVEY_STATE.apply(surveys(), schoolPending.plan, { allowModeSwitch: byId('surveyModeSwitch').checked });
       const keys = schoolPending.resultKeys;
@@ -723,6 +734,19 @@
       });
     }
     return fields;
+  }
+  // 今ある数値が、取り込むと数値でなくなるか。個人別の集計で出ない標準偏差と、0人の群の平均は、消えた結果に数えない。
+  function losesValue(key, old, cell, fields, individual) {
+    if (observed(old) === null || observed(cell) !== null) return false;
+    if (individual && /^(?:sd$|ts$|s:)/.test(key)) return false;
+    return !(/^[ms]:/.test(key) && observed(fields.get('c:' + key.slice(2))?.cell) === 0);
+  }
+  function clearWarning(count, byBlankStudents) {
+    const box = element('div', undefined, 'survey-notice survey-clear-warning');
+    box.append(element('strong', '注意：今ある結果のうち ' + count + '件で、入力済みの値が消えて「未入力」などに戻ります。'));
+    if (byBlankStudents) paragraph(box, '個人別の入力では、対象者のうち1人でも空欄があると、その質問の結果は全体が未入力になります。調査に参加していない生徒などは、「欠測状態」に理由を記入してください。');
+    paragraph(box, '一部の質問だけを直すときは、②の「選択中の調査のExcelを再発行」で「質問・教科を1つ選ぶ」を選ぶと、ほかの質問の結果は残ります。');
+    return box;
   }
   // 取込確認の表で、どの質問・教科の値かを番号だけでなく文言と表の種類で示す。
   function resultTitle(data, stat) {
@@ -781,6 +805,7 @@
     byId('surveyTemplateMode').querySelector('option[value="individual"]').disabled = !wave?.participants?.length;
     byId('surveyTemplateNote').textContent = wave?.label || '';
     byId('surveyTemplateCard').hidden = !wave;
+    byId('surveyTemplateClearNote').hidden = !wave?.results.length;
     byId('surveyWaveBuilder').hidden = !available.some(ref => usable(data, ref));
     byId('surveySettingsSummary').textContent = byId('surveyAdministration').selectedOptions[0].textContent + ' ・ 設定';
     const referenceSelect = byId('surveyTemplateReference'), previousReference = referenceSelect.value;
@@ -1175,7 +1200,7 @@
       button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
       render();
     };
-    byId('surveyModeSwitch').onchange = () => { byId('surveySchoolApplyBtn').disabled = !schoolPending || schoolPending.requiresSwitch && !byId('surveyModeSwitch').checked; };
+    for (const id of ['surveyModeSwitch', 'surveyClearConfirm']) byId(id).onchange = () => { byId('surveySchoolApplyBtn').disabled = !schoolConfirmed(); };
     for (const id of ['surveySchoolLabel', 'surveySchoolOwnership']) byId(id).addEventListener('input', clearPreviews);
     byId('surveyWaveSelect').onchange = event => {
       clearPreviews(); waveId = event.target.value; groupKey = ''; referenceId = '';

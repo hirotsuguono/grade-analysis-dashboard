@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const ExcelJS = require('../src/files/vendor/exceljs.min.js');
 const { pathToFileURL } = require('node:url');
 const { fixture: correlationFixture, noAxes } = require('./correlation-fixtures.cjs');
 const { recordAppMessages, messages: appMessages } = require('./app-messages.cjs');
@@ -329,7 +330,15 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     assert.equal(await page.evaluate(() => ui.listSort.key), 'name');
     await page.locator('#listHeat').uncheck();
     const listPath = await downloadWorkbook('#listExportBtn');
-    assert.ok(XLSX.read(fs.readFileSync(listPath), { type: 'buffer' }).SheetNames.length > 0);
+    const listBook = new ExcelJS.Workbook();
+    await listBook.xlsx.load(fs.readFileSync(listPath));
+    const listSheet = listBook.getWorksheet('データ一覧');
+    assert.deepEqual([1, 2, 3].map(c => listSheet.getCell(1, c).value), ['No.', '氏名', 'クラス']);
+    assert.deepEqual([listSheet.views[0].state, listSheet.views[0].xSplit, listSheet.views[0].ySplit, listSheet.views[0].showGridLines], ['frozen', 2, 1, true]);
+    assert.ok(listSheet.getColumn(2).width >= 16 && listSheet.getColumn(4).width >= 16);
+    const shownList = await page.evaluate(() => { const cols = listColumns(); return listSortedStudents().map(s => [s.name, ...cols.filter(c => c.kind === 'test').map(c => { const v = listCell(c, s); return v.absent ? '欠' : v.raw == null ? '' : round1(v.rate); })]); });
+    const firstTest = await page.evaluate(() => listColumns().findIndex(c => c.kind === 'test') + 1);
+    assert.deepEqual(shownList.map((row, r) => row.map((_, i) => listSheet.getCell(r + 2, i ? firstTest + i - 1 : 2).value ?? '')), shownList);
     check('データ一覧・得点率・並べ替え・色付け・Excel書出');
     await page.locator('#fileMenu > summary').click();
     const backup = await downloadWorkbook('#backupBtn');
@@ -370,6 +379,9 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       assert.equal(await page.evaluate(() => getScore('1', 'legacy-test').total), 72);
       assert.equal(await page.evaluate(() => getScore('2', 'legacy-test').total), 0);
       assert.equal(await page.evaluate(() => data.settings.adminPinHash), null);
+      // 開いただけで「未保存の変更」になる理由を知らせる。
+      assert.equal(await page.evaluate(() => dirty), true);
+      await page.waitForFunction(() => /足りない項目を補いました.*点数は変わっていません/.test(window.__appNotices.at(-1)?.text));
       const pendingDownload = page.waitForEvent('download');
       await page.locator('#saveBtn').click();
       await page.locator('#saveDownloadBtn').click();
@@ -383,6 +395,16 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-reopened.json', null), savedLegacy);
       assert.equal(await page.evaluate(() => getScore('1', 'legacy-test').total), 72);
     }
+    // 旧「中間・期末」は変更を知らせる。番号を補えない生徒がいるだけなら、開いても未保存にしない。
+    const noticeCount = () => page.evaluate(() => window.__appNotices.length);
+    const oldKinds = structuredClone(fixture); oldKinds.tests[0].kind = 'midterm';
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-kinds.json', null), oldKinds);
+    await page.waitForFunction(() => /「中間」「期末」を「定期テスト」に変更しました/.test(window.__appNotices.at(-1)?.text));
+    const beforeCurrent = await noticeCount();
+    const noNumber = structuredClone(fixture); noNumber.students.push({ id: '架空番号なし', name: '架空番号なし', className: firstClass, number: '' });
+    await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-no-number.json', null), noNumber);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual([await page.evaluate(() => dirty), await noticeCount()], [false, beforeCurrent]);
     await reset();
     check('JSON v1/v2を移行して保存・再開し、生徒IDと72点/0点を保持');
     await require('./html-safety.cjs')(page, fixture);

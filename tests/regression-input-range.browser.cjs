@@ -36,6 +36,13 @@ module.exports = async (page, original) => {
     assert.equal(await page.evaluate(() => getScore('a', 't3')?.total ?? null), null);
     assert.equal(await page.locator('[data-rate="a"]').textContent(), '');
     assert.match(await page.locator('#inputStatus').textContent(), /未入力 1名/);
+    // マウスを重ねなくても、範囲外の理由と直し方が画面で分かる。
+    const reason = page.locator('#inputInvalid');
+    assert.match(await reason.textContent(), /範囲外の入力が 1か所.*0から満点まで.*未入力として/);
+    await page.locator('#scoreTableWrap input.cell-input[data-sid="b"]').fill('-5');
+    assert.match(await reason.textContent(), /範囲外の入力が 2か所/);
+    await page.locator('#scoreTableWrap input.cell-input[data-sid="b"]').fill('70');
+    assert.match(await reason.textContent(), /範囲外の入力が 1か所/);
 
     // 赤い欄があるうちは保存ダイアログを開かず、理由を示す。
     const message = await expectAppMessage(page, () => page.locator('#saveBtn').click(), /範囲外の値が 1か所/);
@@ -46,6 +53,7 @@ module.exports = async (page, original) => {
     // 直せば保存できる。
     await cell.fill('100');
     assert.equal(await cell.getAttribute('aria-invalid'), 'false');
+    assert.equal(await reason.isVisible(), false);
     assert.equal(await page.evaluate(() => getScore('a', 't3').total), 100);
     await page.locator('#saveBtn').click();
     assert.equal(await page.locator('#saveDialog').isVisible(), true);
@@ -63,9 +71,11 @@ module.exports = async (page, original) => {
     await metric.pressSequentially('55');
     assert.equal(await metric.getAttribute('aria-invalid'), 'true');
     assert.equal(await page.evaluate(() => data.metrics[0].values.a ?? null), null);
+    assert.match(await page.locator('#metricInvalid').textContent(), /範囲外の入力が 1か所.*1〜5の整数/);
     await expectAppMessage(page, () => page.locator('#saveBtn').click(), /範囲外の値が 1か所/);
     await metric.fill('4');
     assert.equal(await page.evaluate(() => data.metrics[0].values.a), 4);
+    assert.equal(await page.locator('#metricInvalid').isVisible(), false);
   } finally {
     await page.evaluate(() => { for (const dlg of document.querySelectorAll('dialog[open]')) dlg.close(); });
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-reset.json', null), original);

@@ -160,6 +160,8 @@ module.exports = async (page, original) => {
     assert.equal(await text(), beforeSchool);
     await upload(filled); await ready();
     const previewText = await page.locator('#surveySchoolPreview').textContent();
+    assert.equal(await page.locator('.survey-clear-warning').count(), 0, 'a first import clears nothing');
+    assert.equal(await page.locator('#surveyClearConfirmLabel').isVisible(), false);
     assert.match(previewText, /質問1　架空の質問1について確認しますか/);
     assert.match(previewText, /回答した人数（割合の分母）/);
     assert.match(previewText, /「架空の選択肢B」の人数/);
@@ -230,8 +232,15 @@ module.exports = async (page, original) => {
     assert.equal(await text(), beforeStale);
     assert.equal(await page.locator('#surveySchoolApplyBtn').isVisible(), false);
     const clear = await issue();
-    await upload(clear); await ready();
-    assert.match(await page.locator('#surveySchoolPreview').textContent(), /空欄|未入力/);
+    assert.match(await page.locator('#surveyTemplateClearNote').textContent(), /空欄.*未入力に戻ります/);
+    await upload(clear);
+    await page.locator('#surveySchoolApplyBtn').waitFor({ state: 'visible' });
+    // 入力済みの値が消える取り込みは、件数を示し、確認するまで反映できない。
+    assert.match(await page.locator('.survey-clear-warning').textContent(), /今ある結果のうち 1件/);
+    assert.doesNotMatch(await page.locator('.survey-clear-warning').textContent(), /1人でも空欄/);
+    assert.equal(await page.locator('#surveySchoolApplyBtn').isDisabled(), true);
+    await page.locator('#surveyClearConfirm').check();
+    await ready();
     await page.locator('#surveySchoolApplyBtn').click();
     await page.waitForFunction(id => window.GD_SURVEY_STATE.getLatest(data.surveys, id)[0].revision === 2, waveId);
     result = (await latest(waveId))[0];
@@ -269,6 +278,22 @@ module.exports = async (page, original) => {
     const counts = (await latest(personal)).map(r => [r.denominator.count.value, ...r.values.slice(0, 2).map(v => v.value.value)]);
     assert.deepEqual(counts, [[2, 1, 1], [2, 0, 2], [2, 1, 1]]);
     assert.equal(await page.evaluate(id => data.surveys.waves.find(w => w.id === id).participants[0].className, personal), '3A');
+    // 2人のうち1人だけ記入した個人別Excelは、3問とも結果が消えることを知らせる。
+    await go('school'); await expand('#surveyTemplateCard');
+    await page.locator('#surveyTemplateMode').selectOption('individual');
+    const oneStudent = await edit(await issue(), book => {
+      [1, 2, 2].forEach((v, i) => { book.getWorksheet('個人入力').getCell(3, 6 + i).value = v; });
+    });
+    const beforePartial = await text();
+    await upload(oneStudent);
+    await page.locator('#surveySchoolApplyBtn').waitFor({ state: 'visible' });
+    assert.match(await page.locator('.survey-clear-warning').textContent(), /今ある結果のうち 3件.*1人でも空欄があると/);
+    assert.equal(await page.locator('#surveySchoolApplyBtn').isDisabled(), true);
+    await page.locator('#surveyClearConfirm').check();
+    assert.equal(await page.locator('#surveySchoolApplyBtn').isDisabled(), false);
+    await go('school'); await go('compare');
+    assert.equal(await page.locator('#surveyClearConfirm').isChecked(), false, 'a discarded preview also discards its confirmation');
+    assert.equal(await text(), beforePartial);
     assert.deepEqual((await latest(waveId))[0].values.map(v => v.value.value), [0, 8, 1, 1]);
 
     // A saved wave must keep its original definition even after adding the missing source.

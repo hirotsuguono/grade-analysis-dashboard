@@ -8,6 +8,15 @@ module.exports = async (page, original) => {
   const reset=async d => {await page.evaluate(v=>applyJsonText(JSON.stringify(v),'fictional-teaching.json',null),d);await page.locator('[data-tab="overview"]').click();};
   const open=async()=>{if(!await page.locator('#teachingNotesCard').evaluate(el=>el.open)) await page.locator('#teachingNotesCard > summary').click();};
   try {
+    // 3学年分の同じ名前のテストを、学年を付けて見分けられる。
+    const grades=structuredClone(original), base=grades.tests[0];
+    grades.tests=[3,1,2].map(gradeYear=>({...base,id:'grade'+gradeYear,name:'架空の実力テスト',gradeYear}));
+    grades.scores=[];
+    await reset(grades); await open();
+    assert.deepEqual(await page.locator('#teachingTest option').allTextContents(),
+      ['関連付けなし',...[1,2,3].map(g=>`${g}年・架空の実力テスト（${base.subject}）`)]);
+    await page.locator('#teachingTest').selectOption('grade2');
+    assert.match(await page.locator('#teachingTarget').textContent(),/参考：2年・架空の実力テスト/);
     await reset(original); await open();
     assert.equal(await page.evaluate(()=>data.teachingNotes),undefined);
     await page.locator('#ovClass').selectOption(klassA);

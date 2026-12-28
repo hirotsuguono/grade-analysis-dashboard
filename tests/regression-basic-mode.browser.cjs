@@ -39,6 +39,23 @@ module.exports = async (page, original) => {
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.evaluate(() => ui.tab), 'list');
 
+    // 面談カルテでは分野別の項目を出さず、ほかをすべて外したら印刷できない。
+    const karteDomain = page.locator('[data-karte="domain"]');
+    const openKarte = async () => {
+      await page.evaluate(() => { ui.trendSelected = new Set(['a']); ui.trendSubject = '英語'; renderAll(); });
+      await page.locator('[data-tab="trend"]').click();
+      await page.locator('#printKarteBtn').click();
+    };
+    await openKarte();
+    assert.equal(await karteDomain.isVisible(), false);
+    assert.equal(await page.locator('#kartePreview img[alt="得点率の推移"]').count(), 1);
+    assert.equal(await page.locator('#kartePreview img[alt="分野別推移"]').count(), 0);
+    for (const key of ['basic', 'history', 'records', 'trend', 'memo']) await page.locator(`[data-karte="${key}"]`).uncheck();
+    assert.equal(await page.locator('#kartePreview').innerHTML(), '');
+    assert.equal(await page.locator('#kartePrintBtn').isDisabled(), true);
+    assert.match(await page.locator('#karteStatus').textContent(), /1つ以上選んで/);
+    await page.locator('#karteCloseBtn').click();
+
     // 設定で詳しい分析に切り替えると表示され、点数はそのまま残る。
     await page.locator('#roleBtn').click();
     await page.locator('#adminSubmit').click();
@@ -53,6 +70,17 @@ module.exports = async (page, original) => {
     assert.equal(await page.locator('#scoreTableWrap input.cell-input[data-q="q1"]').count(), 2);
     assert.deepEqual(await page.evaluate(() => data.scores.find(s => s.testId === 'tq').questions), { q1: 7, q2: 8 });
 
+    // 面談カルテの分野別の項目が選んだままの状態で現れ、グラフが入る。
+    await openKarte();
+    assert.equal(await karteDomain.isVisible(), true);
+    assert.equal(await karteDomain.isChecked(), true);
+    assert.equal(await page.locator('#kartePreview img').count(), 1);
+    assert.equal(await page.locator('#kartePreview img[alt="分野別推移"]').count(), 1);
+    assert.equal(await page.locator('#kartePrintBtn').isEnabled(), true);
+    await karteDomain.uncheck();
+    assert.equal(await page.locator('#kartePrintBtn').isDisabled(), true);
+    await page.locator('#karteCloseBtn').click();
+
     // 基本に戻して分野・問題分析タブを開いていたら、概要へ移る。
     await page.locator('[data-tab="analysis"]').click();
     await page.locator('#settingsBtn').click();
@@ -63,6 +91,7 @@ module.exports = async (page, original) => {
     assert.equal(await page.evaluate(() => data.scores.find(s => s.testId === 'tq').questions.q2), 8);
   } finally {
     await page.evaluate(() => { for (const dlg of document.querySelectorAll('dialog[open]')) dlg.close(); });
+    await page.evaluate(() => { karteOptions = { ...defaultKarteOptions }; });
     if (await page.evaluate(() => isAdmin)) await page.locator('#adminExitBtn').click().catch(() => {});
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-restored.json', null), original);
   }

@@ -840,14 +840,15 @@ function applyJsonText(text, name, handle) {
       showMessage('成績データに問題があります。修正してから開いてください。\n\n・' + validationErrors.join('\n・'));
       return;
     }
-    let migrated = removedOrphanInterventions > 0;
+    let migrated = false; // 足りない項目の補完
     if (!parsed.metrics) { parsed.metrics = []; migrated = true; }
     // 移行：出席番号(number)が無い生徒は id を初期値として補う
     for (const s of parsed.students) {
       if (s.number == null || s.number === '') {
         const candidate = Number.parseInt(s.id, 10);
-        s.number = Number.isSafeInteger(candidate) && candidate > 0 ? candidate : '';
-        migrated = true;
+        const number = Number.isSafeInteger(candidate) && candidate > 0 ? candidate : '';
+        // 番号を補えない生徒がいるだけで、開くたびに「未保存の変更」にしない
+        if (s.number !== number) { s.number = number; migrated = true; }
       }
     }
     // 移行（V2 / version 3）：設定と支援記録
@@ -860,14 +861,14 @@ function applyJsonText(text, name, handle) {
     parsed.settings.adminPinHash = null;
     if (!Array.isArray(parsed.interventions)) { parsed.interventions = []; migrated = true; }
     if (!parsed.version || parsed.version < 3) { parsed.version = 3; migrated = true; }
-    if (migrateTestKinds(parsed)) migrated = true;
+    const kindsMigrated = migrateTestKinds(parsed);
     data = parsed;
     committed = true;
     activeDataToken++;
     pendingDownload = null;
     fileHandle = handle || null;
     fileName = name;
-    dirty = migrated;
+    dirty = migrated || kindsMigrated || removedOrphanInterventions > 0;
     lastDiskText = text;  // 読み込んだ時点のディスク内容を記録
     rebuildIndex();
 
@@ -906,8 +907,15 @@ function applyJsonText(text, name, handle) {
     updateSaveStatus();
     clearCorrelation();
     renderAll();
+    // 開いただけで「未保存の変更」になる理由を知らせる
+    const adjustments = [
+      kindsMigrated ? 'テストの種類「中間」「期末」を「定期テスト」に変更しました。' : '',
+      migrated ? '以前の形式のデータに、足りない項目を補いました。' : '',
+    ].filter(Boolean).join('');
     if (removedOrphanInterventions) {
-      showNotice(`削除済みの生徒に紐づいていた ${removedOrphanInterventions}件を整理しました。右上の「保存」でデータファイルへ反映してください。`, { title: '支援記録を整理しました' });
+      showNotice(`削除済みの生徒に紐づいていた ${removedOrphanInterventions}件を整理しました。${adjustments}右上の「保存」でデータファイルへ反映してください。`, { title: '支援記録を整理しました' });
+    } else if (adjustments) {
+      showNotice(`${adjustments}点数は変わっていません。右上の「保存」でデータファイルへ反映してください。`, { title: 'データを今の形式に合わせました' });
     }
     return true;
   } catch {
@@ -1587,6 +1595,7 @@ function renderInput() {
   const wrap = $('scoreTableWrap');
   const statusEl = $('inputStatus');
   $('deleteTestBtn').disabled = !test;
+  $('inputInvalid').textContent = ''; // 表を作り直すと赤い欄もなくなる
 
   if (!test) {
     wrap.innerHTML = '<div class="table-empty">テストがありません。「＋ テストを追加」から登録してください。</div>';
@@ -1667,6 +1676,13 @@ function renderInputStatus(test, students = studentsOf(ui.inClass)) {
     : '';
 }
 
+// 赤い欄の理由を画面に出す（title はマウスを重ねたときしか見えない）。同じ文は書き直さず、読み上げを繰り返さない。
+function renderInvalidInputs(noteId, wrapId, rule) {
+  const count = $(wrapId).querySelectorAll('input.is-over').length;
+  const text = count ? `範囲外の入力が ${count}か所あります。${rule}直すまでは未入力として扱います。` : '';
+  if ($(noteId).textContent !== text) $(noteId).textContent = text;
+}
+
 // セル入力 → スコア更新
 function handleCellInput(input) {
   const test = testById(ui.inTest);
@@ -1698,6 +1714,7 @@ function handleCellInput(input) {
   const rateCell = document.querySelector(`[data-rate="${CSS.escape(sid)}"]`);
   if (rateCell) rateCell.textContent = rec.total != null ? round1(rec.total / test.maxScore * 100) + '%' : '';
   renderInputStatus(test);
+  renderInvalidInputs('inputInvalid', 'scoreTableWrap', '赤い欄に、0から満点までの数値を入力してください。');
   markDirty();
 }
 
@@ -3044,6 +3061,7 @@ function renderMetricTable() {
   const wrap = $('metricTableWrap');
   const m = metricById(ui.metricId);
   $('deleteMetricBtn').disabled = !m;
+  $('metricInvalid').textContent = ''; // 表を作り直すと赤い欄もなくなる
 
   if (!m) {
     wrap.innerHTML = '<div class="table-empty">指標がありません。「＋ 指標を追加」から登録してください。</div>';
@@ -3089,6 +3107,7 @@ function handleMetricInput(input) {
   } else {
     m.values[sid] = value;
   }
+  renderInvalidInputs('metricInvalid', 'metricTableWrap', m.type === 'scale' ? '赤い欄に、1〜5の整数を入力してください。' : '赤い欄に、数値を入力してください。');
   markDirty();
   refreshCorrelation();
 }
@@ -3375,7 +3394,9 @@ function safeExcelRows(rows) {
   }));
 }
 
-function exportList() {
+const LIST_EXPORT_HEADER = { font: { bold: true }, alignment: { vertical: 'middle', horizontal: 'center', wrapText: true } };
+
+async function exportList() {
   if (typeof XLSX === 'undefined') { alert('Excel出力ライブラリの読み込みに失敗しました。'); return; }
   const cols = listColumns();
   const students = listSortedStudents();
@@ -3402,11 +3423,21 @@ function exportList() {
     rows.push(row);
   }
   const ws = XLSX.utils.aoa_to_sheet(safeExcelRows(rows));
+  // 横に長い表なので、見出しと氏名までを固定し、テスト名が読める幅にする
+  const nameIndex = cols.findIndex((c) => c.kind === 'name');
+  ws['!cols'] = cols.map((c) => ({ wch: c.key === 'number' ? 7 : c.kind === 'name' ? 18 : ['test', 'termTotal', 'metric'].includes(c.kind) ? 18 : 11 }));
+  ws['!rows'] = [{ hpt: 48 }];
+  ws['!freeze'] = { rows: 1, cols: nameIndex + 1 };
+  ws['!landscape'] = ws['!gridLines'] = ws['!multiPage'] = true;
+  ws['!repeatRows'] = '1:1';
+  cols.forEach((c, i) => { ws[XLSX.utils.encode_cell({ r: 0, c: i })].s = LIST_EXPORT_HEADER; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'データ一覧');
   const cls = ui.listClass === 'all' ? '全クラス' : ui.listClass;
   const subj = ui.listSubject === 'all' ? '全教科' : ui.listSubject;
-  XLSX.writeFile(wb, `データ一覧_${subj}_${cls}.xlsx`.replace(/[\\/:*?"<>|]/g, '_'));
+  try {
+    await window.GD_EXCEL.download(wb, `データ一覧_${subj}_${cls}.xlsx`.replace(/[\\/:*?"<>|]/g, '_'));
+  } catch { alert('データ一覧をExcelに書き出せませんでした。'); }
 }
 
 /* ========== 権限（管理者モード） ========== */
@@ -4208,6 +4239,8 @@ function buildKarteHtml(selected = defaultKarteOptions) {
   const student = data.students.find(s => s.id === [...ui.trendSelected][0]);
   if (!student) return '';
   const opts = { ...defaultKarteOptions, ...selected };
+  // 基本では項目を隠しているので数えない。チェックの選択（karteOptions）は残す。
+  if (!isDetailedMode()) opts.domain = false;
   if (!['basic', 'history', 'records', 'trend', 'domain', 'memo'].some(key => opts[key])) return '';
   const sid = student.id;
   const columns = [{ label: 'テスト', cell: t => `${esc(termKeyOf(t))}（${esc(t.subject)}）` }];
