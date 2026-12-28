@@ -4351,6 +4351,14 @@ function preparePaper() {
     canvas.removeAttribute('style');
     el.after(canvas);
   }
+  // 選択欄は長い項目名が切れるので、選んである項目を文字で出す
+  for (const select of content.querySelectorAll('select')) {
+    if (!select.clientWidth) continue;
+    const text = document.createElement('span');
+    text.className = 'print-only print-value';
+    text.textContent = select.selectedOptions[0]?.textContent || '';
+    select.after(text);
+  }
   for (const wrap of content.querySelectorAll('.table-wrap')) {
     const table = wrap.querySelector('table');
     if (!table || !wrap.clientWidth) continue;

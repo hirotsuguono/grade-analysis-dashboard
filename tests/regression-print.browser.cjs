@@ -66,7 +66,10 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.evaluate(() => JSON.stringify(echarts.getInstanceByDom(document.getElementById('trendDomainChart')).getOption().legend)), live, '画面のグラフは変えない');
     for (const [tab, selector] of [['overview', '#kpiGrid'], ['input', '#scoreTableWrap table'], ['metrics', '#corrBanner'], ['rti', '.rti-card'], ['analysis', '#panel-analysis .print-chart'], ['list', '.list-table'], ['meeting', '#panel-meeting']]) {
       await page.locator(`[data-tab="${tab}"]`).click();
+      if (tab === 'metrics') assert.equal(await visible('#corrStudent'), true);
       await startPrint();
+      assert.equal(await visible('#corrStudent'), false, '生徒を選ぶための欄は印刷しない');
+      assert.equal(await page.locator('.app-content select').evaluateAll(all => all.some(el => el.checkVisibility())), false, `${tab} の選択欄は文字で出す`);
       assert.equal(await visible(selector), true, `${tab} を印刷できる`);
       assert.equal(await page.locator('.rti-cards, .app-content .table-wrap').evaluateAll(all => all.every(el => !el.clientHeight || el.scrollHeight <= el.clientHeight + 2)), true, `${tab} の一覧を途中で切らない`);
       await endPrint();

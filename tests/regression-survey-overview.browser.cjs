@@ -99,6 +99,23 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'surveyResultTitle');
     assert.equal(await page.locator('#surveyQuestionList [aria-pressed="true"]').textContent().then(t => t.includes('架空の質問2')), true);
 
+    // On paper every select is replaced by its full chosen text, so a long survey name is not cut off.
+    const wave = page.locator('#surveyWaveSelect'), waveId = await wave.inputValue();
+    const name = await wave.evaluate(el => (el.selectedOptions[0].textContent = '架空のとても長い調査名'.repeat(8)));
+    await page.setViewportSize({ width: 700, height: 1000 });
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await page.emulateMedia({ media: 'print' });
+    assert.deepEqual(await page.locator('#panel-survey select').evaluateAll(all => all.filter(el => el.checkVisibility()).map(el => el.id)), []);
+    const printed = page.locator('#surveyWaveSelect + .print-value');
+    assert.equal(await printed.isVisible(), true);
+    assert.equal(await printed.textContent(), name);
+    assert.equal(await printed.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth), true);
+    assert.equal(await page.locator('#surveyOverviewSort + .print-value').textContent(), '質問番号順');
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await page.locator('.print-value').count(), 0);
+    assert.deepEqual([await wave.isVisible(), await wave.inputValue()], [true, waveId]);
+
     // Switching back to national data only hides the overview again.
     await page.locator('#surveyWaveSelect').selectOption('');
     assert.equal(await overview.isVisible(), false);

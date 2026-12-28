@@ -3083,7 +3083,7 @@ body.meeting-memo-open .app-content { padding-bottom: calc(var(--meeting-memo-of
 @media print {
   .skip-link, [_echarts_instance_], .header-right, .admin-banner, .app-side, .app-footer, .prepare-panel, .trend-side, .btn, .btn-group, .view-switch,
   .app-notice, .app-content [type="search"], .app-content [type="file"], .toolbar .check-inline, .group-scroll-hint,
-  .app-content details:not([open]), .teaching-notes, dialog { display: none !important; }
+  .app-content details:not([open]), .app-content select, .corr-student, .teaching-notes, dialog { display: none !important; }
   .app-header { position: static; padding: 0 0 8px; }
   .app-main:not([hidden]) { display: block; max-width: none; padding: 12px 0 0; }
   .app-content { padding: 0; }
@@ -3106,7 +3106,7 @@ body.meeting-memo-open .app-content { padding-bottom: calc(var(--meeting-memo-of
   .app-content .table-wrap table { zoom: var(--print-zoom); }
   .sort-button { display: contents; } /* ボタンのままだと、2ページ目以降の見出しに文字が出ない */
   .score-table thead th, .score-table td.cell-name { position: static; }
-  .app-content select { padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
+  .print-value { color: var(--text); font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* 基本（合計点だけ）／詳しい分析 の切り替え。印のついた要素を出し分ける */
