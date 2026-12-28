@@ -4,9 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>成績分析ダッシュボード</title>
+  <title>TEEDA 成績分析ダッシュボード</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232458a6'/%3E%3Cpath d='M8 24V16h4v8zm6 0V11h4v13zm6 0V6h4v18z' fill='white'/%3E%3C/svg%3E">
-  <meta name="description" content="成績の入力・可視化・支援記録をブラウザ内で。登録不要で使える成績分析ダッシュボード。">
+  <meta name="description" content="TEEDA（ティーダ）は、成績の入力・可視化・支援記録をブラウザ内で行う、登録不要の成績分析ダッシュボードです。">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com/repos/hirotsuguono/grade-analysis-dashboard/releases/latest; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <!-- 起動できないときの案内を3秒待ってから出す。files が読めなくても働くよう、ここに直接書く。 -->
   <style>@keyframes startup-help-wait { from, to { visibility: hidden; max-height: 0; margin: 0; padding: 0; border-width: 0; overflow: hidden; } }</style>
@@ -35,7 +35,7 @@
   <header class="app-header">
     <div class="header-left">
       <h1>
-        <span class="app-symbol" aria-hidden="true">▥</span> 成績分析ダッシュボード
+        <span class="app-symbol" aria-hidden="true">▥</span> <span class="app-name">TEEDA</span> <span class="app-kind">成績分析ダッシュボード</span>
       </h1>
       <span class="dataset-name" id="datasetName"></span>
     </div>
@@ -68,7 +68,7 @@
   <div id="workspaceStart" tabindex="-1"></div>
   <section class="empty-state" id="emptyState" aria-labelledby="welcomeTitle">
     <div class="welcome-copy start-intro">
-      <p class="eyebrow">成績分析ダッシュボード</p>
+      <p class="start-name"><strong>TEEDA</strong> <span>ティーダ</span> <b>成績分析ダッシュボード</b></p>
       <h2 id="welcomeTitle">最初の準備から、<br>学びの変化を見るまで。</h2>
       <p class="welcome-intro">最初は名簿だけをExcelで登録します。<br>テストやアンケートは、その後に名簿入りのExcelで追加します。</p>
       <p class="privacy-note"><strong>データはブラウザ内で処理します。</strong>変更後は「保存」でJSONをダウンロードし、次回はそのファイルから再開します。</p>

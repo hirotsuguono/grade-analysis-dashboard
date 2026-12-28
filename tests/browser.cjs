@@ -46,7 +46,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     await page.goto(url);
     await page.screenshot({ path: path.join(output, '01-start-desktop.png'), fullPage: true });
     assert.equal(await page.locator('#emptyState').isVisible(), true);
-    assert.equal(await page.title(), '成績分析ダッシュボード');
+    assert.equal(await page.title(), 'TEEDA 成績分析ダッシュボード');
     check('起動画面とローカル資産の読込', 'file://・ネットワークオフライン');
     const load = async value => {
       const chooser = page.waitForEvent('filechooser');
@@ -480,7 +480,7 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       await demoPage.locator('.help-link').click();
       assert.ok((await demoPage.title()).includes('使い方'));
       await demoPage.locator('a[href$="Index.html"]').first().click();
-      assert.equal(await demoPage.title(), '成績分析ダッシュボード');
+      assert.equal(await demoPage.title(), 'TEEDA 成績分析ダッシュボード');
       check('初回サンプル導線・モバイル開始画面・使い方ガイド');
       await demoPage.close();
       if (transport === 'file') {

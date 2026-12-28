@@ -197,6 +197,15 @@ module.exports = async (parent, fixture) => {
     await page.locator('#downloadConfirmBtn').click();
     assert.equal((await box('.app-header')).height, headerHeight);
 
+    // 名前はどの幅でも出す。ボタンと1行に並ぶ狭めの画面だけ、説明を隠してファイル名を優先する（印刷には出す）
+    for (const [width, kind] of [[1366, true], [1100, false], [904, true]]) {
+      await page.setViewportSize({ width, height: 835 });
+      assert.deepEqual([await page.locator('.app-name').isVisible(), await page.locator('.app-kind').isVisible()], [true, kind], `${width}px`);
+    }
+    await page.setViewportSize({ width: 1100, height: 835 }); await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.app-kind').isVisible(), true);
+    await page.emulateMedia({ media: 'screen' });
+
     // 横へスクロールしても、氏名の見出しは氏名の列とそろう
     for (const [tab, wrap] of [['input', '#scoreTableWrap'], ['list', '#listTableWrap']]) {
       await page.setViewportSize({ width: 500, height: 835 });
