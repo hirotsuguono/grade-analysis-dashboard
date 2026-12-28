@@ -16,6 +16,9 @@ module.exports = async (parent, fixture) => {
   try {
     await page.goto(parent.url());
     assert.equal(await page.locator('#meetingMemoBtn').isVisible(), false, 'データを開くまでメモは出さない');
+    // 最初の画面：3つの入口がスクロールなしで見え、見出しの左端は入口の枠とそろう
+    for (const id of ['#newBtnEmpty', '#openBtnEmpty', '#demoBtn']) { const b = await box(id); assert.ok(b.y + b.height <= 680, `${id}: ${b.y + b.height}`); }
+    assert.equal((await box('#welcomeTitle')).x, (await box('.start-grid')).x);
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-layout.json', null), fixture);
     for (const width of [1280, 1366, 1920]) {
       await page.setViewportSize({ width, height: 680 });
