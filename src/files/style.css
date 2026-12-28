@@ -645,6 +645,12 @@ textarea:focus {
   font-weight: 700;
 }
 
+/* 入力中も赤い枠を保ち、範囲外だと分かるようにする */
+.score-table input.cell-input.is-over:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.25);
+}
+
 .score-table td.cell-total {
   font-weight: 800;
   color: var(--primary-dark);
@@ -725,6 +731,16 @@ textarea:focus {
   font-size: 13px;
   color: var(--text-sub);
   margin-bottom: 10px;
+}
+
+/* 範囲外の入力がある間だけ、理由を表の上に出す */
+.input-status.input-invalid {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.input-invalid:empty {
+  display: none;
 }
 
 .input-status .status-blank {

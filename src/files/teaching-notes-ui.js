@@ -42,8 +42,9 @@
     const classes = [...new Set([...classList(),...(t.className ? [t.className] : [])])].sort();
     options('teachingSubject',[['','全教科共通'],...subjects.map(s => [s,s])],t.subject);
     options('teachingClass',[['','全クラス共通'],...classes.map(c => [c,c])],t.className);
-    const tests = data.tests.filter(test => t.subject === null || test.subject === t.subject);
-    const entries = tests.map(test => [test.id,`${test.name}（${test.subject}）`]);
+    // 同じ名前のテストが学年ごとにあるため、ほかのタブと同じく「1年・」を付けて学年・実施日の順に並べる。
+    const tests = sortTestsByTerm(data.tests.filter(test => t.subject === null || test.subject === t.subject));
+    const entries = tests.map(test => [test.id,`${termKeyOf(test)}（${test.subject}）`]);
     if (t.testId && !tests.some(test => test.id === t.testId)) entries.push([t.testId,`${t.testName}（記録時のテスト）`]);
     options('teachingTest',[['','関連付けなし'],...entries],t.testId);
     for (const id of ['teachingSubject','teachingClass','teachingTest']) byId(id).disabled = note?.status === 'recorded';

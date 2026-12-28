@@ -251,6 +251,7 @@
 
       <div class="card">
         <div class="input-status" id="inputStatus"></div>
+        <p class="input-status input-invalid" id="inputInvalid" role="status"></p>
         <div class="table-wrap" id="scoreTableWrap"></div>
       </div>
     </section>
@@ -447,6 +448,7 @@
         </div>
         <p class="card-note">読書量・学習時間・アンケート結果（5段階）など、相関を調べたいデータをここに入力します。Excelからの縦1列貼り付けにも対応</p>
         <p class="card-note kind-note">指標名の後ろの［5段階］［数値］は<strong>種類</strong>です。テンプレート取込では、値がすべて1〜5の整数なら「5段階」、それ以外は「数値」と<strong>自動で判定</strong>されます（5段階はカイ二乗検定・クロス集計が使えます）。未回答は 0 ではなく空欄にしてください。</p>
+        <p class="input-status input-invalid" id="metricInvalid" role="status"></p>
         <div class="table-wrap" id="metricTableWrap"></div>
       </div>
     </section>
@@ -608,6 +610,7 @@
             <label>Excelへ入れる項目<select id="surveyTemplateScope" autocomplete="off" translate="no"><option value="all">この調査回のすべての項目</option><option value="selected">質問・教科を1つ選ぶ</option></select></label>
           </div>
           <label id="surveyTemplateReferenceLabel" hidden>再発行する質問・教科<select id="surveyTemplateReference" autocomplete="off" translate="no"></select></label>
+          <p id="surveyTemplateClearNote" class="survey-notice" hidden>Excelは<strong>空欄</strong>で作成されます。一部だけ記入して取り込むと、空欄の質問は、今ある結果が消えて未入力に戻ります。一部だけ直すときは「質問・教科を1つ選ぶ」を選んでください。</p>
           <div class="survey-action-row"><button type="button" class="btn btn-primary" id="surveyTemplateBtn" disabled>自校用Excelを再発行</button></div>
           <p id="surveyTemplateNote" class="survey-small"></p>
         </details>
@@ -662,6 +665,7 @@
           <input type="file" id="surveySchoolInput" accept=".xlsx" hidden autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no">
           <div id="surveySchoolPreview" class="survey-preview" hidden></div>
           <label id="surveyModeSwitchLabel" class="survey-confirm" hidden><input type="checkbox" id="surveyModeSwitch" autocomplete="off" autocorrect="off" spellcheck="false" translate="no">表示した統計の採用元を切り替えることを確認しました</label>
+          <label id="surveyClearConfirmLabel" class="survey-confirm" hidden><input type="checkbox" id="surveyClearConfirm" autocomplete="off" autocorrect="off" spellcheck="false" translate="no">入力済みの値が消えることを確認しました</label>
           <button type="button" class="btn btn-primary" id="surveySchoolApplyBtn" hidden disabled>自校の結果を反映して比較</button>
         </details>
         <button type="button" class="btn btn-ghost btn-sm" id="surveyNationalPreviewBtn" aria-controls="surveyComparisonWorkspace" aria-expanded="false" hidden>選んだ質問の全国値を見る</button>
