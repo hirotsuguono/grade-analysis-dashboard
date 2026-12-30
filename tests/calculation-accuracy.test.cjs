@@ -107,3 +107,21 @@ test('ばらつきが計算誤差だけのデータから巨大な効果量を�
   assert.equal(h.run('pairedCohensDz([[10, 11], [13, 14], [17, 18], [20, 21], [7, 8]].map(([a, b]) => [a / 30 * 100, b / 30 * 100]))'), null);
   assert.equal(h.run('independentCohensD([0.1, 0.1, 0.1], [0.3, 0.3, 0.3])'), null);
 });
+
+test('概要の推移は選択中のテストと同じ種類だけをつなぎ、種類を選び直せる', () => {
+  const h = harness([[50, 80, 60, 20], [70, 90, 80, 40]], [100, 100, 100, 50]);
+  const points = () => { h.run('renderOverviewTrend()'); return h.read('options.ovTrendChart.series[0].data'); };
+  assert.deepEqual(points(), [60, 85, 70, 60]);
+  assert.equal(h.element('ovTrendKindField').hidden, true, '1種類だけなら選ぶ欄を出さない');
+
+  h.run("data.tests[1].kind = data.tests[3].kind = 'proficiency'; data.tests[0].kind = 'midterm'");
+  assert.deepEqual(points(), [85, 60], '選択中の実力テストと同じ種類だけ');
+  assert.equal(h.element('ovTrendKindField').hidden, false);
+  assert.equal(h.element('ovTrendKind').value, 'proficiency');
+  h.run("ui.ovTrendKind = 'regular'");
+  assert.deepEqual(points(), [60, 70], '旧形式の中間は定期テストとして扱う');
+  h.run("ui.ovTrendKind = 'all'");
+  assert.deepEqual(points(), [60, 85, 70, 60]);
+  h.run("ui.ovTrendKind = 'unit'");
+  assert.deepEqual(points(), [85, 60], 'その教科にない種類は選択中のテストに合わせる');
+});

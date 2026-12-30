@@ -74,6 +74,18 @@ module.exports = async (parent, fixture) => {
       assert.equal(await page.locator('.rti-cards, .app-content .table-wrap').evaluateAll(all => all.every(el => !el.clientHeight || el.scrollHeight <= el.clientHeight + 2)), true, `${tab} の一覧を途中で切らない`);
       await endPrint();
     }
+    // 概要の数値は、A4の幅でもカードの中に収まる（最高点が3桁でも、最低点が隣に隠れない）
+    await page.locator('[data-tab="overview"]').click();
+    await page.evaluate(() => { const list = data.scores.filter(r => r.testId === ui.ovTest && !r.absent); list[0].total = 120; list[1].total = 14; rebuildIndex(); renderAll(); });
+    const screenSize = page.viewportSize();
+    await page.setViewportSize({ width: 688, height: 900 }); // A4縦の余白を除いた幅
+    await startPrint();
+    const kpis = await page.locator('#kpiGrid .kpi').evaluateAll(all => all.map(el => { const range = document.createRange(); range.selectNodeContents(el);
+      return { text: el.querySelector('.kpi-value').textContent, spare: el.getBoundingClientRect().right - range.getBoundingClientRect().right }; }));
+    assert.ok(kpis.some(k => k.text === '120/14'));
+    assert.ok(kpis.every(k => k.spare >= 0), `概要の数値がカードからはみ出さない（${JSON.stringify(kpis)}）`);
+    await endPrint();
+    await page.setViewportSize(screenSize);
     // 紙に入りきらない表では、右側が出ていないことを知らせる
     await page.locator('[data-tab="list"]').click();
     await startPrint();

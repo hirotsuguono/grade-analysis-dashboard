@@ -1016,6 +1016,7 @@ dialog::backdrop {
 .question-builder-row input[type="text"], .question-builder-row input[type="number"], .question-builder-row select { width:100%; min-width:0; }
 .classification-axis { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size: var(--fs-sm); }
 .classification-axis select { min-width:0; max-width:100%; }
+#ovTrendKindField { margin-bottom: 8px; }
 .classification-table { width:100%; font-size: var(--fs-sm); }
 .classification-table caption { text-align:left; padding:6px 0; font-weight:600; }
 .classification-table th, .classification-table td { padding:8px; text-align:left; }
@@ -3244,7 +3245,7 @@ body.meeting-memo-open .app-content { padding-bottom: calc(var(--meeting-memo-of
 .print-only { display: none; }
 /* 開いている画面をブラウザの印刷機能で印刷するとき。操作の部品を除き、選んでいる条件と結果だけを出す */
 /* 紙では、1ページに入る量を優先して画面より小さくする。表の縮小率を測る前に効くよう、印刷の準備中に付く印で切り替える */
-:root.is-paper { --fs-sm: 13px; --fs-base: 14px; --fs-md: 16px; --fs-lg: 20px; }
+:root.is-paper { --fs-sm: 13px; --fs-base: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 22px; }
 @media print {
   .skip-link, [_echarts_instance_], .header-right, .admin-banner, .app-side, .app-footer, .prepare-panel, .trend-side, .btn, .btn-group, .view-switch,
   .app-notice, .app-content [type="search"], .app-content [type="file"], .toolbar .check-inline, .group-scroll-hint,
@@ -3268,13 +3269,16 @@ body.meeting-memo-open .app-content { padding-bottom: calc(var(--meeting-memo-of
   .print-only { display: block; }
   .print-chart { max-width: 100%; }
   .print-note { margin-bottom: 8px; font-size: var(--fs-sm); font-weight: 700; }
-  .print-chart, .kpi-grid, .rti-card, tr { break-inside: avoid; }
-  .kpi, .kpi.is-pair { flex-basis: 100px; padding: 8px 10px; }
+  .print-chart, .kpi-grid, .overview-charts .card, .rti-card, tr { break-inside: avoid; }
+  .kpi, .kpi.is-pair, .kpi.is-wide { flex: 1 1 auto; padding: 8px 10px; } /* 幅は中身に合わせる。固定すると「100 / 14」の右端が隣に隠れる */
+  .kpi .kpi-value { white-space: nowrap; }
+  .kpi.is-wide .kpi-value { white-space: normal; } /* クラス名は長いことがある */
   .rti-board { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
   .rti-col { box-shadow: none; overflow: visible; }
   .rti-cards, .survey-choice-list, .meeting-memo-list { max-height: none; overflow: visible; }
   .app-content textarea { field-sizing: content; }
   h2, h3 { break-after: avoid; }
+  #ovTrendKindField { display: none; } /* 種類は見出しにも出る */
   .app-content .table-wrap { --print-zoom: 1; max-height: none; overflow: clip; } /* 倍率は表の幅に合わせて印刷時に入れる */
   .app-content .table-wrap table { zoom: var(--print-zoom); }
   .app-content .table-wrap[data-scroll] { display: block; }

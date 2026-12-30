@@ -33,7 +33,7 @@ const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hira
 // 画面の選択状態
 const ui = {
   tab: 'overview',
-  ovClass: 'all', ovTest: '', ovSubject: 'all',
+  ovClass: 'all', ovTest: '', ovSubject: 'all', ovTrendKind: '',
   inClass: 'all', inTest: '', inSubject: 'all',
   anClass: 'all', anTest: '', anSubject: 'all', anAxis: 'domain',
   trendClass: 'all', trendSearch: '', trendSubject: '', trendKind: 'all',
@@ -929,7 +929,7 @@ function applyJsonText(text, name, handle) {
     ui.listClass = 'all'; ui.listMode = 'total'; ui.listSort = null; ui.listPivot = 60;
     ui.listGrade = 'all'; ui.listTerm = 'all';
     ui.rtiSubject = 'all'; ui.rtiClass = 'all'; ui.rtiBasis = 'latest'; ui.rtiSelectedIv = null; ui.corrStudent = '';
-    ui.trendKind = ui.rtiKind = 'all';
+    ui.trendKind = ui.rtiKind = 'all'; ui.ovTrendKind = '';
     isAdmin = false; // ファイルを開くたびに教員モードへ戻す
     ui.trendSubject = data.tests.length ? data.tests[0].subject : '';
     const lastTest = data.tests.length ? data.tests[data.tests.length - 1].id : '';
@@ -1594,7 +1594,18 @@ function renderOverviewTrend() {
   // 満点の違うテストを並べても比べられるよう、点数ではなく得点率にする。
   const test = testById(ui.ovTest);
   const subject = test ? test.subject : (subjectList()[0] || '');
-  const subjectTests = sortTestsByTerm(data.tests.filter((t) => t.subject === subject));
+  // 種類の違うテストは範囲も難しさも違うので、はじめは選択中のテストと同じ種類だけをつなぐ（ovTrendKind が空のとき）。
+  const scope = studentsOf(ui.ovClass);
+  const allTests = sortTestsByTerm(data.tests.filter((t) => t.subject === subject));
+  const kinds = Object.keys(TEST_KINDS).filter((key) => allTests.some((t) => kindOf(t) === key &&
+    (t === test || scope.some((s) => getAttendedScore(s.id, t.id)?.total != null))));
+  const kind = ui.ovTrendKind === 'all' || kinds.includes(ui.ovTrendKind) ? ui.ovTrendKind : test ? kindOf(test) : 'all';
+  const subjectTests = allTests.filter((t) => testKindMatches(t, kind));
+  const kindSelect = $('ovTrendKind');
+  kindSelect.innerHTML = kinds.map((key) => `<option value="${key}">${TEST_KINDS[key]}</option>`).join('') + '<option value="all">全種類</option>';
+  kindSelect.value = kind;
+  $('ovTrendKindField').hidden = kinds.length < 2; // 1種類しかなければ選ぶものがない
+  const kindText = kinds.length < 2 ? '' : `${kind === 'all' ? '全種類' : TEST_KINDS[kind]}・`;
 
   const classes = classList();
   const series = [];
@@ -1630,7 +1641,7 @@ function renderOverviewTrend() {
   }
 
   const card = $('ovTrendChart').closest('.card');
-  if (card) card.querySelector('h3').innerHTML = `${esc(subject)}の平均得点率の推移 <span class="chart-unit">${ui.ovClass === 'all' ? 'クラス別' : esc(ui.ovClass)}・満点を100%とした割合</span>`;
+  if (card) card.querySelector('h3').innerHTML = `${esc(subject)}の平均得点率の推移 <span class="chart-unit">${kindText}${ui.ovClass === 'all' ? 'クラス別' : esc(ui.ovClass)}・満点を100%とした割合</span>`;
 
   // どの系列にも値がない回は表示しない（クラス絞り込み時、他学年の回を省く）
   let ovLabels = subjectTests.map(termKeyOf);
@@ -4960,8 +4971,9 @@ function init() {
     renderCurrentTab();
     $(ui.tab === 'metrics' && ui.metView === 'input' ? 'metInputClass' : CLASS_FILTERS[ui.tab]).focus(); // 押したボタンは消えるため
   };
-  $('ovSubject').onchange = (e) => { ui.ovSubject = e.target.value; fillScopedTestSelect('ovTest', 'ovSubject', 'ovTest'); renderOverview(); resizeCharts(); };
-  $('ovTest').onchange = (e) => { ui.ovTest = e.target.value; renderOverview(); resizeCharts(); };
+  $('ovSubject').onchange = (e) => { ui.ovSubject = e.target.value; ui.ovTrendKind = ''; fillScopedTestSelect('ovTest', 'ovSubject', 'ovTest'); renderOverview(); resizeCharts(); };
+  $('ovTest').onchange = (e) => { ui.ovTest = e.target.value; ui.ovTrendKind = ''; renderOverview(); resizeCharts(); };
+  $('ovTrendKind').onchange = (e) => { ui.ovTrendKind = e.target.value; renderOverviewTrend(); };
   $('inTest').onchange = (e) => { ui.inTest = e.target.value; renderInput(); };
   $('inSubject').onchange = (e) => { ui.inSubject = e.target.value; fillScopedTestSelect('inTest', 'inSubject', 'inTest'); renderInput(); };
   $('anClassificationAxis').onchange = e => { ui.anAxis = e.target.value; renderAnalysis(); resizeCharts(); };
