@@ -17,15 +17,15 @@ const FILE_TYPES = [{ description: 'JSONファイル', accept: { 'application/js
 // 系列色。色だけに頼らず、パターンと数値のデータ表を併用する。
 // 系列（クラス・生徒・分野）の色。この順のとき、隣どうしが色覚の違いがあっても見分けられる。順番を変えない。
 // Tierの色とは別にして、「赤い線＝Tier 3」のような読み違いを防ぐ。
-const PALETTE = ['#2458a6', '#d9661f', '#0a93a5', '#7653a3', '#8a7a00', '#c2417c', '#4f8a1f', '#5a78d6'];
-const SERIES_SYMBOLS = ['circle', 'triangle', 'diamond', 'rect']; // 9本目からは同じ色を使うので、点の形で分ける
-const TIER_COLORS = { 1: '#0f8a6d', 2: '#c98500', 3: '#b3261e' }; // style.css の --tier-1〜3 とそろえる
-const AVG_COLOR = '#6b7888';   // 平均・傾向線などの目安の線
-const BEFORE_COLOR = '#8595ab'; // 比較元・比較先（今回・自校は PALETTE[0]）
-const MUTED_BAR = '#8fa9d2';   // 1本だけを目立たせるときの、ほかの棒
-const CHART_INK = '#1b2638';
-const CHART_TEXT = '#4b5b70';
-const CHART_AXIS = '#e6eaf1';
+const PALETTE = ['#fb5b01', '#0055ad', '#00a3bf', '#8a4fb0', '#a07800', '#4979f5', '#bb4478', '#5f8c2a'];
+const SERIES_SYMBOLS = ['circle', 'triangle', 'diamond', 'rect']; // 色だけに頼らず、点の形も変える
+const TIER_COLORS = { 1: '#197a4b', 2: '#b98c00', 3: '#ce0000' }; // style.css の --tier-1〜3 とそろえる
+const AVG_COLOR = '#666666';   // 平均・傾向線などの目安の線
+const BEFORE_COLOR = '#8a8a8f'; // 比較元・比較先（今回・自校は PALETTE[0]）
+const MUTED_BAR = '#ffc199';   // 1本だけを目立たせるときの、ほかの棒
+const CHART_INK = '#1a1a1a';
+const CHART_TEXT = '#626264';
+const CHART_AXIS = '#e6e6ea';
 // 全チャート共通のテキスト/フォント設定
 const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', sans-serif", color: CHART_TEXT };
 
@@ -466,7 +466,7 @@ if (typeof echarts !== 'undefined') {
     color: PALETTE,
     textStyle: CHART_TEXT_STYLE,
     title: { textStyle: { color: CHART_INK } },
-    legend: { textStyle: { color: CHART_TEXT } },
+    legend: { textStyle: { color: CHART_TEXT }, pageIconColor: PALETTE[0], pageIconInactiveColor: '#b4b4bb', pageTextStyle: { color: CHART_TEXT } },
     categoryAxis: {
       axisLine: { lineStyle: { color: CHART_AXIS } },
       axisTick: { show: false },
@@ -481,11 +481,11 @@ if (typeof echarts !== 'undefined') {
       nameTextStyle: { color: CHART_TEXT },
     },
     tooltip: {
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: CHART_AXIS,
+      backgroundColor: '#fff',
+      borderColor: '#767676',
       borderWidth: 1,
       textStyle: { ...CHART_TEXT_STYLE, color: CHART_INK },
-      extraCssText: 'box-shadow:0 6px 20px rgba(20,28,56,0.12);border-radius:10px;',
+      extraCssText: 'box-shadow:none;border-radius:4px;',
     },
   });
 }
@@ -582,15 +582,18 @@ function fitCategoryLabels(option, width) {
   const names = axis.data.map((d) => String(d?.value ?? d));
   const band = (width - grid.left - grid.right) / names.length;
   const every = Math.max(1, Math.ceil(38 / band)); // せまいときは、何回かおきに出す
+  // 1行で出すのは「帯の幅に収まる」ときだけ。端のラベルは左右にはみ出して切れやすいので、少し余裕をみて
+  // 収まらなければ折り返す（折り返し時は末尾「テスト」を省いて「1年・第1回 実力」のように読みやすくする）。
   const room = band * every - 4;
-  const whole = names.every((name) => chartTextWidth(name) <= room);
+  const whole = names.every((name) => chartTextWidth(name) <= room - 12);
   const label = (name) => (whole ? name : wrapAxisLabel(String(name), room));
   axis.axisLabel = { ...axis.axisLabel, rotate: 0, interval: every - 1, fontSize: 12, lineHeight: 16, formatter: label };
   grid.bottom = 14 + 16 * Math.max(...names.map((name) => label(name).split('\n').length));
 }
 
 const seriesLook = (i) => ({
-  symbol: SERIES_SYMBOLS[Math.floor(i / PALETTE.length) % SERIES_SYMBOLS.length], symbolSize: 8, showAllSymbol: true,
+  // 9本目からは同じ色に戻るので、形を1つずらして色と形の組み合わせを変える
+  symbol: SERIES_SYMBOLS[(i + Math.floor(i / PALETTE.length)) % SERIES_SYMBOLS.length], symbolSize: 9, showAllSymbol: true,
   itemStyle: { color: PALETTE[i % PALETTE.length] },
 });
 
@@ -1360,8 +1363,8 @@ function renderGroupComparisonChart(groups) {
     tooltip:{trigger:'axis',valueFormatter:value => value == null ? 'データなし' : comparisonNumber(value) + '%'},
     xAxis:{type:'category',data:['全体','Tier 1','Tier 2','Tier 3']},
     yAxis:rateAxis('平均得点率（%）'),
-    series:[{name:'比較元',type:'bar',data:groups.map(row=>row.beforeMean),itemStyle:{color:BEFORE_COLOR,borderRadius:[4,4,0,0]},barMaxWidth:32,barGap:'8%'},
-      {name:'今回',type:'bar',data:groups.map(row=>row.afterMean),itemStyle:{color:PALETTE[0],borderRadius:[4,4,0,0]},barMaxWidth:32}]
+    series:[{name:'比較元',type:'bar',data:groups.map(row=>row.beforeMean),itemStyle:{color:BEFORE_COLOR},barMaxWidth:32,barGap:'8%'},
+      {name:'今回',type:'bar',data:groups.map(row=>row.afterMean),itemStyle:{color:PALETTE[0]},barMaxWidth:32}]
   },true);
 }
 
@@ -1378,7 +1381,7 @@ function renderOverview() {
   comparisonEl.hidden = true;
   comparisonEl.innerHTML = '';
   $('ovSummaryContext').textContent = test
-    ? `表示中：${test.subject} ／ ${ui.ovClass === 'all' ? '全クラス' : ui.ovClass} ／ ${termKeyOf(test)}${test.date ? ' ／ ' + test.date : ''}` : '';
+    ? `表示中：${test.subject} ／ ${ui.ovClass === 'all' ? '全クラス' : ui.ovClass} ／ ${termKeyOf(test)} ／ ${test.date ? '実施日 ' + test.date : '実施日未設定'} ／ ${test.maxScore}点満点` : '';
 
   if (!test) {
     kpiEl.innerHTML = '<div class="kpi"><div class="kpi-label">テストがまだ登録されていません</div></div>';
@@ -1440,17 +1443,26 @@ function renderOverview() {
     }
   }
 
+  // 平均点は、それだけでは良し悪しが分からないので、比べる相手を添える：1クラスのときは全クラスの平均、
+  // 全クラスのときは（満点が100点でなければ）得点率。
+  let meanNote = '';
+  if (totals.length) {
+    if (ui.ovClass !== 'all') {
+      const everyone = activeStudents().map((s) => getAttendedScore(s.id, test.id)).filter((r) => r && r.total != null).map((r) => r.total);
+      if (everyone.length) meanNote = `全クラスの平均 ${round1(mean(everyone))}点`;
+    } else if (test.maxScore !== 100) meanNote = `得点率 ${round1(mean(totals) / test.maxScore * 100)}%`;
+  }
+
   const kpis = [
-    { label: '平均点', value: totals.length ? round1(mean(totals)) : '—', unit: `/ ${test.maxScore}`, look: ' is-main' },
+    { label: '平均点', value: totals.length ? round1(mean(totals)) : '—', unit: `/ ${test.maxScore}`, extra: meanNote && `<div class="kpi-note">${esc(meanNote)}</div>` },
     { label: '中央値', value: totals.length ? round1(median(totals)) : '—', unit: `/ ${test.maxScore}` },
-    { label: '最高点', value: totals.length ? Math.max(...totals) : '—', unit: '' },
-    { label: '最低点', value: totals.length ? Math.min(...totals) : '—', unit: '' },
+    { label: '最高点 / 最低点', value: totals.length ? Math.max(...totals) : '—', pair: totals.length ? Math.min(...totals) : '—', look: ' is-pair' },
     { label: '受験者数', value: totals.length, unit: `名 / ${students.length}名` },
   ];
   if (classGapKpi) kpis.push(classGapKpi);
   kpiEl.innerHTML = kpis.map((k) =>
     `<div class="kpi${k.look || ''}"><div class="kpi-label">${esc(k.label)}</div>
-     <div class="kpi-value">${esc(k.value)}<small>${esc(k.unit)}</small></div>${k.extra || ''}</div>`).join('');
+     <div class="kpi-value">${esc(k.value)}${k.pair != null ? `<span class="kpi-sep">/</span>${esc(k.pair)}` : `<small>${esc(k.unit)}</small>`}</div>${k.extra || ''}</div>`).join('');
 
   renderHistogram(test, totals);
   if (isDetailedMode()) renderDomainBar('ovDomainChart', test, students);
@@ -1481,12 +1493,12 @@ function renderHistogram(test, totals) {
     grid: { ...BASE_GRID },
     tooltip: { trigger: 'axis', valueFormatter: (v) => v + '名' },
     xAxis: { type: 'category', data: bins.map((b) => `${b.lo}–${b.hi}`) },
-    yAxis: { type: 'value', ...axisName('人数'), minInterval: 1 },
+    yAxis: { type: 'value', min: 0, ...axisName('人数（名）'), minInterval: 1, splitNumber: 4 },
     series: [{
       type: 'bar',
       data: bins.map((b) => b.count),
-      itemStyle: { color: PALETTE[0], borderRadius: [4, 4, 0, 0] },
-      barCategoryGap: '8%',
+      itemStyle: { color: PALETTE[0] },
+      barCategoryGap: '6%', // 点数は続いているので、棒のすき間は最小限にする
       markLine: avgMark,
     }],
   }, true);
@@ -1496,7 +1508,7 @@ function renderHistogram(test, totals) {
 function rateBars(rates, lowest) {
   const isLowest = (r) => lowest != null && r === lowest;
   return {
-    data: rates.map((r) => ({ value: r, itemStyle: { color: lowest == null || isLowest(r) ? PALETTE[0] : MUTED_BAR, borderRadius: [4, 4, 0, 0] } })),
+    data: rates.map((r) => ({ value: r, itemStyle: { color: lowest == null || isLowest(r) ? PALETTE[0] : MUTED_BAR } })),
     barWidth: '55%',
     barMaxWidth: 48,
     label: { show: true, position: 'top', fontSize: 12, lineHeight: 15, color: CHART_INK, formatter: ({ value }) => (value == null ? '' : `${isLowest(value) ? '最も低い\n' : ''}${value}%`) },
@@ -1570,7 +1582,7 @@ function renderOverviewTrend() {
   }
 
   const card = $('ovTrendChart').closest('.card');
-  if (card) card.querySelector('h3').textContent = `テスト別 平均得点率の推移（${subject}）`;
+  if (card) card.querySelector('h3').innerHTML = `${esc(subject)}の平均得点率の推移 <span class="chart-unit">${ui.ovClass === 'all' ? 'クラス別' : esc(ui.ovClass)}・満点を100%とした割合</span>`;
 
   // どの系列にも値がない回は表示しない（クラス絞り込み時、他学年の回を省く）
   let ovLabels = subjectTests.map(termKeyOf);
@@ -2222,7 +2234,7 @@ function renderStudentList() {
     <li data-sid="${esc(s.id)}" class="${ui.trendSelected.has(s.id) ? 'is-checked' : ''}">
       <input type="checkbox" ${ui.trendSelected.has(s.id) ? 'checked' : ''} tabindex="-1">
       <span class="sl-num">${esc(s.number != null && s.number !== '' ? s.number : '')}</span>
-      <span>${esc(s.name)}</span>
+      <span class="sl-name" title="${esc(s.name)}">${esc(s.name)}</span>
       <span class="sl-class">${esc(s.className || '')}${isActiveStudent(s) ? '' : '・卒業'}</span>
     </li>`).join('');
 }
@@ -2474,7 +2486,7 @@ function renderAnalysis() {
       const weakQ = validQ.reduce((a, b) => (a.rate <= b.rate ? a : b));
       msg += `${msg ? '、' : ''}最も正答率が低い問題は <strong>${esc(weakQ.label)}</strong>（${weakQ.rate}%）`;
     }
-    msg = '📌 ' + msg + ' です。';
+    msg += ' です。';
 
     // 前回テスト比：分野ごとの伸びを効果量で（同じ分野キーを持つ直前テストと比較）
     const prev = comparisonTarget(test);
@@ -2576,7 +2588,7 @@ function renderQuestionBox(test, students) {
     series: [{
       type: 'boxplot',
       data: boxData,
-      itemStyle: { color: '#d5e3fa', borderColor: PALETTE[0], borderWidth: 1.5 },
+      itemStyle: { color: '#ffeee2', borderColor: PALETTE[0], borderWidth: 1.5 },
       boxWidth: [12, 40],
     }],
   }, true);
@@ -2969,7 +2981,7 @@ function renderCorrelation() {
       markLine: {
         silent: true,
         symbol: 'none',
-        lineStyle: { type: 'dotted', color: '#a5b1c1', width: 1 },
+        lineStyle: { type: 'dotted', color: '#8a8a8f', width: 1 },
         label: { formatter: '平均', color: CHART_TEXT, fontSize: 12 },
         data: [{ xAxis: round1(mx) }, { yAxis: round1(my), label: { position: 'insideEndTop' } }],
       },
@@ -3283,17 +3295,17 @@ function listCell(col, s) {
   return {};
 }
 
-// 得点率→ヒートマップ色。基準点を境に 赤（低い）↔ ほぼ白 ↔ ティール（高い）のダイバージング配色。
+// 得点率→ヒートマップ色。基準点を境に オレンジ（低い）↔ ほぼ白 ↔ 青（高い）。Tierの色と混ざらず、色覚の違いがあっても見分けやすい組み合わせ。
 // 赤緑の組み合わせを避け、色覚多様性でも読み分けられる（セルには数値も併記される）
 function heatColor(rate, pivot) {
   const r = Math.max(0, Math.min(100, rate));
   const p = Math.max(1, Math.min(99, pivot == null ? 60 : pivot)); // 0/100は割り算回避
   if (r < p) {
     const t = (p - r) / p; // 基準点からの離れ具合 0..1
-    return `hsl(354, 62%, ${Math.round(97 - t * 15)}%)`;  // 赤系：離れるほど濃く
+    return `hsl(24, 100%, ${Math.round(97 - t * 15)}%)`;  // オレンジ：離れるほど濃く
   }
   const t = (r - p) / (100 - p);
-  return `hsl(174, 45%, ${Math.round(97 - t * 15)}%)`;    // ティール系：離れるほど濃く
+  return `hsl(208, 80%, ${Math.round(97 - t * 13)}%)`;    // 青：離れるほど濃く
 }
 
 function listSortedStudents() {
@@ -3863,7 +3875,7 @@ function renderRtiProgress() {
 
   const progressSeries = [
     {
-      name: s.name, type: 'line', ...seriesLook(0), connectNulls: true,
+      name: s.name, type: 'line', ...seriesLook(1), connectNulls: true, // 1番目の色は、同じグラフに引くTier 3の線と近い
       data: rates, lineStyle: { width: 3 },
       markLine: { silent: true, symbol: 'none', data: markLines },
     },

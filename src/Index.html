@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TEEDA 成績分析ダッシュボード</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232458a6'/%3E%3Cpath d='M8 24V16h4v8zm6 0V11h4v13zm6 0V6h4v18z' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ac3e00'/%3E%3Cg fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='4.6'/%3E%3Cpath d='M16 5v3M16 24v3M8.2 8.2l2.1 2.1M21.7 21.7l2.1 2.1M5 16h3M24 16h3M8.2 23.8l2.1-2.1M21.7 10.3l2.1-2.1'/%3E%3C/g%3E%3C/svg%3E">
   <meta name="description" content="TEEDA（ティーダ）は、成績の入力・可視化・支援記録をブラウザ内で行う、登録不要の成績分析ダッシュボードです。">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://api.github.com/repos/hirotsuguono/grade-analysis-dashboard/releases/latest; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <!-- 起動できないときの案内を3秒待ってから出す。files が読めなくても働くよう、ここに直接書く。 -->
@@ -21,7 +21,7 @@
 <body>
   <!-- 外部ファイルを読み込めない場合も、この案内はHTMLだけで表示します。普段は起動が先に終わり、見えないまま消えます。
        !important は「動きを減らす」設定のとき style.css に待ち時間を消されないため。 -->
-  <section id="startupHelp" aria-labelledby="startupHelpTitle" style="margin: 1rem; padding: 1rem; border: 2px solid #985900; border-radius: .5rem; background: #fffbeb; color: #1a1a2e; font-family: sans-serif; line-height: 1.7; animation: startup-help-wait 1ms 3s backwards !important;">
+  <section id="startupHelp" aria-labelledby="startupHelpTitle" style="margin: 1rem; padding: 1rem 1.25rem; border: 1px solid #e7c580; border-radius: 16px; background: #fef4df; color: #23211e; font-family: sans-serif; line-height: 1.7; animation: startup-help-wait 1ms 3s backwards !important;">
     <h2 id="startupHelpTitle">画面が動かないときは</h2>
     <p><strong>Windowsでは、ZIPを開いただけでは展開されていません。</strong>ダウンロードしたZIPを右クリックして「すべて展開」を選び、展開先を選んで「展開」を押してください。MacはZIPをダブルクリックして展開します。</p>
     <p><strong>Index.html だけでは動きません。</strong>ZIPをもう一度すべて展開し、files フォルダと同じ場所にある Index.html を開いてください。</p>
@@ -35,7 +35,8 @@
   <header class="app-header">
     <div class="header-left">
       <h1>
-        <span class="app-symbol" aria-hidden="true">▥</span> <span class="app-name">TEEDA</span> <span class="app-kind">成績分析ダッシュボード</span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span>
+        <span class="brand-text"><span class="app-name">TEEDA</span> <span class="app-kind">成績分析ダッシュボード</span></span>
       </h1>
       <span class="dataset-name" id="datasetName"></span>
     </div>
@@ -67,39 +68,49 @@
   <!-- 起動時：ファイル未読み込み -->
   <div id="workspaceStart" tabindex="-1"></div>
   <section class="empty-state" id="emptyState" aria-labelledby="welcomeTitle">
-    <div class="welcome-copy start-intro">
-      <p class="start-name"><strong>TEEDA</strong> <span>ティーダ</span> <b>成績分析ダッシュボード</b></p>
+    <div class="start-intro">
+      <p class="eyebrow">TEEDA 成績分析ダッシュボード</p>
       <h2 id="welcomeTitle">テストの結果を、<wbr>次の授業へ。</h2>
       <p>成績データは外部に送信しません。保存したファイルから、いつでも続きを始められます。</p>
     </div>
     <div class="start-grid">
-      <div class="start-card start-card-first">
-        <p class="eyebrow">はじめの準備</p>
-        <h3>初めて使う</h3>
-        <p>学年・クラス・出席番号・氏名を、名簿用Excelに貼り付けて登録します。</p>
-        <button class="btn btn-primary btn-lg" id="newBtnEmpty">初めて使う <span aria-hidden="true">→</span></button>
-        <p class="start-note">① 生徒登録 → ② データ追加 → ③ 分析</p>
-      </div>
-      <div class="start-card">
+      <div class="start-card start-card-primary">
         <p class="eyebrow">続きから使う</p>
         <h3>保存したデータを開く</h3>
         <p>前回「保存」でダウンロードしたJSONを選びます。名簿・点数・記録が戻ります。</p>
-        <button class="btn btn-ghost btn-lg" id="openBtnEmpty">保存したJSONを開く</button>
+        <button class="btn btn-primary btn-lg" id="openBtnEmpty">保存したJSONを開く</button>
         <p class="start-note">保存済みの最新版を選んでください。</p>
       </div>
-      <div class="start-card">
-        <p class="eyebrow">操作を体験する</p>
-        <h3>サンプルで試す</h3>
-        <p>現2年生60名、英語10回の架空データで、入力や分析を体験できます。「全国学力調査」タブでは、架空の学校の調査CSVも試せます。</p>
-        <button class="btn btn-ghost btn-lg" id="demoBtn">サンプルで試す</button>
-        <p class="start-note">関係を見やすくした架空のデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
-        <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
-        <p class="load-status" id="loadStatus" role="status" aria-live="polite"></p>
+      <div class="start-card start-card-primary">
+        <p class="eyebrow">はじめの準備</p>
+        <h3>初めて使う</h3>
+        <p>学年・クラス・出席番号・氏名を、名簿用Excelに貼り付けて登録します。</p>
+        <button class="btn btn-ghost btn-lg" id="newBtnEmpty">初めて使う <span aria-hidden="true">→</span></button>
+        <p class="start-note">① 生徒登録 → ② データ追加 → ③ 分析</p>
       </div>
     </div>
-    <div class="survey-start-card">
-      <h3>全国学力・学習状況調査との比較</h3>
-      <button type="button" class="btn btn-ghost" id="surveyStartBtn">名簿なしで始める</button>
+    <div class="start-secondary">
+      <div class="start-mini">
+        <div class="start-mini-main">
+          <h3>サンプルで試す</h3>
+          <p>現2年生60名、英語10回の架空データで、入力や分析を体験できます。「全国学力調査」タブでは、架空の学校の調査CSVも試せます。</p>
+          <p class="start-note">関係を見やすくした架空のデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
+        </div>
+        <div class="start-mini-actions">
+          <button class="btn btn-ghost" id="demoBtn">サンプルで試す</button>
+          <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
+          <p class="load-status" id="loadStatus" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="start-mini">
+        <div class="start-mini-main">
+          <h3>全国学力・学習状況調査との比較</h3>
+          <p>名簿を使わずに、全国の結果と自校の結果を比べられます。</p>
+        </div>
+        <div class="start-mini-actions">
+          <button type="button" class="btn btn-ghost" id="surveyStartBtn">名簿なしで始める</button>
+        </div>
+      </div>
     </div>
     <p class="start-guide"><a href="files/manual.html#start">初めて使う方へ：使い方ガイド</a></p>
   </section>
@@ -132,21 +143,21 @@
       <nav class="tab-nav" role="tablist" aria-label="分析と入力">
         <div class="tab-group" role="presentation">
           <span class="tab-group-title" aria-hidden="true">クラスの成績</span>
-          <button class="tab-btn is-active" data-tab="overview">概要</button>
-          <button class="tab-btn" data-tab="input">成績入力</button>
+          <button class="tab-btn is-active" data-tab="overview"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></span>概要</button>
+          <button class="tab-btn" data-tab="input"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg></span>成績入力</button>
         </div>
         <div class="tab-group" role="presentation">
           <span class="tab-group-title" aria-hidden="true">分析と支援</span>
-          <button class="tab-btn" data-tab="trend">個人推移</button>
-          <button class="tab-btn" data-tab="metrics">相関分析</button>
-          <button class="tab-btn tab-btn-rti" data-tab="rti">支援（RTI）</button>
-          <button class="tab-btn" data-tab="analysis" data-detailed-only>分野・問題分析</button>
+          <button class="tab-btn" data-tab="trend"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l5-6 4 3 7-8"/><path d="M15 6h5v5"/></svg></span>個人推移</button>
+          <button class="tab-btn" data-tab="metrics"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="16" r="1.7"/><circle cx="11" cy="10" r="1.7"/><circle cx="16" cy="14" r="1.7"/><circle cx="18" cy="6" r="1.7"/></svg></span>相関分析</button>
+          <button class="tab-btn tab-btn-rti" data-tab="rti"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-9.4A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.6c0 5-7 9.4-7 9.4z"/></svg></span>支援（RTI）</button>
+          <button class="tab-btn" data-tab="analysis" data-detailed-only><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a8 8 0 1 0 8 8h-8z"/><path d="M15 4.5A8 8 0 0 1 19.5 9H15z"/></svg></span>分野・問題分析</button>
         </div>
         <div class="tab-group" role="presentation">
           <span class="tab-group-title" aria-hidden="true">一覧と記録</span>
-          <button class="tab-btn" data-tab="list">データ一覧</button>
-          <button class="tab-btn" data-tab="survey">全国学力調査</button>
-          <button class="tab-btn" data-tab="meeting">会議の記録</button>
+          <button class="tab-btn" data-tab="list"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.5h16M10 10v9"/></svg></span>データ一覧</button>
+          <button class="tab-btn" data-tab="survey"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></span>全国学力調査</button>
+          <button class="tab-btn" data-tab="meeting"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v11H11l-4 3.5V16H5z"/><path d="M9 9h6M9 12h4"/></svg></span>会議の記録</button>
         </div>
       </nav>
       <div class="class-filter-note" id="classFilterNote" hidden>
@@ -189,15 +200,15 @@
 
       <div class="card-grid overview-charts">
         <div class="card">
-          <h3>得点分布</h3>
+          <h3>得点分布 <span class="chart-unit">合計点ごとの人数</span></h3>
           <div class="chart" id="histChart"></div>
         </div>
         <div class="card">
-          <h3>テスト別 平均得点率の推移</h3>
+          <h3>平均得点率の推移 <span class="chart-unit">満点を100%とした割合</span></h3>
           <div class="chart" id="ovTrendChart"></div>
         </div>
         <div class="card" id="ovDomainCard" data-detailed-only>
-          <h3>分野別 平均得点率</h3>
+          <h3>分野別 平均得点率 <span class="chart-unit">満点を100%とした割合</span></h3>
           <div class="chart" id="ovDomainChart"></div>
         </div>
       </div>
@@ -344,7 +355,7 @@
             <section id="trendGroupReference" class="individual-group-reference" aria-labelledby="trendGroupReferenceTitle" hidden></section>
           </div>
           <div class="card">
-            <h3>得点率の推移（クラス平均と比較）</h3>
+            <h3>得点率の推移 <span class="chart-unit">破線＝クラス平均</span></h3>
             <div class="chart chart-tall" id="trendChart"></div>
           </div>
           <div class="card" id="trendDomainCard" hidden>
@@ -381,13 +392,13 @@
           <div id="anClassificationTable" class="table-wrap"></div>
         </div>
         <div class="card">
-          <h3>問題別 平均得点率</h3>
+          <h3>問題別 平均得点率 <span class="chart-unit">配点を100%とした割合</span></h3>
           <div class="chart" id="anQuestionChart"></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>得点率の分布（問題別）</h3>
+        <h3>問題別 得点率の分布 <span class="chart-unit">箱ひげ図・配点を100%とした割合</span></h3>
         <p class="card-note">下ヒゲが長い問題は得点のばらつきが大きく、理解度の差が開いています</p>
         <div class="chart" id="anBoxChart"></div>
       </div>
@@ -855,7 +866,7 @@
         <summary>更新方法・データの引き継ぎ</summary>
         <div class="update-guide-content">
           <p>起動時に1回、GitHubの正式リリース情報とご利用中の版を照合します。自動確認は上のチェックで止められます。「更新を確認」で再確認できます。接続できない場合は未確認となり、成績の入力・保存はそのまま使えます。</p>
-          <p>確認できるのは正式リリースの版番号です。同じ版番号での開発中の変更は判定しません。青い「GitHubで最新版を確認」ボタンで配布ページと変更内容を確認してから、以下の手順で更新してください。</p>
+          <p>確認できるのは正式リリースの版番号です。同じ版番号での開発中の変更は判定しません。「GitHubで最新版を確認」ボタンで配布ページと変更内容を確認してから、以下の手順で更新してください。</p>
           <p>更新確認ではGitHubへ接続するため、IPアドレスなど通常の通信情報はGitHubに伝わります。成績データは送信しません。自動確認の設定だけをこのブラウザに記憶しますが、ブラウザの設定やアプリの置き場所によっては保持されない場合があります。</p>
           <ol>
             <li>今のアプリで<strong>「保存」からJSONファイルに保存</strong>し、保存が完了したことを確認します。</li>

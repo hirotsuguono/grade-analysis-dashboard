@@ -155,7 +155,8 @@
     const record = current();
     byId('meetingEditorTitle').textContent = record ? '会議の記録を編集' : '新しい会議の記録';
     const badge = byId('meetingEditorBadge');
-    badge.textContent = record ? '記録済み' : '新しい記録';
+    // バッジは「状態」を示す。下部の「新しい記録」ボタン（操作）と文言・役割を分ける。
+    badge.textContent = record ? '記録済み' : '新規作成中';
     badge.dataset.kind = record ? 'recorded' : 'new';
     byId('meetingStamp').textContent = record
       ? `作成：${core.formatDateTime(record.createdAt)}　更新：${core.formatDateTime(record.updatedAt)}　貼り付けたメモ：${record.memoIds.length}件`

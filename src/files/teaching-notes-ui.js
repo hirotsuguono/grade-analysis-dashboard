@@ -54,7 +54,7 @@
     const note = selected();
     byId('teachingEditorTitle').textContent = note?.status === 'recorded' ? 'メモを追記・編集する' : 'メモを書く';
     const badge = byId('teachingEditorLabel');
-    badge.textContent = !note ? (list().length >= core.MAX_NOTES ? '件数上限' : '新しい記録')
+    badge.textContent = !note ? (list().length >= core.MAX_NOTES ? '件数上限' : '新規作成中')
       : note.status === 'draft' ? '書きかけ' : note.editing ? '追記・編集中' : '記録済み';
     badge.dataset.kind = !note ? 'new' : note.status === 'draft' ? 'draft' : note.editing ? 'editing' : 'recorded';
     byId('teachingRecord').textContent = note?.status === 'recorded' ? '変更を記録' : '記録する';

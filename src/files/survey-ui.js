@@ -12,7 +12,7 @@
     count: '人数', aggregateCount: '人数で入力', aggregatePercent: '割合で入力', individual: '個人別に入力',
   };
   // 色は script.js の共通の決まりを使う（あとから読み込まれるので、描くときに参照する）。
-  // 自校は青、比較先は灰色で、どの表を選んでも変えない。
+  // 自校はテラコッタ、比較先は灰色で、どの表を選んでも変えない。
   const optionColor = index => root.GD_CHART.palette[index % root.GD_CHART.palette.length];
   const barStyle = (stat, ref) => ({ color: stat === ref ? root.GD_CHART.reference : root.GD_CHART.own });
   let host = null, knownToken = null, knownRole = null, knownData = null, request = 0;
