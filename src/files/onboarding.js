@@ -151,6 +151,15 @@
     setPrepareOpen((!data.tests.length && !data.metrics.length) || saved === 'open');
   } };
 
+  // 色だけに頼らず、「完了」「いまここ」の文字と印でも進み具合を示す。監視の対象なので、変わったときだけ書き換える。
+  function setStep(id, state) {
+    const step = byId(id);
+    if (step.dataset.state === state) return;
+    step.dataset.state = state;
+    if (state === 'current') step.setAttribute('aria-current', 'step'); else step.removeAttribute('aria-current');
+    step.querySelector('.step-state').textContent = { complete: '完了', current: 'いまここ' }[state] || '';
+  }
+
   function updatePrepare() {
     if (!data) return;
     const count = data.students.length;
@@ -158,10 +167,10 @@
     const metrics = data.metrics.length;
     const text = `登録済み：生徒 ${count}名 ／ テスト ${tests}回 ／ アンケートなど ${metrics}項目`;
     if (byId('prepareStatus').textContent !== text) byId('prepareStatus').textContent = text;
-    byId('prepareStep1').classList.toggle('is-complete', count > 0);
-    byId('prepareStep2').classList.toggle('is-current', count > 0 && !tests && !metrics);
-    byId('prepareStep2').classList.toggle('is-complete', tests + metrics > 0);
-    byId('prepareStep3').classList.toggle('is-current', tests + metrics > 0);
+    const added = tests + metrics > 0;
+    setStep('prepareStep1', count > 0 ? 'complete' : 'current');
+    setStep('prepareStep2', added ? 'complete' : count > 0 ? 'current' : 'upcoming');
+    setStep('prepareStep3', added ? 'current' : 'upcoming');
     ['prepareTestTemplateBtn', 'prepareTestImportBtn', 'prepareMetricTemplateBtn', 'prepareMetricImportBtn'].forEach(id => { byId(id).disabled = count === 0; });
     byId('prepareAnalyzeBtn').disabled = !tests && !metrics;
   }

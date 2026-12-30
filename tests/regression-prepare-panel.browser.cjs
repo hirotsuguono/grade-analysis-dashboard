@@ -33,8 +33,12 @@ module.exports = async (page, original) => {
     await toggle.click(); await load(filled); await expectOpen(false);
     // 何も登録していないデータでは、たたむ選択をしていても手順を見せる。最初のテストを足しても勝手に閉じない。
     await load(empty); await expectOpen(true);
+    // 進み具合は、色だけでなく文字でも示す。
+    const steps = () => page.locator('.prepare-steps li').evaluateAll(els => els.map(el => [el.querySelector('.step-state').textContent, el.getAttribute('aria-current')]));
+    assert.deepEqual(await steps(), [['完了', null], ['いまここ', 'step'], ['', null]]);
     await page.evaluate(t => { data.tests.push(t); renderAll(); }, filled.tests[0]);
     await expectOpen(true);
+    assert.deepEqual(await steps(), [['完了', null], ['完了', null], ['いまここ', 'step']]);
   } finally {
     await page.evaluate(() => localStorage.removeItem('grade-dashboard-prepare-panel'));
     await page.evaluate(v => applyJsonText(JSON.stringify(v), 'fictional-restored.json', null), original);

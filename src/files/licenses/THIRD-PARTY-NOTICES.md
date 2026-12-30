@@ -43,3 +43,5 @@ ECharts 6.1.0 は Lines 系列の tooltip に関する既知修正を含みま�
 ## 画面のデザイン
 
 画面の配色とグラフの見せ方は、デジタル庁「[ダッシュボードデザインの実践ガイドブックとデザインテンプレート](https://www.digital.go.jp/resources/dashboard-guidebook)」を参考に、TEEDAの開発者が作成しました。
+
+文字の大きさ、手順の表示、表の見せ方は、「[デジタル庁デザインシステムウェブサイト](https://design.digital.go.jp/dads/)」のコンテンツを参考に、TEEDAの開発者が加工して作成しました。

@@ -25,10 +25,12 @@ module.exports = async (page, original) => {
     // 問題ごとに入力したテストは、基本では合計を表示するだけ。
     await page.evaluate(() => { ui.inSubject = 'all'; ui.inTest = 'tq'; renderAll(); });
     assert.equal(await page.locator('#scoreTableWrap input.cell-input').count(), 0);
-    assert.match(await page.locator('#scoreTableWrap').textContent(), /問題ごとに入力されています/);
+    assert.equal(await visible('#inputModeNote'), true);
+    assert.match(await page.locator('#inputModeNote').textContent(), /問題ごとに入力されています/);
     // 合計点だけのテストは、そのまま合計を入力できる。
     await page.evaluate(() => { ui.inTest = 'tt'; renderAll(); });
     assert.equal(await page.locator('#scoreTableWrap input.cell-input[data-q="__total__"]').count(), 2);
+    assert.equal(await visible('#inputModeNote'), false);
     // テストの追加は満点だけ。
     await page.locator('#addTestBtn').click();
     assert.equal(await visible('#tfDetailed'), false);

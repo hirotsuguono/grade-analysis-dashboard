@@ -111,6 +111,21 @@ for (const dialog of document.querySelectorAll('dialog')) {
   }
 }
 
+// 横に続きがある表は、右端に影を出して知らせる（表だけが入っている枠に限る）
+const watchedTables = new WeakSet();
+function markWideTable(wrap) {
+  const wide = wrap.children.length === 1 && wrap.firstElementChild.tagName === 'TABLE' && wrap.scrollWidth > wrap.clientWidth + 1;
+  const state = !wide ? '' : wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 1 ? 'more' : 'end';
+  if ((wrap.dataset.scroll || '') === state) return;
+  if (state) wrap.dataset.scroll = state; else delete wrap.dataset.scroll;
+}
+const tableSizes = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const wrap of new Set(entries.map(entry => entry.target.closest('.table-wrap')))) if (wrap) markWideTable(wrap);
+}) : null;
+document.addEventListener('scroll', event => {
+  if (event.target.classList?.contains('table-wrap')) markWideTable(event.target);
+}, { capture: true, passive: true });
+
 function enhance() {
   // These are browser hints; extensions, translation services and device policy remain outside app control.
   for (const field of document.querySelectorAll('input, textarea')) {
@@ -130,6 +145,12 @@ function enhance() {
     region.setAttribute('role', 'region');
     const heading = region.closest('.card, dialog')?.querySelector('h2,h3');
     region.setAttribute('aria-label', (heading?.textContent || 'データ表') + '：横にスクロールできます');
+    markWideTable(region);
+    for (const el of [region, region.querySelector(':scope > table')]) {
+      if (!el || watchedTables.has(el)) continue;
+      watchedTables.add(el);
+      tableSizes?.observe(el);
+    }
   }
   for (const input of document.querySelectorAll('table input, table select')) {
     if (input.getAttribute('aria-label')) continue;

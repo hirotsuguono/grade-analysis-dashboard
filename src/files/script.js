@@ -25,9 +25,10 @@ const BEFORE_COLOR = '#8a8a8f'; // 比較元・比較先（今回・自校は PA
 const MUTED_BAR = '#ffc199';   // 1本だけを目立たせるときの、ほかの棒
 const CHART_INK = '#1a1a1a';
 const CHART_TEXT = '#626264';
+const CHART_FONT = 14;           // グラフの文字も、画面の最小の文字サイズ（style.css の --fs-sm）とそろえる
 const CHART_AXIS = '#e6e6ea';
 // 全チャート共通のテキスト/フォント設定
-const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', sans-serif", color: CHART_TEXT };
+const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Yu Gothic UI', 'Yu Gothic', sans-serif", fontSize: CHART_FONT, color: CHART_TEXT };
 
 // 画面の選択状態
 const ui = {
@@ -466,19 +467,19 @@ if (typeof echarts !== 'undefined') {
     color: PALETTE,
     textStyle: CHART_TEXT_STYLE,
     title: { textStyle: { color: CHART_INK } },
-    legend: { textStyle: { color: CHART_TEXT }, pageIconColor: PALETTE[0], pageIconInactiveColor: '#b4b4bb', pageTextStyle: { color: CHART_TEXT } },
+    legend: { textStyle: { fontSize: CHART_FONT, color: CHART_TEXT }, pageIconColor: PALETTE[0], pageIconInactiveColor: '#b4b4bb', pageTextStyle: { color: CHART_TEXT } },
     categoryAxis: {
       axisLine: { lineStyle: { color: CHART_AXIS } },
       axisTick: { show: false },
-      axisLabel: { color: CHART_TEXT },
+      axisLabel: { fontSize: CHART_FONT, color: CHART_TEXT },
       splitLine: { show: false },
     },
     valueAxis: {
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: CHART_TEXT },
+      axisLabel: { fontSize: CHART_FONT, color: CHART_TEXT },
       splitLine: { lineStyle: { color: CHART_AXIS } },
-      nameTextStyle: { color: CHART_TEXT },
+      nameTextStyle: { fontSize: CHART_FONT, color: CHART_TEXT },
     },
     tooltip: {
       backgroundColor: '#fff',
@@ -516,7 +517,7 @@ function chart(id) {
       el.removeAttribute('aria-describedby');
     };
     inst.setOption = (option, ...args) => {
-      option.aria = chartAria(option);
+      option.aria = chartAria(option, chartTitleOf(el));
       fitCategoryLabels(option, el.clientWidth);
       option.animation = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       // Rich-text tooltips draw within the canvas instead of interpreting data as HTML.
@@ -556,13 +557,57 @@ const CHART_LEGEND = { top: 0, left: 0, type: 'scroll', itemWidth: 20, itemHeigh
 const axisName = (name) => ({ name, nameTextStyle: { align: 'left', padding: [0, 0, 0, -32] } });
 const rateAxis = (name = '得点率（%）') => ({ type: 'value', min: 0, max: 100, ...axisName(name) });
 
-// 棒が2系列以上並ぶときだけ模様を重ねる（白黒印刷や色覚の違いで見分けるため）。1系列なら色だけで足りる。
-function chartAria(option) {
-  const bars = (option.series || []).filter((s) => s.type === 'bar' && !s.stack);
-  return { enabled: true, decal: { show: bars.length > 1, decals: [{ symbol: 'none' }, { color: 'rgba(255,255,255,0.35)', dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4 }] } };
+// 画面を読み上げるソフトに伝える、グラフの説明。何のグラフかと要点だけを短くまとめる（全部の値は、グラフの下の表にある）。
+// 指定しないと、ECharts が英語の説明を付ける。
+const CHART_KINDS = { line: '折れ線グラフ', bar: '棒グラフ', scatter: '散布図', boxplot: '箱ひげ図' };
+const CHART_TEXT_ITEMS = 12; // これより多い棒は、最高と最低だけを伝える
+
+function chartDescription(option, title = '') {
+  const first = (axis) => [].concat(axis || [])[0] || {};
+  const axes = [first(option.xAxis), first(option.yAxis)];
+  const category = axes.find((axis) => axis.type === 'category');
+  const names = (category?.data || []).map((d) => String(d?.value ?? d));
+  const valueAxis = axes.find((axis) => axis !== category) || {};
+  const unit = /（(%|名)）/.exec(valueAxis.name || '')?.[1] || (valueAxis.name === '%' ? '%' : '');
+  const valueOf = (d) => (d !== null && typeof d === 'object' && !Array.isArray(d) ? d.value : d);
+  const at = (point) => `${names[point.i] ?? point.i + 1} ${point.v}${unit}`;
+  const all = option.series || [];
+  const kinds = [...new Set(all.map((s) => s.type))];
+  const kind = kinds.includes('scatter') ? 'scatter' : kinds[0];
+  const parts = [];
+  for (const s of all.slice(0, 10)) {
+    const label = s.name ? `${s.name}：` : '';
+    if (kind === 'scatter') {
+      if (s.type === 'scatter') parts.push(`${label}${(s.data || []).length}名`);
+      continue;
+    }
+    const points = (s.data || []).map((d, i) => ({ i, v: s.type === 'boxplot' ? valueOf(d)?.[2] : valueOf(d) })).filter((p) => p.v != null);
+    if (!points.length) { parts.push(`${label}データなし`); continue; }
+    const sorted = [...points].sort((a, b) => a.v - b.v);
+    if (s.type === 'line' && points.length > 1) parts.push(`${label}最初は${at(points[0])}、最後は${at(points.at(-1))}`);
+    else if (points.length > CHART_TEXT_ITEMS) parts.push(`${label}最も高いのは${at(sorted.at(-1))}、最も低いのは${at(sorted[0])}`);
+    else parts.push(label + (s.type === 'boxplot' ? '中央値は' : '') + points.map(at).join('、'));
+  }
+  if (all.length > 10) parts.push(`ほか${all.length - 10}件`);
+  if (kind === 'scatter') axes.forEach((axis) => { if (axis.name) parts.unshift(axis.name); });
+  else for (const s of all) for (const mark of s.markLine?.data || []) {
+    const label = mark.label?.formatter ?? s.markLine.label?.formatter;
+    if (typeof label === 'string') parts.push(label);
+  }
+  const heading = title.trim().replace(/\s+/g, ' ');
+  const kindName = CHART_KINDS[kind] || 'グラフ';
+  return [heading, heading.includes(kindName) ? '' : kindName, ...parts].filter(Boolean).join('。') + '。';
 }
 
-const chartTextWidth = (text) => [...text].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? 7.2 : 12), 0);
+const chartTitleOf = (el) => el.closest('.card')?.querySelector('h3')?.textContent || '';
+
+// 棒が2系列以上並ぶときだけ模様を重ねる（白黒印刷や色覚の違いで見分けるため）。1系列なら色だけで足りる。
+function chartAria(option, title) {
+  const bars = (option.series || []).filter((s) => s.type === 'bar' && !s.stack);
+  return { enabled: true, label: { description: chartDescription(option, title) }, decal: { show: bars.length > 1, decals: [{ symbol: 'none' }, { color: 'rgba(255,255,255,0.35)', dashArrayX: [1, 0], dashArrayY: [2, 5], rotation: -Math.PI / 4 }] } };
+}
+
+const chartTextWidth = (text) => [...text].reduce((w, c) => w + (c.charCodeAt(0) < 256 ? CHART_FONT * 0.6 : CHART_FONT), 0);
 
 // 横軸の名前は斜めにせず、「・」や「回」のあとで折り返す。入らない「テスト」は省く（吹き出しとデータの表には全体が出る）。
 function wrapAxisLabel(name, room) {
@@ -576,19 +621,20 @@ function wrapAxisLabel(name, room) {
   return lines.length > 4 ? lines.slice(0, 4).join('\n') + '…' : lines.join('\n');
 }
 
+const CHART_LINE = 18; // 横軸の名前を折り返したときの行の高さ
 function fitCategoryLabels(option, width) {
   const axis = [].concat(option.xAxis || [])[0], grid = [].concat(option.grid || [])[0];
   if (!width || !grid || axis?.type !== 'category' || !axis.data?.length) return;
   const names = axis.data.map((d) => String(d?.value ?? d));
   const band = (width - grid.left - grid.right) / names.length;
-  const every = Math.max(1, Math.ceil(38 / band)); // せまいときは、何回かおきに出す
+  const every = Math.max(1, Math.ceil(44 / band)); // せまいときは、何回かおきに出す
   // 1行で出すのは「帯の幅に収まる」ときだけ。端のラベルは左右にはみ出して切れやすいので、少し余裕をみて
   // 収まらなければ折り返す（折り返し時は末尾「テスト」を省いて「1年・第1回 実力」のように読みやすくする）。
   const room = band * every - 4;
   const whole = names.every((name) => chartTextWidth(name) <= room - 12);
   const label = (name) => (whole ? name : wrapAxisLabel(String(name), room));
-  axis.axisLabel = { ...axis.axisLabel, rotate: 0, interval: every - 1, fontSize: 12, lineHeight: 16, formatter: label };
-  grid.bottom = 14 + 16 * Math.max(...names.map((name) => label(name).split('\n').length));
+  axis.axisLabel = { ...axis.axisLabel, rotate: 0, interval: every - 1, fontSize: CHART_FONT, lineHeight: CHART_LINE, formatter: label };
+  grid.bottom = 14 + CHART_LINE * Math.max(...names.map((name) => label(name).split('\n').length));
 }
 
 const seriesLook = (i) => ({
@@ -613,8 +659,8 @@ function lineLabels(series, grid) {
   const ends = series.map((s) => s.data.at(-1)).sort((a, b) => a - b);
   const named = series.length > 0 && series.length <= 4 && ends.every((v, i) => v != null && (!i || v - ends[i - 1] >= 8));
   if (!named) return { grid, legend: legendOf(series) };
-  for (const s of series) s.endLabel = { show: true, formatter: () => s.name, color: CHART_INK, fontSize: 12, distance: 8, width: 110, overflow: 'truncate' };
-  return { grid: { ...grid, top: BASE_GRID.top, right: Math.min(118, 12 + Math.max(...series.map((s) => chartTextWidth(s.name)))) }, legend: { show: false } };
+  for (const s of series) s.endLabel = { show: true, formatter: () => s.name, color: CHART_INK, fontSize: CHART_FONT, distance: 8, width: 128, overflow: 'truncate' };
+  return { grid: { ...grid, top: BASE_GRID.top, right: Math.min(136, 12 + Math.max(...series.map((s) => chartTextWidth(s.name)))) }, legend: { show: false } };
 }
 
 // 全国学力調査の画面でも同じ色と模様を使う
@@ -1485,7 +1531,7 @@ function renderHistogram(test, totals) {
   const avgMark = avg != null ? {
     silent: true, symbol: 'none',
     lineStyle: { color: CHART_INK, type: 'dashed', width: 1.5 },
-    label: { formatter: `平均 ${round1(avg)}`, position: 'end', rotate: 0, fontSize: 12, color: CHART_INK, distance: 4 },
+    label: { formatter: `平均 ${round1(avg)}`, position: 'end', rotate: 0, fontSize: CHART_FONT, color: CHART_INK, distance: 4 },
     data: [{ xAxis: Math.min(bins.length - 1 + 0.49, avg / binSize - 0.5) }],
   } : undefined;
 
@@ -1507,11 +1553,13 @@ function renderHistogram(test, totals) {
 // 得点率の棒。いちばん低い項目は、色だけでなく「最も低い」の文字でも示す（Tier 3の赤は使わない）
 function rateBars(rates, lowest) {
   const isLowest = (r) => lowest != null && r === lowest;
+  // 棒が多いときは、数字どうしが重なって消えないよう「%」を省き（縦軸に書いてある）、「最も低い」も2行にする
+  const [mark, unit] = rates.length > 6 ? ['最も\n低い\n', ''] : ['最も低い\n', '%'];
   return {
     data: rates.map((r) => ({ value: r, itemStyle: { color: lowest == null || isLowest(r) ? PALETTE[0] : MUTED_BAR } })),
     barWidth: '55%',
     barMaxWidth: 48,
-    label: { show: true, position: 'top', fontSize: 12, lineHeight: 15, color: CHART_INK, formatter: ({ value }) => (value == null ? '' : `${isLowest(value) ? '最も低い\n' : ''}${value}%`) },
+    label: { show: true, position: 'top', fontSize: CHART_FONT, lineHeight: 17, color: CHART_INK, formatter: ({ value }) => (value == null ? '' : `${isLowest(value) ? mark : ''}${value}${unit}`) },
     labelLayout: { hideOverlap: true },
   };
 }
@@ -1608,6 +1656,7 @@ function renderInput() {
   const statusEl = $('inputStatus');
   $('deleteTestBtn').disabled = !test;
   $('inputInvalid').textContent = ''; // 表を作り直すと赤い欄もなくなる
+  $('inputModeNote').hidden = true;
 
   if (!test) {
     wrap.innerHTML = '<div class="table-empty">テストがありません。「＋ テストを追加」から登録してください。</div>';
@@ -1663,9 +1712,7 @@ function renderInput() {
   });
   html += '</tbody></table>';
   if (!students.length) html = '<div class="table-empty">生徒がいません。</div>';
-  if (hideQuestions && students.length) {
-    html = `<p class="input-mode-note">このテストは問題ごとに入力されています。点数を直すときは、管理者モードの「設定」で「詳しい分析も使う」を選んでください。</p>` + html;
-  }
+  $('inputModeNote').hidden = !(hideQuestions && students.length);
   wrap.innerHTML = html;
 
   renderInputStatus(test, students);
@@ -2379,6 +2426,12 @@ function renderTrendChart() {
     points = points.map((list) => list.filter((_, i) => used[i]));
   }
 
+  const card = $('trendChart').closest('.card');
+  const subjLabel = ui.trendSubject === SUM_KEY ? '全教科合計' : ui.trendSubject;
+  card.querySelector('h3').textContent = selected.length
+    ? `得点率の推移：${subjLabel}${hasGraduated ? '（卒業生を含む記録・現在の平均は表示しません）' : '（クラス平均と比較）'}`
+    : `得点率の推移：${subjLabel} — 左の名簿から生徒を選択してください`;
+
   chart('trendChart').setOption({
     ...lineLabels(series, LEGEND_GRID),
     tooltip: {
@@ -2393,11 +2446,6 @@ function renderTrendChart() {
     series,
   }, true);
 
-  const card = $('trendChart').closest('.card');
-  const subjLabel = ui.trendSubject === SUM_KEY ? '全教科合計' : ui.trendSubject;
-  card.querySelector('h3').textContent = selected.length
-    ? `得点率の推移：${subjLabel}${hasGraduated ? '（卒業生を含む記録・現在の平均は表示しません）' : '（クラス平均と比較）'}`
-    : `得点率の推移：${subjLabel} — 左の名簿から生徒を選択してください`;
 }
 
 // 1名選択時のみ：分野別得点率の推移（教科別のみ。5教科合計では非表示）
@@ -2982,7 +3030,7 @@ function renderCorrelation() {
         silent: true,
         symbol: 'none',
         lineStyle: { type: 'dotted', color: '#8a8a8f', width: 1 },
-        label: { formatter: '平均', color: CHART_TEXT, fontSize: 12 },
+        label: { formatter: '平均', color: CHART_TEXT, fontSize: CHART_FONT },
         data: [{ xAxis: round1(mx) }, { yAxis: round1(my), label: { position: 'insideEndTop' } }],
       },
     });
@@ -2995,8 +3043,10 @@ function renderCorrelation() {
     corr.off('click');
     corr.on('click', p => { if (p.data?.sid) { ui.corrStudent = p.data.sid; renderCorrStudent(); } });
   }
+  // 軸の名前が長いと、ECharts は図のほうを細くして収めようとする。名前を省略して、図の幅を保つ
+  const nameTruncate = { maxWidth: Math.max(160, ($('corrChart').clientWidth || 700) - 70), ellipsis: '…' };
   corr.setOption({
-    grid: { ...BASE_GRID, top: 66, left: 16 },
+    grid: { ...BASE_GRID, top: 78, left: 16 },
     tooltip: {
       trigger: 'item',
       formatter: (p) => {
@@ -3007,8 +3057,8 @@ function renderCorrelation() {
       },
     },
     legend: legendOf(series, { itemWidth: 14 }),
-    xAxis: { type: 'value', name: `比べるもの：${x.label}`, nameLocation: 'middle', nameGap: 28, scale: true },
-    yAxis: { type: 'value', name: `基準：${y.label}`, nameTextStyle: { align: 'left' }, scale: true },
+    xAxis: { type: 'value', name: `比べるもの：${x.label}`, nameLocation: 'middle', nameGap: 28, nameTruncate, scale: true },
+    yAxis: { type: 'value', name: `基準：${y.label}`, nameTextStyle: { align: 'left' }, nameGap: 28, nameTruncate, scale: true },
     series,
   }, true);
 
@@ -3348,9 +3398,9 @@ function renderList() {
   let html = '<table class="score-table list-table"><thead><tr>';
   for (const c of cols) {
     const sorted = ui.listSort && ui.listSort.key === c.key;
-    const arrow = sorted ? (ui.listSort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    const icon = `<span class="sort-icon" data-dir="${sorted ? ui.listSort.dir : 'none'}" aria-hidden="true"></span>`;
     const cls = ['list-th', c.kind === 'name' ? 'th-name' : '', sorted ? 'is-sorted' : ''].filter(Boolean).join(' ');
-    html += `<th class="${cls}" data-key="${esc(c.key)}">${c.label}${arrow}</th>`;
+    html += `<th class="${cls}" data-key="${esc(c.key)}">${c.label.replace(/(?=<span class="th-sub")|$/, icon)}</th>`;
   }
   html += '</tr></thead><tbody>';
 
@@ -3863,14 +3913,14 @@ function renderRtiProgress() {
 
   const { tier2, tier3 } = data.settings.rti;
   const markLines = [
-    { yAxis: tier2, lineStyle: { color: TIER_COLORS[2], type: 'solid', width: 1.5 }, label: { formatter: `Tier 2：${tier2}%未満`, fontSize: 12, color: CHART_INK } },
-    { yAxis: tier3, lineStyle: { color: TIER_COLORS[3], type: 'solid', width: 1.5 }, label: { formatter: `Tier 3：${tier3}%未満`, fontSize: 12, color: CHART_INK } },
+    { yAxis: tier2, lineStyle: { color: TIER_COLORS[2], type: 'solid', width: 1.5 }, label: { formatter: `Tier 2：${tier2}%未満`, fontSize: CHART_FONT, color: CHART_INK } },
+    { yAxis: tier3, lineStyle: { color: TIER_COLORS[3], type: 'solid', width: 1.5 }, label: { formatter: `Tier 3：${tier3}%未満`, fontSize: CHART_FONT, color: CHART_INK } },
   ];
   if (iv.baseline != null) {
     // しきい値に近いときは、名前が重ならないように「開始時」を上か下へずらす
     const near = [tier2, tier3].find((v) => Math.abs(v - iv.baseline) < 7);
     const gap = near == null ? 0 : (7 - Math.abs(iv.baseline - near)) * 2.5;
-    markLines.push({ yAxis: iv.baseline, lineStyle: { color: CHART_INK, type: 'dotted', width: 1.5 }, label: { formatter: `開始時 ${iv.baseline}%`, fontSize: 12, color: CHART_INK, offset: [0, iv.baseline < near ? gap : -gap] } });
+    markLines.push({ yAxis: iv.baseline, lineStyle: { color: CHART_INK, type: 'dotted', width: 1.5 }, label: { formatter: `開始時 ${iv.baseline}%`, fontSize: CHART_FONT, color: CHART_INK, offset: [0, iv.baseline < near ? gap : -gap] } });
   }
 
   const progressSeries = [
@@ -3885,7 +3935,7 @@ function renderRtiProgress() {
   ];
 
   chart('rtiProgressChart').setOption({
-    grid: { ...LEGEND_GRID, right: 112 },
+    grid: { ...LEGEND_GRID, right: 132 },
     tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : v + '%') },
     legend: legendOf(progressSeries),
     xAxis: { type: 'category', data: labels },
@@ -4354,6 +4404,7 @@ function setPrintSheet(content) {
 
 // 紙の幅に合わせたグラフと、表の縮小・案内を用意する。画面のグラフそのものは変えない
 function preparePaper() {
+  document.documentElement.classList.add('is-paper');
   const content = document.querySelector('.app-content');
   content.dataset.printTitle = document.querySelector('.tab-btn.is-active')?.textContent || '';
   for (const el of content.querySelectorAll('[_echarts_instance_]')) {
@@ -4387,6 +4438,7 @@ function preparePaper() {
 }
 
 function clearPaper() {
+  document.documentElement.classList.remove('is-paper');
   for (const el of document.querySelectorAll('.app-content .print-only')) el.remove();
   for (const wrap of document.querySelectorAll('.app-content .table-wrap')) wrap.style.removeProperty('--print-zoom');
 }

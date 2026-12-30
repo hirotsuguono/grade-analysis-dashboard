@@ -837,7 +837,7 @@
     const node = byId('surveyChart'); node.hidden = false; node.style.height = (height || 290) + 'px';
     if (!root.echarts) { node.hidden = true; return; }
     instance ||= root.echarts.init(node, 'gd');
-    option.animation = false; option.aria = root.GD_CHART.aria(option);
+    option.animation = false; option.aria = root.GD_CHART.aria(option, byId('surveyResultTitle').textContent);
     option.tooltip = { trigger: 'axis', renderMode: 'richText', ...option.tooltip };
     // フォントは共通テーマ（gd）に任せる。ここで別のフォントを指定すると凡例の文字幅の計測がずれ、色見本と文字が重なる。
     instance.setOption(option, true); instance.resize();
@@ -1035,7 +1035,7 @@
         grid: { left: 12, right: 28, top: 25, bottom: 90, containLabel: true },
         xAxis: stackedPercentAxis, yAxis: { type: 'category', data: seriesRows.map(row => row[1]), inverse: true },
         series: options.map((option, index) => ({ name: option.label, type: 'bar', stack: 'response', barMaxWidth: 42, itemStyle: { color: optionColor(index), borderColor: '#fff', borderWidth: 1 },
-          label: { show: true, position: 'inside', formatter: params => params.value >= 7 ? percentText(params.value) + '%' : '', color: root.GD_CHART.inkOn(optionColor(index)), fontSize: 12 }, labelLayout: { hideOverlap: true },
+          label: { show: true, position: 'inside', formatter: params => params.value >= 7 ? percentText(params.value) + '%' : '', color: root.GD_CHART.inkOn(optionColor(index)), fontSize: 14 }, labelLayout: { hideOverlap: true },
           data: seriesRows.map(([stat]) => chartPercent(percent(stat, option.code))) })) }, 260);
     }
   }
