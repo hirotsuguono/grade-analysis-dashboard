@@ -133,9 +133,12 @@ module.exports = async (parent, original) => {
     assert.equal(await page.locator('.tutorial-target').count(), 0);
     assert.equal(await page.evaluate(() => JSON.stringify(window.GRADE_DASHBOARD_SAMPLE)), sample, '同梱のサンプルは変えない');
     // 最初の画面へ戻るとき、練習の点数で引き止めない
+    // 最初の画面が出るまで、案内と幕を残す（先に片付けると、下にある練習用の画面が一瞬見える）
+    await page.evaluate(() => addEventListener('pagehide', () => { sessionStorage.tutorialLeft = [tutorialPanel.hidden, tutorialLayer.hidden, practiceBar.hidden]; }));
     await page.locator('#tutorialHome').click();
     await page.locator('#emptyState').waitFor();
     assert.deepEqual(dialogs, []);
+    assert.equal(await page.evaluate(() => sessionStorage.tutorialLeft), 'false,false,true', '練習用の画面を見せずに切り替わる');
 
     // やめると案内だけが消え、データは残る。印刷には出さない
     await begin();
@@ -348,7 +351,14 @@ module.exports = async (parent, original) => {
     for (let i = 0; i < 4; i++) await next.click();
     await page.locator('#meetingDiscussion').fill('架空の話し合い'); assert.equal(await page.locator('#meetingDiscussion').inputValue(), '架空の話し合い', '会議の記録は書き足せる');
     await next.click(); await off('#rtiCards2 .rti-card:not([data-sid="demo-student-015"])', only);
-    await next.click(); await page.locator('#saveBtn').click(); await finishedStep();
+    await page.locator('#tutorialExample').click(); await page.locator('#ivForm [type="submit"]').click(); await finishedStep(); await page.waitForTimeout(100);
+    // 見出しや注記は、上の帯で途中から切れない（帯の下から始まるか、帯の上まで隠れる）。グラフは下まで見える
+    assert.deepEqual(await page.evaluate(() => {
+      const top = document.querySelector('.app-header').getBoundingClientRect().bottom;
+      return [...rtiProgressCard.children].filter(el => { const b = el.getBoundingClientRect(); return b.height && b.top < top - 1 && b.bottom > top + 1; }).map(el => el.id || el.className);
+    }), []);
+    assert.equal(await page.evaluate(() => rtiProgressChart.getBoundingClientRect().bottom <= tutorialPanel.getBoundingClientRect().top + 1), true);
+    await next.click(); await page.locator('#saveBtn').click(); await finishedStep(); await off('[data-tab="overview"]', /「終わる」を押しましょう/);
     assert.deepEqual(files, []);
     // やめたら、ふだんどおりに動く
     await page.locator('#tutorialQuit').click(); await page.locator('[data-tab="overview"]').click(); assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.is-active').dataset.tab), 'overview');
@@ -360,6 +370,15 @@ module.exports = async (parent, original) => {
       await page.locator('#initialTemplateBtn').click(); await finishedStep(); assert.equal(await readable('#tutorialDone'), true, `幅${width}：できたこと`);
       await next.click(); await next.click(); await page.locator('#importTestBtn').scrollIntoViewIfNeeded(); await page.locator('[data-tab="overview"]').click();
       assert.equal(await readable('#tutorialHint'), true, `幅${width}：動かない理由`);
+    }
+    // 幅の狭いパソコンでも、上の帯の名前とファイル名が重ならず、左の列のボタンが折り返さない
+    for (const width of [1024, 1279, 1280]) {
+      await page.setViewportSize({ width, height: 768 }); await beginSetup();
+      await page.locator('#initialTemplateBtn').click(); await page.locator('#initialImportBtn').click(); await page.locator('#initialApplyBtn.tutorial-target').click(); await finishedStep();
+      assert.deepEqual(await page.evaluate(() => {
+        const a = document.querySelector('.app-name').getBoundingClientRect(), b = datasetName.getBoundingClientRect();
+        return [a.right > b.left && b.top < a.bottom - 2, prepareToggleBtn.textContent, prepareToggleBtn.offsetHeight <= 46 && prepareToggleBtn.scrollWidth <= prepareToggleBtn.offsetWidth];
+      }), [false, 'データの準備を閉じる', true], `幅${width}：上の帯と左の列`);
     }
     // 画面が開くときの動きの途中でも、案内が登録や記録の画面に重ならない（動きを減らす設定だと気づけない）
     await page.emulateMedia({ reducedMotion: 'no-preference' });

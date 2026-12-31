@@ -2675,6 +2675,8 @@ body:not(.is-admin) .toolbar .btn-group ~ .btn-primary {
 /* 上の帯が狭い画面では、ファイル名を名前のすぐ下に置く（右側はボタンでいっぱいになるため） */
 @media screen and (min-width: 1024px) and (max-width: 1279px) {
   .app-header:has(~ .app-main:not([hidden])) .header-left { display: grid; flex: 1 1 180px; }
+  .app-header:has(~ .app-main:not([hidden])) .header-left:has(.dataset-name:not(:empty)) { min-height: 44px; } /* 名前とファイル名の2行分 */
+  .app-header:has(~ .app-main:not([hidden])):has(.dataset-name:not(:empty)) h1 { align-self: stretch; }
   .app-header:has(~ .app-main:not([hidden])) :is(h1, .dataset-name) { grid-area: 1 / 1; }
   .app-header:has(~ .app-main:not([hidden])):has(.dataset-name:not(:empty)) .brand-text { align-self: flex-start; }
   .app-header:has(~ .app-main:not([hidden])) .dataset-name {
@@ -2687,7 +2689,9 @@ body:not(.is-admin) .toolbar .btn-group ~ .btn-primary {
     color: var(--text-sub);
     font-size: var(--fs-sm);
     font-weight: 500;
+    line-height: 1.4;
   }
+  .side-data .btn { padding-inline: 4px; white-space: nowrap; }
 }
 
 @media screen and (min-width: 1024px) and (max-width: 1239px) {

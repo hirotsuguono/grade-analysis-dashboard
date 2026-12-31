@@ -238,7 +238,7 @@ window.GD_TUTORIAL = (() => {
   function showHint() {
     const step = steps[at];
     setText('tutorialHint', !step ? 'ほかの所は、案内を閉じてから操作できます。'
-      : `${step.task && !finished.has(at) ? '練習中は、枠で示した所だけが動きます。' : '練習中は、ほかの所は動きません。「次へ」で進みましょう。'}自由に触りたいときは「やめる」を押してください。`);
+      : `${step.task && !finished.has(at) ? '練習中は、枠で示した所だけが動きます。' : `練習中は、ほかの所は動きません。「${byId('tutorialNext').textContent}」${at === steps.length - 1 ? 'を押しましょう' : 'で進みましょう'}。`}自由に触りたいときは「やめる」を押してください。`);
     placePanel(); reveal('tutorialHint');
   }
   // 案内の中を送らないと見えない幅でも、出した言葉がすぐ見えるようにする
@@ -314,7 +314,12 @@ window.GD_TUTORIAL = (() => {
     if (dockHeight()) { // 案内を下に置いたぶん、見える所を上へずらす。グラフが隠れるときは、見出しよりグラフを見せる
       bring();
       const chart = marked.querySelector('.chart'), box = chart?.getBoundingClientRect();
-      if (chart && innerHeight - dockHeight() - box.top < box.height * 0.7) chart.scrollIntoView({ block: 'end' });
+      // 見出しや注記が途中で切れないように、グラフの下の端まで入る、いちばん上の段から見せる
+      const room = innerHeight - dockHeight() - topEdge(marked) - 6;
+      if (chart && innerHeight - dockHeight() - box.top < box.height * 0.7) {
+        const first = [...marked.children].find(el => el.offsetHeight && box.bottom - el.getBoundingClientRect().top <= room) || chart;
+        scrollBy({ top: first.getBoundingClientRect().top - topEdge(marked) - 6, behavior: 'instant' });
+      }
     }
     seen = watchTarget(); seen.observe(marked);
   }
@@ -366,7 +371,7 @@ window.GD_TUTORIAL = (() => {
     const line = Math.max(top, target.top - 5 - height / 2); // 上の枠線の上
     const above = [['above', start, target.top - height - 14], ['above', end, target.top - height - 14]];
     const below = [['below', start, target.bottom + 14], ['below', end, target.bottom + 14]];
-    const edge = [['edge', clamp(target.left + 16), line], ['edge', clamp(target.right - width - 16), line], ['edge', clamp((target.left + target.right - width) / 2), line]];
+    const edge = [['edge', clamp(target.right - width - 16), line], ['edge', clamp(target.left + 16), line], ['edge', clamp((target.left + target.right - width) / 2), line]];
     const beside = [['right', target.right + 14, middle], ['left', target.left - width - 14, middle]];
     // 名簿の行のように上下も詰まっている所では、行の中の空いた所にも置く
     const within = marked.matches('.btn, input, summary') ? [] : [0.5, 0.6, 0.7].map(part => ['edge', clamp(target.left + (target.right - target.left) * part - width / 2), middle]);
@@ -397,12 +402,12 @@ window.GD_TUTORIAL = (() => {
     dim.style.display = !hosted && (end || rects.some(Boolean)) ? '' : 'none';
     holes.forEach((hole, i) => {
       const r = rects[i];
-      for (const [name, value] of Object.entries(r ? { x: r.left - 8, y: r.top - 8, width: r.right - r.left + 16, height: r.bottom - r.top + 16 } : { x: 0, y: 0, width: 0, height: 0 })) hole.setAttribute(name, value);
+      for (const [name, value] of Object.entries(r ? { x: r.left - 8, y: Math.max(r.top - 8, topEdge(lit[i].el)), width: r.right - r.left + 16, height: r.bottom + 8 - Math.max(r.top - 8, topEdge(lit[i].el)) } : { x: 0, y: 0, width: 0, height: 0 })) hole.setAttribute(name, value);
     });
     // 枠の線は、中で送れる欄の端で切れないように、示している場所ではなくこの層に描く
     ring.hidden = !target;
     if (target) {
-      const left = Math.max(5, target.left - 7), top = Math.max(5, target.top - 7);
+      const left = Math.max(5, target.left - 7), top = Math.max(5, topEdge(marked), target.top - 7);
       Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${Math.min(innerWidth - 5, target.right + 7) - left}px`, height: `${Math.min(innerHeight - 5, bottomEdge(marked), target.bottom + 7) - top}px` });
     }
     tag.hidden = !text;
@@ -595,11 +600,16 @@ window.GD_TUTORIAL = (() => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || (data && !isPractice())) return;
     event.preventDefault();
     if (name === 'support' || !data) return begin(name)();
-    close(); forgetPracticeChanges(); // 準備編は名簿のない所から始めるので、開き直す
-    reopen(`#tutorial=setup${inNewTab ? '&tab=new' : ''}`);
+    reopen(`#tutorial=setup${inNewTab ? '&tab=new' : ''}`); // 準備編は名簿のない所から始めるので、開き直す
   });
   byId('helpMenu').querySelector('summary').addEventListener('click', () => { byId('helpNote').hidden = !data || isPractice(); });
-  function reopen(hash) { history.replaceState(null, '', location.pathname + location.search + hash); location.reload(); }
+  // 案内や幕は片付けずに読み込み直す（先に片付けると、次の画面が出るまで、下にある練習用の画面が一瞬見える）
+  function reopen(hash) {
+    if (isPractice()) dirty = false; // 練習で入れたものは残さなくてよい
+    history.scrollRestoration = 'manual'; // いつも画面の先頭から
+    history.replaceState(null, '', location.pathname + location.search + hash);
+    location.reload();
+  }
   byId('tutorialNext').onclick = () => show(at + 1);
   byId('tutorialBack').onclick = () => show(at - 1);
   byId('tutorialExample').onclick = () => steps[at].example();
@@ -622,7 +632,7 @@ window.GD_TUTORIAL = (() => {
     setTimeout(() => showNotice('このタブを、ブラウザのタブの「×」で閉じてください。自分のデータは、元のタブに開いたままです。', { title: '元のタブに戻ります' }), 300);
   };
   if (inNewTab) { byId('tutorialOwn').textContent = byId('practiceOwn').textContent = 'このタブを閉じる'; byId('tutorialHome').hidden = true; }
-  byId('tutorialHome').onclick = byId('startScreenBtn').onclick = () => { close(); forgetPracticeChanges(); reopen(''); };
+  byId('tutorialHome').onclick = byId('startScreenBtn').onclick = () => reopen('');
   // Esc は、手前に開いているもの（名簿・確認・支援の画面、メモ欄、メニュー）だけを閉じる。何も開いていなければ、チュートリアルをやめる
   document.addEventListener('keydown', event => {
     if (at < 0 || event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog:modal')) return;
