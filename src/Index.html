@@ -91,15 +91,17 @@
     </div>
     <div class="start-secondary">
       <div class="start-mini">
-        <div class="start-mini-main">
-          <h3>サンプルで試す</h3>
-          <p>現2年生60名、英語10回の架空データで、入力や分析を体験できます。「全国学力調査」タブでは、架空の学校の調査CSVも試せます。</p>
-          <p class="start-note">関係を見やすくした架空のデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
-        </div>
-        <div class="start-mini-actions">
+        <h3>チュートリアル・サンプル</h3>
+        <div class="start-mini-actions is-row">
+          <button type="button" class="btn btn-ghost" id="tutorialSetupBtn" aria-label="チュートリアル ① 準備編">① 準備編</button>
+          <button type="button" class="btn btn-ghost" id="tutorialBtn" aria-label="チュートリアル ② 支援編">② 支援編</button>
           <button class="btn btn-ghost" id="demoBtn">サンプルで試す</button>
-          <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
           <p class="load-status" id="loadStatus" role="status" aria-live="polite"></p>
+        </div>
+        <div class="start-mini-main">
+          <p>架空データを使い、本物の画面で練習します。①は名簿の登録からテストの点数の取り込みまで、②は教科部会での検討から支援の記録までです。</p>
+          <p class="start-note">関係を見やすくしたデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
+          <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
         </div>
       </div>
       <div class="start-mini">
@@ -1287,6 +1289,7 @@
   <script src="files/accessibility.js"></script>
   <script src="files/classification-editor-core.js"></script>
   <script src="files/classification-editor.js"></script>
+  <script src="files/tutorial.js"></script>
   <script src="files/onboarding.js"></script>
   <script src="files/update-check.js"></script>
 </body>

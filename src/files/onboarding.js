@@ -118,7 +118,7 @@
       byId('prepareTitle').tabIndex = -1;
       byId('prepareTitle').focus();
     };
-    if (!data) return start();
+    if (!data || window.GD_TUTORIAL?.isPractice()) return start(); // 練習用の架空データは、置き換えてよい
     return confirmThenSafe('今開いているデータを置き換えて、新しい名簿を登録します。\n必要な変更は先にJSONへ保存してください。\n\n確認した名簿で新しく始めますか？',
       { title: '今のデータを置き換えますか？', okLabel: '置き換えて登録', tone: 'warning' }, start);
   };
@@ -180,7 +180,7 @@
   if (document.documentElement.dataset.dashboardInitialized === 'true'
       && document.documentElement.dataset.accessibilityInitialized === 'true'
       && window.echarts && window.XLSX && window.ExcelJS && window.GD_EXCEL && window.GD_IMPORT && window.GD_INITIAL
-      && window.GRADE_DASHBOARD_SAMPLE && window.GD_TEACHING && window.GD_PAIRED && window.GD_CLASSIFICATION
+      && window.GRADE_DASHBOARD_SAMPLE && window.GD_TEACHING && window.GD_PAIRED && window.GD_CLASSIFICATION && window.GD_TUTORIAL
       && window.GD_CLASSIFICATION_EDITOR && document.documentElement.dataset.classificationEditorInitialized === 'true'
       && document.documentElement.dataset.teachingNotesInitialized === 'true'
       && getComputedStyle(document.documentElement).getPropertyValue('--dashboard-style-loaded').trim() === '1') {

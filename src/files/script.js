@@ -947,6 +947,7 @@ function applyJsonText(text, name, handle) {
     $('emptyState').hidden = true;
     $('appMain').hidden = false;
     window.GD_PREPARE?.loaded();
+    window.GD_TUTORIAL?.loaded();
     $('saveBtn').disabled = false;
     $('rosterBtn').disabled = false;
     $('backupBtn').disabled = false;
