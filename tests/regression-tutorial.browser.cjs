@@ -152,6 +152,57 @@ module.exports = async (parent, original) => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await next.click();
     }
+    // どの幅でも、案内は見る場所・押す場所・確定のボタンを覆わず、画面を開いている間も帯が読める（click は、覆われていると失敗する）
+    const press = selector => page.locator(selector).click({ timeout: 4000 });
+    const hidden = selector => page.evaluate(sel => { // 案内に隠れているか
+      const box = tutorialPanel.getBoundingClientRect(), r = document.querySelector(sel).getBoundingClientRect();
+      return Math.min(box.right, r.right) > Math.max(box.left, r.left) && Math.min(box.bottom, r.bottom) > Math.max(box.top, r.top);
+    }, selector);
+    for (const [width, height] of [[390, 844], [701, 800], [850, 700], [1024, 768], [1280, 720]]) {
+      await page.setViewportSize({ width, height });
+      const at = `幅${width}`;
+      await page.goto(parent.url()); await press('#tutorialSetupBtn'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
+      assert.deepEqual(await page.evaluate(() => [getComputedStyle(setupDialog, '::backdrop').backdropFilter, tutorialBar.getBoundingClientRect().bottom <= setupDialog.getBoundingClientRect().top]), ['none', true], `${at}：帯がぼやけず、隠れない`);
+      await press('#initialImportBtn'); await page.locator('#initialApplyBtn.tutorial-target').waitFor(); assert.equal(await hidden('#initialApplyBtn'), false, at); await press('#initialApplyBtn');
+      await page.locator('body > #tutorialPanel').waitFor(); await next.click(); await next.click();
+      assert.equal(await hidden('#importTestBtn'), false, `${at}：取込`); await press('#importTestBtn');
+      await page.locator('#appConfirmDialog > #tutorialPanel').waitFor();
+      assert.deepEqual([await hidden('#appConfirmOk'), await hidden('#appConfirmCancel')], [false, false], `${at}：確認のボタン`);
+      await press('#appConfirmOk'); await finishedStep();
+      await begin();
+      assert.equal(await hidden('.tutorial-target'), false, `${at}：点数`);
+      for (let i = 0; i < 3; i++) await next.click();
+      assert.equal(await hidden('.tutorial-target'), false, `${at}：生徒`); await press('li.tutorial-target'); await finishedStep();
+      for (let i = 0; i < 4; i++) await next.click();
+      await press('.rti-card.tutorial-target'); await page.locator('#ivDialog > #tutorialPanel').waitFor();
+      assert.deepEqual([await hidden('#ivForm [type="submit"]'), await hidden('#ivCancel')], [false, false], `${at}：支援のボタン`);
+      await press('#ivCancel'); await page.locator('body > #tutorialPanel').waitFor(); await press('#tutorialExample'); await press('#ivForm [type="submit"]'); await finishedStep();
+      const chart = await page.locator('#rtiProgressChart').boundingBox(), card = await panel.boundingBox();
+      assert.ok(card.y - chart.y > chart.height * 0.7, `${at}：推移のグラフが見える`);
+    }
+    // Esc は手前の画面だけを閉じ、案内と言葉が合ったまま続けられる。何も開いていなければ、やめる
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(parent.url()); await press('#tutorialSetupBtn'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
+    for (const focus of ['#initialTemplateBtn', '#tutorialNext']) {
+      await page.locator(focus).focus(); await page.keyboard.press('Escape'); await page.locator('body > #tutorialPanel').waitFor();
+      assert.match(await page.locator('#tutorialTask').textContent(), /初めて使う.*もう一度開けます/);
+      await page.waitForFunction(() => document.querySelector('.tutorial-tag').textContent === 'ここを押す');
+      await press('#newBtnEmpty.tutorial-target'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
+      assert.match(await page.locator('#tutorialTask').textContent(), /記入済みのExcel/);
+    }
+    await begin(); await page.locator('.cell-input.tutorial-target').press('Escape');
+    assert.equal(await panel.isVisible(), true, '入力の途中では、やめない');
+    for (let i = 0; i < 4; i++) await next.click();
+    await press('#meetingMemoBtn'); await page.locator('#tutorialTitle').focus(); await page.keyboard.press('Escape');
+    assert.deepEqual([await page.locator('#meetingMemoPanel').isVisible(), await panel.isVisible()], [false, true]);
+    await page.locator('#tutorialTitle').focus(); await page.keyboard.press('Escape');
+    assert.equal(await panel.isVisible(), false);
+    // やめたあとも、メニューから最初の画面へ戻って、もう一方を始められる
+    dialogs.length = 0; // ここまでは、途中でページを開き直した分の確認が出ている
+    await page.evaluate(() => markDirty()); // 練習のあとに触った分では、引き止めない
+    await press('#fileMenu summary'); await press('#startScreenBtn'); await page.locator('#emptyState').waitFor();
+    assert.equal(await page.locator('#startScreenBtn').isDisabled(), true);
+    assert.deepEqual(dialogs, []);
     // ---- 準備編 ----
     await page.setViewportSize({ width: 1366, height: 768 });
     const beginSetup = async () => { await page.goto(parent.url()); await page.locator('#tutorialSetupBtn').click(); await panel.waitFor(); };

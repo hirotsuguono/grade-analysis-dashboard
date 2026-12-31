@@ -34,13 +34,15 @@ window.GD_TUTORIAL = (() => {
   /* phase＝流れのどこか。target＝枠で示す場所。clear＝案内で隠さない範囲（なければ target）。view＝先に見せておく場所。
      enter＝画面の条件をそろえる。task＝やってみること（しなくても次へ進める）。example＝例文を入れるボタン。
      isDone＝できたかどうか。done＝できたときの言葉、doneTarget＝そのとき示す場所。press＝「枠の場所へ移動」で移る先（なければ枠の中の最初の操作）。
-     host＝ほかを操作できなくする画面（ダイアログ）。開いている間は案内をその中へ移し、openTask があれば言葉も替える。sheet＝Excelの中身の見本。 */
+     host＝ほかを操作できなくする画面（ダイアログ）。開いている間は案内をその中へ移し、openTask（説明だけなら openNote）があれば言葉も替える。
+     そこで閉じられても続けられるよう、task には開き直し方を書く。sheet＝Excelの中身の見本。 */
   const setupSteps = [
-    { phase: '名簿の登録', title: '名簿用のExcelを用意する', tag: 'ここで発行', target: () => byId(setupOpen() ? 'initialTemplateBtn' : 'newBtnEmpty'), host: () => setupOpen() ? byId('setupDialog') : null,
+    { phase: '名簿の登録', title: '名簿用のExcelを用意する', tag: 'ここで発行', target: () => setupOpen() ? byId('initialTemplateBtn') : data ? byId('fileMenu').querySelector('summary') : byId('newBtnEmpty'), host: () => setupOpen() ? byId('setupDialog') : null,
       enter() { if (!setupOpen()) byId(data ? 'startFirstHeader' : 'newBtnEmpty').click(); },
-      text: '最初の画面の「初めて使う」を押すと、この画面が開きます。①で名簿用のExcelを発行し、学年・クラス・出席番号・氏名を貼り付けて保存します。生徒IDは自動で付きます。',
+      text: '最初の画面の「初めて使う」を押すと、名簿を登録する画面が開きます。①で名簿用のExcelを発行し、学年・クラス・出席番号・氏名を貼り付けて保存します。生徒IDは自動で付きます。',
       sheet: { caption: '「名簿入力」シートの見本', rows: [['学年', 'クラス', '出席番号', '氏名'], ...ROSTER.slice(0, 2).map(s => [2, s.group, s.number, s.name])] },
-      note: '記入済みのExcelを用意してあります。発行しなくても「次へ」で進めます。' },
+      task: () => `「${data ? 'ファイル」→「新しく作成' : '初めて使う'}」を押すと、名簿を登録する画面をもう一度開けます。`,
+      openNote: '記入済みのExcelを用意してあります。発行しなくても「次へ」で進めます。' },
     { phase: '名簿の登録', title: '名簿を読み込んで登録する', host: () => setupOpen() ? byId('setupDialog') : null,
       target: () => !setupOpen() ? byId('newBtnEmpty') : byId(byId('initialApplyBtn').hidden ? 'initialImportBtn' : 'initialApplyBtn'),
       enter() { if (!finished.has(at) && !setupOpen()) byId('newBtnEmpty').click(); },
@@ -59,7 +61,7 @@ window.GD_TUTORIAL = (() => {
       isDone: () => data.tests.length > 0,
       done: '点数が入りました。空欄の生徒は「未入力」のままで、0点にはなりません。直したいときは、この表に直接入力できます。', doneTarget: () => byId('scoreTableWrap').closest('.card') },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
-      text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したデータを開く」から続けられます。',
+      text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
       note: '保存しなくて大丈夫です。' },
   ];
   const supportSteps = [
@@ -105,9 +107,9 @@ window.GD_TUTORIAL = (() => {
       task: '枠の「架空生徒015」を押し、支援の内容を書いて「記録する」を押してみましょう。', openTask: '支援の内容を書いて、「記録する」を押してみましょう。',
       example: () => { if (!supportOpen()) supportCard().click(); fill('ivTitle', SUPPORT); },
       isDone: () => data.interventions.length > 0,
-      done: '支援の記録と、これまでの推移が並びました。横の線がTierの分かれ目、点線が支援を始めたときの得点率です。次のテストの点数を入れると、その後の変化がここに続きます。', doneTarget: () => byId('rtiProgressCard') },
+      done: '支援の記録と、これまでの推移が並びました。横の線がTierの分かれ目（しきい値）、点線が支援を始めたときの得点率です。次のテストの点数を入れると、その後の変化がここに続きます。', doneTarget: () => byId('rtiProgressCard') },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
-      text: '点数・メモ・会議の記録・支援の記録は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したデータを開く」から続けられます。',
+      text: '点数・メモ・会議の記録・支援の記録は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
       note: '保存しなくて大丈夫です。' },
   ];
 
@@ -121,7 +123,7 @@ window.GD_TUTORIAL = (() => {
   let practice = null; // { token, testId }
   let at = -1;         // 今の手順。steps.length なら終わりの画面、-1 なら表示していない
   let finished = new Set();
-  let starting = false, marked = null, clearArea = null, lit = [], painting = false, painted = '';
+  let starting = false, marked = null, lit = [], painting = false, painted = '';
 
   const panel = document.createElement('section');
   panel.className = 'tutorial-panel';
@@ -144,14 +146,16 @@ window.GD_TUTORIAL = (() => {
   ICONS['テストの登録'] = ICONS['成績入力'];
   panel.innerHTML = `<div class="tutorial-head"><p class="tutorial-count" id="tutorialCount"></p><button type="button" class="btn btn-sm" id="tutorialQuit">やめる</button></div>
     <div class="tutorial-progress" id="tutorialProgress" aria-hidden="true"></div>
-    <div class="tutorial-body">
+    <div class="tutorial-body"><div class="tutorial-main">
     <div class="tutorial-title"><span class="tutorial-icon" id="tutorialIcon" aria-hidden="true"></span><h2 id="tutorialTitle" tabindex="-1"></h2></div>
     <p id="tutorialText"></p>
     <ul class="tutorial-summary" id="tutorialSummary" aria-label="たどった流れ"></ul>
+    </div><div class="tutorial-side">
     <table class="tutorial-sheet" id="tutorialSheet"><caption></caption><tbody></tbody></table>
     <p class="tutorial-task" id="tutorialTask"></p>
     <button type="button" class="btn btn-ghost btn-sm" id="tutorialExample">例文を入れる</button>
     <p class="tutorial-done" id="tutorialDone" role="status"></p>
+    </div>
     <div class="tutorial-actions" id="tutorialNav"><button type="button" class="btn btn-ghost btn-sm" id="tutorialShow">枠の場所へ移動</button><span class="tutorial-move"><button type="button" class="btn btn-ghost btn-sm" id="tutorialBack">戻る</button><button type="button" class="btn btn-primary btn-sm" id="tutorialNext">次へ</button></span></div>
     <div class="tutorial-actions" id="tutorialEnd"><button type="button" class="btn btn-primary btn-sm" id="tutorialContinue">続けて支援編へ</button><button type="button" class="btn btn-primary btn-sm" id="tutorialOwn">自分のクラスで始める</button><button type="button" class="btn btn-ghost btn-sm" id="tutorialStay">もう少し触ってみる</button><button type="button" class="btn btn-ghost btn-sm" id="tutorialHome">最初の画面に戻る</button></div>
     </div>`;
@@ -202,6 +206,7 @@ window.GD_TUTORIAL = (() => {
   document.addEventListener('click', event => {
     if (at < 0 || course !== courses.setup) return;
     const id = event.target.closest?.('button')?.id;
+    if (id === 'initialImportBtn' && at === 0) show(1); // 先に②を押したら、読み込む手順へ進める
     if (id === 'initialImportBtn') choosePracticeFile('initialXlsxInput', rosterBook(), '練習用の名簿.xlsx');
     else if (['importTestBtn', 'prepareTestImportBtn'].includes(id) && isPractice()) choosePracticeFile('testXlsxInput', testBook(), '練習用のテスト.xlsx');
     else return;
@@ -232,28 +237,37 @@ window.GD_TUTORIAL = (() => {
     }
   }
 
-  const isNarrow = () => innerWidth <= 700;
+  // 左の列が上に並ぶ幅では、案内を四隅に置くと見る場所や操作に重なるので、画面の下いっぱいに置く
+  const isCompact = () => innerWidth < 1024;
+  const dockHeight = () => panel.dataset.corner === 'dock' ? panel.offsetHeight : 0;
   const hostOf = () => steps[at]?.host?.() || null;
   // 枠が見えている間は「枠の場所へ移動」を出さない（キーボードで順に移ったときだけ現れる）
   const watchTarget = () => new IntersectionObserver(entries => {
     const { intersectionRatio, intersectionRect } = entries.at(-1);
     byId('tutorialShow').classList.toggle('is-near', intersectionRatio >= 0.5 || intersectionRect.height >= 200);
-  }, { rootMargin: `0px 0px ${isNarrow() && !hostOf() && !steps[at]?.narrowTop ? '-45%' : '0px'} 0px`, threshold: [0, 0.25, 0.5, 0.75, 1] });
+  }, { rootMargin: `0px 0px ${-dockHeight()}px 0px`, threshold: [0, 0.25, 0.5, 0.75, 1] });
   let seen = { disconnect() {} };
   function mark(el, block, clear) {
     marked?.classList.remove('tutorial-target');
     marked = el || null;
-    clearArea = clear || marked;
     const also = clear || (steps[at]?.floating ? steps[at].view() : null);
     lit = marked ? [marked, ...(also && also !== marked ? [also] : [])].map(litArea) : [];
     seen.disconnect();
     if (!marked) return;
     marked.classList.add('tutorial-target');
-    seen = watchTarget(); seen.observe(marked);
-    if (block !== 'none') marked.scrollIntoView({ block: block || 'start', inline: 'nearest' });
+    const bring = () => { steps[at].view?.()?.scrollIntoView({ block: 'start' }); if (block !== 'none') marked.scrollIntoView({ block: block || 'start', inline: 'nearest' }); };
+    bring();
     placePanel();
+    if (dockHeight()) { // 案内を下に置いたぶん、見える所を上へずらす。グラフが隠れるときは、見出しよりグラフを見せる
+      bring();
+      const chart = marked.querySelector('.chart'), box = chart?.getBoundingClientRect();
+      if (chart && innerHeight - dockHeight() - box.top < box.height * 0.7) chart.scrollIntoView({ block: 'end' });
+    }
+    seen = watchTarget(); seen.observe(marked);
   }
-  // 中で送れる欄からはみ出した分を除いた、いま見えている範囲
+  // 上に残る帯（練習中の帯と、保存などの帯）の下の端
+  const topEdge = el => { const header = document.querySelector('.app-header'); return Math.max(bar.getBoundingClientRect().bottom, hostOf() || header.contains(el) ? 0 : header.getBoundingClientRect().bottom); };
+  // 中で送れる欄や、上に残る帯からはみ出した分を除いた、いま見えている範囲
   const litArea = el => {
     const boxes = [];
     for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') boxes.push(up);
@@ -261,7 +275,7 @@ window.GD_TUTORIAL = (() => {
   };
   function visibleRect({ el, boxes }) {
     const r = el.getBoundingClientRect(), seenRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    for (const box of [...boxes.map(b => b.getBoundingClientRect()), { left: 0, top: 0, right: innerWidth, bottom: innerHeight }]) {
+    for (const box of [...boxes.map(b => b.getBoundingClientRect()), { left: 0, top: topEdge(el), right: innerWidth, bottom: innerHeight }]) {
       seenRect.left = Math.max(seenRect.left, box.left); seenRect.right = Math.min(seenRect.right, box.right);
       seenRect.top = Math.max(seenRect.top, box.top); seenRect.bottom = Math.min(seenRect.bottom, box.bottom);
     }
@@ -272,7 +286,49 @@ window.GD_TUTORIAL = (() => {
     if (!step || !marked) return '';
     if (finished.has(at)) return step.doneTarget ? 'ここを見る' : '';
     if (marked.matches('input, textarea') || marked.querySelector('textarea, input[type="text"], input:not([type])')) return 'ここに入力';
-    return step.tag || (step.task ? 'ここを押す' : 'ここを見る');
+    return (!step.host || hostOf()) && step.tag || (step.task ? 'ここを押す' : 'ここを見る');
+  }
+  // 札を置く場所に、文字や操作するものがどれだけあるか
+  function covered(left, top) {
+    const width = tag.offsetWidth, height = tag.offsetHeight, found = new Set();
+    for (let x = left + 2; x < left + width; x += 10) for (const y of [top + 2, top + height / 2, top + height - 2]) found.add(document.elementFromPoint(x, y));
+    found.delete(null);
+    let area = 0;
+    for (const el of found) {
+      const control = panel.contains(el) ? panel : el.closest('button:not(.rti-card), input, select, textarea, summary, canvas');
+      const solid = control === marked && !marked.matches('.btn') ? null : control;
+      const range = document.createRange();
+      const rects = solid ? [solid.getBoundingClientRect()] : [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE && node.data.trim()).flatMap(node => { range.selectNodeContents(node); return [...range.getClientRects()]; });
+      const weight = solid?.matches('canvas') ? 0.1 : 1; // グラフは余白が多い
+      for (const r of rects) area += weight * Math.max(0, Math.min(r.right, left + width) - Math.max(r.left, left)) * Math.max(0, Math.min(r.bottom, top + height) - Math.max(r.top, top));
+    }
+    return area;
+  }
+  // 札は、まわりの文字にいちばん重ならない所へ置く。上下が空いていなければ、横か、枠の線の上に置く
+  function placeTag(target, top, bottom) {
+    const width = tag.offsetWidth, height = tag.offsetHeight, clamp = x => Math.max(8, Math.min(x, innerWidth - width - 8));
+    const [start, end, middle] = [clamp(target.left), clamp(target.right - width), (target.top + target.bottom - height) / 2];
+    const line = Math.max(top, target.top - 5 - height / 2); // 上の枠線の上
+    const above = [['above', start, target.top - height - 14], ['above', end, target.top - height - 14]];
+    const below = [['below', start, target.bottom + 14], ['below', end, target.bottom + 14]];
+    const edge = [['edge', clamp(target.left + 16), line], ['edge', clamp(target.right - width - 16), line], ['edge', clamp((target.left + target.right - width) / 2), line]];
+    const beside = [['right', target.right + 14, middle], ['left', target.left - width - 14, middle]];
+    // 名簿の行のように上下も詰まっている所では、行の中の空いた所にも置く
+    const within = marked.matches('.btn, input, summary') ? [] : [0.5, 0.6, 0.7].map(part => ['edge', clamp(target.left + (target.right - target.left) * part - width / 2), middle]);
+    const spots = marked.matches('.btn') ? [...below, ...above, ...beside, ...edge]
+      : [...above, ...below, ...(target.bottom - target.top > 100 ? edge : [...beside, ...edge, ...within])];
+    let best = null;
+    for (const [side, x, y] of spots) {
+      if (x < 8 || x + width > innerWidth - 8 || y < top || y + height > bottom) continue;
+      const area = covered(x, y);
+      if (!best || area < best.area) best = { side, x, y, area };
+      if (!area) break;
+    }
+    best ||= { side: 'edge', x: start, y: Math.max(top, target.top - height) };
+    tag.dataset.side = best.side;
+    tag.classList.toggle('is-end', best.x === end && end !== start);
+    tag.style.left = `${best.x}px`;
+    tag.style.top = `${best.y}px`;
   }
   // 送ったり表示が変わったりしても、幕の明るい所と札がついていくようにする
   function paint() {
@@ -280,7 +336,7 @@ window.GD_TUTORIAL = (() => {
     requestAnimationFrame(paint);
     const end = !steps[at], hosted = layer.parentElement !== document.body;
     const rects = lit.map(visibleRect), target = marked ? rects[0] : null, text = target ? tagText() : '';
-    const state = JSON.stringify([end, hosted, rects, text, innerWidth, innerHeight]);
+    const state = JSON.stringify([end, hosted, rects, text, innerWidth, innerHeight, panel.dataset.corner, panel.offsetHeight]);
     if (state === painted) return;
     painted = state;
     dim.style.display = !hosted && (end || rects.some(Boolean)) ? '' : 'none';
@@ -291,36 +347,41 @@ window.GD_TUTORIAL = (() => {
     tag.hidden = !text;
     if (!text) return;
     tag.textContent = text;
-    const height = tag.offsetHeight + 14, barHeight = hosted ? 0 : bar.offsetHeight;
-    // ボタンの上には説明の文があることが多いので、下に空きがあれば下に出す
-    const below = target.bottom + height < innerHeight && (target.top - height < barHeight || marked.matches('.btn'));
-    tag.dataset.side = below ? 'below' : 'above';
-    const start = text === 'ここに入力' && target.right - target.left > 200 ? target.right - tag.offsetWidth : target.left; // 広い欄では、欄の名前を隠さないよう右に寄せる
-    tag.style.left = `${Math.max(8, Math.min(start, innerWidth - tag.offsetWidth - 8))}px`;
-    tag.style.top = `${below ? target.bottom + 14 : Math.max(barHeight + 4, target.top - height)}px`;
+    placeTag(target, topEdge(marked) + 4, innerHeight - dockHeight() - 4);
   }
-  // 示している場所にいちばん重ならない隅へ置く（狭い画面では下。下に入力欄が出るときは上）
+  // 示している場所に重ならない隅へ置く。空いた隅がなければ、下いっぱいに置く。
+  // ほかを操作できなくする画面が開いている間は、その横（横に並ばない幅では、その画面のいちばん上）に置き、確定のボタンを隠さない
   function placePanel() {
     if (panel.hidden || !marked) return;
-    const target = clearArea.getBoundingClientRect();
+    panel.dataset.corner = pickCorner();
+    document.documentElement.style.setProperty('--tutorial-dock', `${dockHeight()}px`);
+  }
+  function pickCorner() {
+    if (panel.parentElement !== document.body) return innerWidth < 800 ? 'inline' : 'beside';
+    if (isCompact()) return steps[at].narrowTop ? 'top' : 'dock';
+    const areas = lit.map(({ el }) => el.getBoundingClientRect());
     let best = null;
     for (const corner of ['bottom-right', 'bottom-left', 'top-right', 'top-left']) {
       panel.dataset.corner = corner;
       const box = panel.getBoundingClientRect();
-      const overlap = Math.max(0, Math.min(box.right, target.right) - Math.max(box.left, target.left))
-        * Math.max(0, Math.min(box.bottom, target.bottom) - Math.max(box.top, target.top));
+      const overlap = areas.reduce((sum, r) => sum + Math.max(0, Math.min(box.right, r.right) - Math.max(box.left, r.left)) * Math.max(0, Math.min(box.bottom, r.bottom) - Math.max(box.top, r.top)), 0);
+      if (!overlap) return corner;
       if (!best || overlap < best.overlap) best = { corner, overlap };
     }
-    panel.dataset.corner = best.corner;
+    return steps[at].floating ? best.corner : 'dock'; // メモ欄は右下に出るので、下には置かない
+  }
+  function showTask() {
+    const step = steps[at], hosted = !!hostOf(), told = hosted && (step.openTask || step.openNote) || step.task || step.note;
+    setText('tutorialTask', finished.has(at) ? '' : typeof told === 'function' ? told() : told);
+    byId('tutorialTask').classList.toggle('is-note', !step.task || hosted && !!step.openNote);
   }
   function markStep() {
     const step = steps[at], done = finished.has(at) && step.doneTarget;
-    // 狭い画面の名簿の登録では、まず上の説明から読めるようにする（枠へは「枠の場所へ移動」で進む）
-    const readFirst = isNarrow() && setupOpen() && byId('initialApplyBtn').hidden;
+    // 横に並ばない幅の名簿の登録では、まず上の説明から読めるようにする（枠へは「枠の場所へ移動」で進む）
+    const readFirst = innerWidth < 800 && setupOpen() && byId('initialApplyBtn').hidden;
     if (readFirst) byId('setupDialog').scrollTop = 0;
-    step.view?.()?.scrollIntoView({ block: 'start' });
-    if (step.openTask && !finished.has(at)) setText('tutorialTask', !hostOf() ? step.task : typeof step.openTask === 'function' ? step.openTask() : step.openTask);
-    mark(done ? step.doneTarget() : step.target(), step.floating ? 'none' : hostOf() ? (readFirst ? 'none' : 'nearest') : done ? 'start' : isNarrow() && step.narrowBlock || step.block, done ? null : step.clear?.());
+    showTask();
+    mark(done ? step.doneTarget() : step.target(), step.floating ? 'none' : hostOf() ? (readFirst ? 'none' : 'nearest') : done ? 'start' : isCompact() && step.narrowBlock || step.block, done ? null : step.clear?.());
   }
   function openStepScreen() {
     const step = steps[at];
@@ -387,13 +448,12 @@ window.GD_TUTORIAL = (() => {
     showSheet(step?.sheet);
     byId('tutorialContinue').hidden = course !== courses.setup;
     byId('tutorialOwn').className = `btn btn-sm ${course === courses.setup ? 'btn-ghost' : 'btn-primary'}`;
-    setText('tutorialTask', end || isDone ? '' : step.task || step.note);
-    byId('tutorialTask').classList.toggle('is-note', !step?.task);
+    if (end) setText('tutorialTask', '');
     byId('tutorialExample').hidden = end || isDone || !step.example;
     byId('tutorialDone').textContent = isDone ? step.done : '';
     byId('tutorialBack').disabled = at === 0;
     byId('tutorialNext').textContent = at === steps.length - 1 ? '終わる' : '次へ';
-    if (end) { mark(null); panel.dataset.corner = 'center'; } else openStepScreen();
+    if (end) { mark(null); panel.dataset.corner = 'center'; document.documentElement.style.removeProperty('--tutorial-dock'); } else openStepScreen();
     byId('tutorialTitle').focus({ preventScroll: true });
   }
   // 画面側の処理が終わってから、できたかどうかを確かめる
@@ -416,6 +476,7 @@ window.GD_TUTORIAL = (() => {
     at = -1;
     mark(null);
     panel.hidden = bar.hidden = true;
+    document.documentElement.style.removeProperty('--tutorial-dock');
     window.GD_NOTIFY.clearNotice();
     document.body.classList.remove('tutorial-open', 'tutorial-top', 'tutorial-setup');
     forgetPracticeChanges();
@@ -469,8 +530,14 @@ window.GD_TUTORIAL = (() => {
   byId('tutorialQuit').onclick = leave;
   byId('tutorialStay').onclick = leave;
   byId('tutorialOwn').onclick = () => { close(); byId('startFirstHeader').click(); };
-  byId('tutorialHome').onclick = () => { close(); location.reload(); };
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); leave(); } });
+  byId('tutorialHome').onclick = byId('startScreenBtn').onclick = () => { close(); forgetPracticeChanges(); location.reload(); };
+  // Esc は、手前に開いているもの（名簿・確認・支援の画面、メモ欄、メニュー）だけを閉じる。何も開いていなければ、チュートリアルをやめる
+  document.addEventListener('keydown', event => {
+    if (at < 0 || event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog:modal')) return;
+    if (!memoOpen() && event.target.matches('input, select, textarea')) return; // 入力の途中では、やめない
+    event.preventDefault();
+    if (memoOpen()) byId('meetingMemoMinimize').click(); else leave();
+  });
 
   for (const type of ['click', 'change', 'submit']) document.addEventListener(type, later(check));
   // メモ欄が開いたら、枠と案内をメモ欄に合わせる

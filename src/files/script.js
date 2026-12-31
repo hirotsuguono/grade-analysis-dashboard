@@ -950,7 +950,7 @@ function applyJsonText(text, name, handle) {
     window.GD_TUTORIAL?.loaded();
     $('saveBtn').disabled = false;
     $('rosterBtn').disabled = false;
-    $('backupBtn').disabled = false;
+    $('backupBtn').disabled = $('startScreenBtn').disabled = false;
     $('roleBtn').disabled = false;
     updateRoleUI(); // ロールに応じたUI（admin-onlyの表示制御）を反映
     $('datasetName').textContent = `${data.name || ''}（${fileName}）`;
@@ -979,7 +979,7 @@ function applyJsonText(text, name, handle) {
       try {
         $('emptyState').hidden = !!data;
         $('appMain').hidden = !data;
-        for (const id of ['saveBtn', 'rosterBtn', 'backupBtn', 'roleBtn']) $(id).disabled = !data;
+        for (const id of ['saveBtn', 'rosterBtn', 'backupBtn', 'startScreenBtn', 'roleBtn']) $(id).disabled = !data;
         $('datasetName').textContent = data ? `${data.name || ''}（${fileName}）` : '';
         updateRoleUI(); updateSaveStatus();
         if (data) renderAll();

@@ -1984,6 +1984,7 @@ input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin
    幅1024px未満では、左の列を上に並べ、固定もしない。 */
 :root {
   --tutorial-bar: 0px; /* チュートリアル中だけ出る帯の高さ */
+  --tutorial-dock: 0px; /* 案内を画面の下いっぱいに置いたときの高さ（tutorial.js が入れる） */
   --header-height: calc(63px + var(--tutorial-bar));
   --side-width: 216px;
 }
@@ -2757,7 +2758,8 @@ body:not(.is-admin) .toolbar .btn-group ~ .btn-primary {
 }
 
 /* チュートリアル中は、帯と「ここを押す」の札のぶん、上を空けて送る */
-html:has(body.tutorial-open) { scroll-padding-top: calc(var(--tutorial-bar) + 44px); }
+html:has(body.tutorial-open) { scroll-padding: calc(var(--tutorial-bar) + 44px) 0 var(--tutorial-dock); }
+.tutorial-open .app-content { padding-bottom: calc(24px + var(--tutorial-dock)); } /* 下のほうも、案内の上まで送れるようにする */
 @media (min-width: 1024px) { html:has(body.tutorial-open) { scroll-padding-top: calc(var(--header-height) + 44px); } }
 
 /* 高さの小さい画面（1366×768など）では、左の列を詰めて「データを追加」まで見えるようにする */
@@ -3214,10 +3216,18 @@ body > .tutorial-layer { border: 4px solid var(--tutorial); }
   box-shadow: var(--shadow-md); font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; animation: tutorial-tag 0.7s ease-in-out 4;
 }
 .tutorial-tag::after { content: ''; position: absolute; left: 20px; border: 6px solid transparent; }
+.tutorial-tag.is-end::after { left: auto; right: 20px; }
+.tutorial-tag[data-side=edge] { animation: none; }
+.tutorial-tag[data-side=edge]::after { display: none; }
+.tutorial-tag[data-side=right]::after, .tutorial-tag[data-side=left]::after { top: calc(50% - 6px); }
+.tutorial-tag[data-side=right]::after { left: auto; right: 100%; border-right-color: var(--tutorial); }
+.tutorial-tag[data-side=left]::after { left: 100%; right: auto; border-left-color: var(--tutorial); }
 .tutorial-tag[data-side=above]::after { top: 100%; border-top-color: var(--tutorial); }
 .tutorial-tag[data-side=below]::after { bottom: 100%; border-bottom-color: var(--tutorial); }
 @keyframes tutorial-tag { 50% { transform: translateY(-5px); } }
-.tutorial-open dialog::backdrop { background: var(--tutorial-veil); }
+/* 名簿の登録などの画面が開いていても、「練習中」の帯は隠さず、ぼかさない */
+.tutorial-open dialog::backdrop { top: 44px; background: var(--tutorial-veil); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tutorial-open dialog:modal { top: var(--tutorial-bar); max-height: calc(100vh - var(--tutorial-bar) - 24px); }
 
 .tutorial-panel {
   --primary: var(--tutorial); --primary-fill: var(--tutorial); --primary-dark: var(--tutorial); --primary-hover: var(--tutorial-dark);
@@ -3232,6 +3242,35 @@ body > .tutorial-layer { border: 4px solid var(--tutorial); }
 .tutorial-panel[data-corner$=right] { right: 16px; }
 .tutorial-panel[data-corner$=left] { left: 16px; }
 .tutorial-panel[data-corner=center] { inset: var(--tutorial-bar) 0 0; margin: auto; height: fit-content; width: min(520px, calc(100vw - 32px)); }
+/* 下いっぱい（メモのときは上いっぱい）。四隅に置くと、見る場所に重なるときに使う */
+.tutorial-panel[data-corner=dock] { inset: auto 0 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }
+.tutorial-panel[data-corner=top] { inset: var(--tutorial-bar) 0 auto; width: auto; max-height: 50vh; border-radius: 0 0 14px 14px; }
+/* 名簿の登録などの画面が開いているとき：横に並べる。並ばない幅では、その画面のいちばん上に置く */
+.tutorial-open dialog:modal {
+  --panel-width: clamp(320px, calc(100vw - 608px), 400px);
+  --dialog-width: min(560px, calc(100vw - var(--panel-width) - 48px));
+}
+.tutorial-panel[data-corner=beside] { inset: var(--tutorial-bar) max(16px, calc(50vw - var(--dialog-width) / 2 - var(--panel-width) - 16px)) 0 auto; margin: auto 0; width: var(--panel-width); height: fit-content; }
+.tutorial-open dialog:has(> [data-corner=beside]) { width: var(--dialog-width); margin-left: min(calc(50vw - var(--dialog-width) / 2), calc(100vw - var(--dialog-width) - var(--panel-width) - 32px)); }
+.tutorial-panel[data-corner=inline] { position: static; width: auto; max-height: none; border-width: 0 0 2px; border-radius: 0; box-shadow: none; }
+[data-corner=inline] #tutorialText { display: none; }
+#setupDialog > [data-corner=inline] #tutorialText { display: block; }
+.tutorial-open dialog .dialog-actions { position: sticky; bottom: 0; padding: 12px 0; background: var(--surface); }
+[data-corner=dock]:has(.tutorial-sheet:not([hidden])) { max-height: 60vh; }
+/* できたあとは「できました」を読んでもらい、そのぶん画面を広く見せる */
+[data-corner=dock]:has(.tutorial-done:not(:empty)) #tutorialText { display: none; }
+@media (min-width: 701px) {
+  :is([data-corner=dock], [data-corner=top]) .tutorial-body { display: flex; gap: 24px; }
+  :is([data-corner=dock], [data-corner=top]) :is(.tutorial-main, .tutorial-side) { flex: 1 1 0; min-width: 0; }
+  :is([data-corner=dock], [data-corner=top]) .tutorial-side:not(:has(> :not([hidden], :empty))) { display: none; }
+  :is([data-corner=dock], [data-corner=top]) #tutorialNav { flex: none; flex-direction: column; align-items: flex-end; justify-content: flex-end; margin: 0; }
+  [data-corner=dock]:has(.tutorial-done:not(:empty)) .tutorial-main { flex: none; }
+}
+@media (min-width: 701px) and (max-width: 1023px) {
+  [data-corner=dock]:has(.tutorial-done:not(:empty)) .tutorial-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; }
+  [data-corner=dock]:has(.tutorial-done:not(:empty)) .tutorial-side { grid-area: 2 / 1; }
+  [data-corner=dock]:has(.tutorial-done:not(:empty)) #tutorialNav { grid-area: 1 / 2 / 3; }
+}
 .tutorial-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 2px 10px 2px 18px; background: var(--tutorial); color: var(--surface); }
 .tutorial-panel .tutorial-count { margin: 0; font-size: var(--fs-sm); font-weight: 700; }
 #tutorialQuit { border-color: transparent; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
@@ -3263,6 +3302,8 @@ body > .tutorial-layer { border: 4px solid var(--tutorial); }
 .tutorial-done:not(:empty)::before { content: '✓ できました'; display: block; color: var(--tutorial); font-weight: 700; }
 .tutorial-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .tutorial-move { display: flex; gap: 8px; margin-left: auto; }
+#tutorialNav { position: sticky; bottom: 0; margin: 4px -18px -16px; padding: 8px 18px 16px; background: var(--surface); } /* 説明が長くても「次へ」が見えるようにする */
+:is([data-corner=dock], [data-corner=top]) .tutorial-body > div > :last-child { margin-bottom: 0; }
 #tutorialEnd { justify-content: center; }
 .tutorial-setup .app-notice { display: none; }
 #tutorialShow.is-near:not(:focus-visible) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; min-height: 0; border: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
@@ -3271,14 +3312,11 @@ body > .tutorial-layer { border: 4px solid var(--tutorial); }
 .tutorial-sheet th, .tutorial-sheet td { padding: 3px 8px; border: 1px solid var(--border-strong); text-align: left; font-weight: 400; }
 .tutorial-sheet th { background: var(--surface-3); }
 .tutorial-target { outline: 3px solid var(--tutorial); outline-offset: 4px; border-radius: var(--radius); scroll-margin: 16px; }
-dialog .tutorial-target { scroll-margin: 52px 16px 16px; }
+dialog .tutorial-target { scroll-margin: 52px 16px 84px; }
 #tutorialSetupBtn, #tutorialBtn { border-color: var(--tutorial); color: var(--tutorial); }
 @media (max-width: 1023px) { .tutorial-open:not(.tutorial-top) .meeting-memo-launcher { visibility: hidden; } }
 @media (max-width: 700px) {
-  .tutorial-panel, .tutorial-panel[data-corner] { inset: auto 0 0 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }
-  .tutorial-top .tutorial-panel[data-corner] { inset: var(--tutorial-bar) 0 auto 0; border-radius: 0 0 14px 14px; }
-  dialog .tutorial-panel[data-corner] { position: static; max-height: none; border-width: 0 0 2px; border-radius: 0; box-shadow: none; } /* 入力欄を隠さないよう、画面の中のいちばん上に置く */
-  #ivDialog #tutorialText { display: none; }
+  .tutorial-panel[data-corner=center] { inset: auto 0 0; margin: 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }
   .tutorial-head { min-height: 40px; }
   .tutorial-icon { width: 32px; height: 32px; }
   .tutorial-icon svg { width: 20px; height: 20px; }
@@ -3287,9 +3325,7 @@ dialog .tutorial-target { scroll-margin: 52px 16px 16px; }
   .is-end .tutorial-icon { width: 40px; height: 40px; }
   .is-end .tutorial-icon svg { width: 26px; height: 26px; }
   .tutorial-panel .tutorial-task, .tutorial-panel .tutorial-done:not(:empty) { padding: 6px 12px; }
-  .tutorial-open > .tutorial-panel .tutorial-actions { position: sticky; bottom: 0; margin: 0 -18px -16px; padding: 8px 18px 12px; background: var(--surface); }
-  html:has(body.tutorial-open:not(.tutorial-top)) { scroll-padding-bottom: 50vh; }
-  .tutorial-open .app-content { padding-bottom: 50vh; } /* 下のほうも、案内の上まで送れるようにする */
+  #tutorialNav { margin-top: 0; padding: 6px 18px 10px; }
 }
 @media print { .tutorial-panel, .tutorial-bar, .tutorial-layer { display: none; } .tutorial-target { outline: none; } }
 
