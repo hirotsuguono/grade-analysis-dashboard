@@ -1,19 +1,20 @@
 'use strict';
 /* チュートリアル：架空データを使い、本物の画面で案内する。
-   準備編＝名簿の登録 → テストの取り込み → 保存。支援編＝点数を入れる → 教科部会で検討する → メモする → 支援を決めて記録する（1人の生徒の話）。
+   準備編＝名簿の登録 → テストの取り込み → 保存。支援編＝テストの取り込み → 教科部会で検討する → メモする → 支援を決めて記録する（1人の生徒の話）。
    自分から始めたときだけ動き、自分の成績データには触れない。
-   Uses globals from script.js (data, ui, dirty, getScore, rebuildIndex, applyJsonText, renderAll, localDateString, updateSaveStatus, sortedStudents, activeDataToken), GD_INITIAL, GD_EXCEL and GD_MEETING. */
+   案内中は、枠で示した所だけが動く。Excelの発行・ファイル選び・保存は練習用に置き換え、ファイルは出し入れしない。
+   Uses globals from script.js (data, ui, dirty, rebuildIndex, applyJsonText, renderAll, localDateString, updateSaveStatus, sortedStudents, activeDataToken), GD_INITIAL, GD_EXCEL and GD_MEETING. */
 window.GD_TUTORIAL = (() => {
   const byId = id => document.getElementById(id);
   const cardOf = id => byId(id).closest('.card');
-  // 話の主役は、サンプルの中で2年生になってから点数が下がっている生徒。最後の回だけを空けておき、同じ点数を入れてもらう
-  const STUDENT_ID = 'demo-student-015', SCORE = 54;
+  // 話の主役は、サンプルの中で2年生になってから点数が下がっている生徒。最後の回は外しておき、Excelの取り込みで入れてもらう
+  const STUDENT_ID = 'demo-student-015';
   const MEMO = '架空生徒015さん、2年生になってから点数が下がっている。授業中の様子はどうか。';
   const POLICY = '授業の最初に、前回の内容を一緒に確認する。次のテストで変化を見る。';
   const SUPPORT = '授業の最初に、前回の内容を一緒に確認する';
 
-  const blankCell = () => byId('scoreTableWrap').querySelector(`.cell-input[data-sid="${STUDENT_ID}"]`);
   const memoCard = () => document.querySelector('#meetingMemoList [data-action="paste"]')?.closest('article') || document.querySelector('.meeting-memos');
+  const meetingFields = () => document.querySelectorAll('.meeting-layout :is(input, textarea)');
   const memoOpen = () => !byId('meetingMemoPanel').hidden;
   const supportCard = () => document.querySelector(`.rti-card[data-sid="${STUDENT_ID}"]`);
   const supportOpen = () => byId('ivDialog').open;
@@ -34,15 +35,22 @@ window.GD_TUTORIAL = (() => {
   /* phase＝流れのどこか。target＝枠で示す場所。clear＝案内で隠さない範囲（なければ target）。view＝先に見せておく場所。
      enter＝画面の条件をそろえる。task＝やってみること（しなくても次へ進める）。example＝例文を入れるボタン。
      isDone＝できたかどうか。done＝できたときの言葉、doneTarget＝そのとき示す場所。press＝「枠の場所へ移動」で移る先（なければ枠の中の最初の操作）。
-     host＝ほかを操作できなくする画面（ダイアログ）。開いている間は案内をその中へ移し、openTask（説明だけなら openNote）があれば言葉も替える。
-     そこで閉じられても続けられるよう、task には開き直し方を書く。sheet＝Excelの中身の見本。 */
+     host＝ほかを操作できなくする画面（ダイアログ）。開いている間は案内をその中へ移し、openTaskがあれば言葉も替える。
+     そこで閉じられても続けられるよう、task には開き直し方を書く。sheet＝Excelの中身の見本（できたあとに出す）。
+     press＝押すだけでできたことにする（Excelの発行や保存は、練習では行わない）。free＝枠のほかに、操作してよい所。 */
+  // 点数はExcelで取り込むのが基本。準備編と支援編で同じ操作を案内する
+  const importStep = { title: '点数を取り込む', tab: 'input', block: 'center', host: importConfirm,
+    target: () => importConfirm() ? byId('appConfirmOk') : byId('importTestBtn'), clear: () => importConfirm()?.querySelector('.dialog-form') || byId('importTestBtn').closest('.btn-group'),
+    task: '「② 記入後に取込」を押してみましょう。練習用の点数が入ります。', openTask: '内容を確かめて、「取り込む」を押しましょう。',
+    doneTarget: () => byId('scoreTableWrap').closest('.card') };
   const setupSteps = [
     { phase: '名簿の登録', title: '名簿用のExcelを用意する', tag: 'ここで発行', target: () => setupOpen() ? byId('initialTemplateBtn') : data ? byId('fileMenu').querySelector('summary') : byId('newBtnEmpty'), host: () => setupOpen() ? byId('setupDialog') : null,
       enter() { if (!setupOpen()) byId(data ? 'startFirstHeader' : 'newBtnEmpty').click(); },
-      text: '最初の画面の「初めて使う」を押すと、名簿を登録する画面が開きます。①で名簿用のExcelを発行し、学年・クラス・出席番号・氏名を貼り付けて保存します。生徒IDは自動で付きます。',
+      text: '「初めて使う」を押すと開く画面です。まず、名簿を貼り付けるExcelを用意します。練習中は、枠で示した所だけが動きます。ファイルのダウンロードや保存はしません。',
       sheet: { caption: '「名簿入力」シートの見本', rows: [['学年', 'クラス', '出席番号', '氏名'], ...ROSTER.slice(0, 2).map(s => [2, s.group, s.number, s.name])] },
       task: () => `「${data ? 'ファイル」→「新しく作成' : '初めて使う'}」を押すと、名簿を登録する画面をもう一度開けます。`,
-      openNote: '記入済みのExcelを用意してあります。発行しなくても「次へ」で進めます。' },
+      openTask: '「① 名簿登録用Excelを発行」を押してみましょう。', press: true, free: () => [byId('startFirstHeader')],
+      done: 'ふだんは、ここでExcelがダウンロードされます。見本のように名簿を貼り付けて保存します。生徒IDは自動で付きます。練習では、記入済みのExcelを用意しました。' },
     { phase: '名簿の登録', title: '名簿を読み込んで登録する', host: () => setupOpen() ? byId('setupDialog') : null,
       target: () => !setupOpen() ? byId('newBtnEmpty') : byId(byId('initialApplyBtn').hidden ? 'initialImportBtn' : 'initialApplyBtn'),
       enter() { if (!finished.has(at) && !setupOpen()) byId('newBtnEmpty').click(); },
@@ -53,26 +61,25 @@ window.GD_TUTORIAL = (() => {
     { phase: 'テストの登録', title: 'テスト用のExcelを用意する', tag: 'ここで発行', tab: 'input', block: 'center', narrowBlock: 'start', target: () => byId('newTestTplBtn'), clear: () => byId('newTestTplBtn').closest('.btn-group'),
       text: 'テストは「成績入力」で登録します。①のExcelには名簿が初めから入っているので、教科・テスト名・実施日と点数を入れて保存します。1つのExcelに10回分まで書けます。',
       sheet: { caption: '「テスト1」シートの見本（一部）', rows: [['クラス', '氏名', '点数'], ...ROSTER.slice(1, 4).map(s => [s.group, s.name, s.score])] },
-      note: '記入済みのExcelを用意してあります。見本の空欄は未入力、「欠」は欠席です。' },
-    { phase: 'テストの登録', title: '点数を取り込む', tab: 'input', block: 'center', host: importConfirm,
-      target: () => importConfirm() ? byId('appConfirmOk') : byId('importTestBtn'), clear: () => importConfirm()?.querySelector('.dialog-form') || byId('importTestBtn').closest('.btn-group'),
+      press: true, task: '「① テスト用Excelを発行」を押してみましょう。',
+      done: 'ふだんは、ここでExcelがダウンロードされます。見本の空欄は未入力、「欠」は欠席です。練習では、記入済みのExcelを用意しました。' },
+    { ...importStep, phase: 'テストの登録',
       text: '記入したExcelを②で取り込みます。取り込む前に、テスト名や人数を確かめられます。',
-      task: '「② 記入後に取込」を押してみましょう。練習用の点数が入ります。', openTask: '内容を確かめて、「取り込む」を押しましょう。',
       isDone: () => data.tests.length > 0,
-      done: '点数が入りました。空欄の生徒は「未入力」のままで、0点にはなりません。直したいときは、この表に直接入力できます。', doneTarget: () => byId('scoreTableWrap').closest('.card') },
+      done: '点数が入りました。空欄の生徒は「未入力」のままで、0点にはなりません。直したいときは、この表に直接入力できます。' },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
       text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
-      note: '保存しなくて大丈夫です。' },
+      press: true, task: '「保存」を押してみましょう。',
+      done: 'ふだんは、ここで保存の方法を選びます。練習なので、ファイルは作っていません。' },
   ];
   const supportSteps = [
-    { phase: '成績入力', title: '点数を入れる', tab: 'input', block: 'end', narrowBlock: 'center', target: blankCell, clear: () => blankCell().closest('tr'),
-      enter() { ui.inSubject = ui.inClass = 'all'; ui.inTest = practice.testId; },
-      text: 'テストが終わったら、「成績入力」で点数を入れます。架空生徒015さんだけが空いています。空欄は「未入力」で、0点にはなりません。',
-      task: `枠の中に ${SCORE} と入れて、Enter を押してみましょう。`,
-      isDone: () => getScore(STUDENT_ID, practice.testId)?.total != null,
-      done: '入りました。平均点もグラフも、支援の候補も、この点数で計算し直されます。' },
+    { ...importStep, phase: '成績入力',
+      enter() { ui.inSubject = ui.inClass = 'all'; ui.inTest = (latestTest() || data.tests.at(-1)).id; },
+      text: 'テストが終わったら、点数を記入したExcelを「成績入力」で取り込みます。ここでは、2年生の第5回実力テストを記入したExcelを用意してあります。練習中は、枠で示した所だけが動きます。',
+      isDone: () => !!latestTest(),
+      done: '学年の点数がまとめて入りました。欠席の生徒は0点にはなりません。平均点もグラフも、支援の候補も、この点数で計算し直されます。あとから受けた生徒の点数や打ち間違いは、この表で直せます。' },
     { phase: '教科部会で検討', title: 'クラス全体を見る', tab: 'overview', target: () => cardOf('histChart'),
-      enter() { ui.ovSubject = ui.ovClass = 'all'; ui.ovTest = practice.testId; },
+      enter() { ui.ovSubject = ui.ovClass = 'all'; ui.ovTest = latestTest().id; },
       text: 'ここからは、英語科の教科部会で、画面を見ながら話し合うつもりで進めます。まず「概要」で、平均点だけでなく点数の散らばりを見ます。全体への手立てが要るのか、一部の生徒への支援が要るのかを考えます。' },
     { phase: '教科部会で検討', title: '支援の候補を見る', tab: 'rti', view: supportCard, target: () => document.querySelector('.rti-board'),
       enter() { ui.rtiSubject = ui.rtiClass = ui.rtiKind = 'all'; ui.rtiBasis = 'latest'; },
@@ -93,12 +100,12 @@ window.GD_TUTORIAL = (() => {
     { phase: '会議の記録', title: 'メモを会議の記録にまとめる', tab: 'meeting', block: 'nearest', view: memoCard, target: () => memoCard()?.querySelector('[data-action="paste"]') || document.querySelector('.meeting-memos'), clear: memoCard,
       text: '書きためたメモは「会議の記録」に並びます。',
       task: '「記録に貼り付け」を押してみましょう。',
-      isDone: () => (data.meetingRecords || []).some(r => r.memoIds.length),
+      isDone: () => (data.meetingRecords || []).some(r => r.memoIds.length), free: () => finished.has(at) ? meetingFields() : [],
       done: '「話し合ったこと・気づき」に入りました。会議名と参加者も書いておくと、あとで探しやすくなります。', doneTarget: () => byId('meetingDiscussion').closest('label') },
     { phase: '支援の決定', title: '支援の内容を決める', tab: 'meeting', target: () => byId('meetingPolicy').closest('label'),
       text: '話し合って決めたことを「今後の方針」に書きます。だれが、いつ、何をするかまで書くと、次の会議で振り返りやすくなります。',
       task: '方針を書いてみましょう。', example: () => fill('meetingPolicy', POLICY),
-      isDone: () => (data.meetingRecords || []).some(r => r.policy.trim()),
+      isDone: () => (data.meetingRecords || []).some(r => r.policy.trim()), free: () => meetingFields(),
       done: '会議の記録に入りました。記録は、あとから開いて直したり、印刷したりできます。' },
     { phase: '支援の記録', title: '生徒ごとの支援を記録する', tab: 'rti', block: 'center',
       target: () => supportOpen() ? byId('ivTitle').closest('label') : supportCard(), clear: () => supportOpen() ? byId('ivForm') : document.querySelector('.rti-col-2'), host: () => supportOpen() ? byId('ivDialog') : null,
@@ -110,7 +117,8 @@ window.GD_TUTORIAL = (() => {
       done: '支援の記録と、これまでの推移が並びました。横の線がTierの分かれ目（しきい値）、点線が支援を始めたときの得点率です。次のテストの点数を入れると、その後の変化がここに続きます。', doneTarget: () => byId('rtiProgressCard') },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
       text: '点数・メモ・会議の記録・支援の記録は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
-      note: '保存しなくて大丈夫です。' },
+      press: true, task: '「保存」を押してみましょう。',
+      done: 'ふだんは、ここで保存の方法を選びます。練習なので、ファイルは作っていません。' },
   ];
 
   // 自分のデータを開いているときは、別のタブ（#tutorial=…&tab=new）で始める。データはタブごとに別なので、元の画面には影響しない
@@ -123,7 +131,7 @@ window.GD_TUTORIAL = (() => {
       text: '次の会議では、支援した生徒の変化を「支援（RTI）」で見ながら、続けるか、変えるかを話し合えます。' + (inNewTab ? BACK : '自分のクラスで始めるときは、まず名簿を登録します。') + 'くわしい使い方は、画面の上の「使い方」→「使い方ガイド」にあります。' },
   };
   let course = courses.support, steps = course.steps;
-  let practice = null; // { token, testId }
+  let practice = null; // { token, latest: { test, scores } }。latest は、支援編で取り込む最後の回
   let at = -1;         // 今の手順。steps.length なら終わりの画面、-1 なら表示していない
   let finished = new Set();
   let starting = false, marked = null, lit = [], painting = false, painted = '';
@@ -158,6 +166,7 @@ window.GD_TUTORIAL = (() => {
     <p class="tutorial-task" id="tutorialTask"></p>
     <button type="button" class="btn btn-ghost btn-sm" id="tutorialExample">例文を入れる</button>
     <p class="tutorial-done" id="tutorialDone" role="status"></p>
+    <p class="tutorial-hint" id="tutorialHint" role="status"></p>
     </div>
     <div class="tutorial-actions" id="tutorialNav"><button type="button" class="btn btn-ghost btn-sm" id="tutorialShow">枠の場所へ移動</button><span class="tutorial-move"><button type="button" class="btn btn-ghost btn-sm" id="tutorialBack">戻る</button><button type="button" class="btn btn-primary btn-sm" id="tutorialNext">次へ</button></span></div>
     <div class="tutorial-actions" id="tutorialEnd"><button type="button" class="btn btn-primary btn-sm" id="tutorialContinue">続けて支援編へ</button><button type="button" class="btn btn-primary btn-sm" id="tutorialOwn">自分のクラスで始める</button><button type="button" class="btn btn-ghost btn-sm" id="tutorialStay">もう少し触ってみる</button><button type="button" class="btn btn-ghost btn-sm" id="tutorialHome">最初の画面に戻る</button></div>
@@ -175,9 +184,9 @@ window.GD_TUTORIAL = (() => {
   const layer = document.createElement('div');
   layer.className = 'tutorial-layer'; layer.id = 'tutorialLayer'; layer.hidden = true;
   layer.setAttribute('aria-hidden', 'true');
-  layer.innerHTML = '<svg class="tutorial-dim" width="100%" height="100%"><mask id="tutorialHoles"><rect width="100%" height="100%" fill="white"/><rect rx="10" fill="black"/><rect rx="10" fill="black"/></mask><rect width="100%" height="100%" mask="url(#tutorialHoles)"/></svg><span class="tutorial-tag"></span>';
+  layer.innerHTML = '<svg class="tutorial-dim" width="100%" height="100%"><mask id="tutorialHoles"><rect width="100%" height="100%" fill="white"/><rect rx="10" fill="black"/><rect rx="10" fill="black"/></mask><rect width="100%" height="100%" mask="url(#tutorialHoles)"/></svg><span class="tutorial-ring"></span><span class="tutorial-tag"></span>';
   document.body.append(layer);
-  const dim = layer.querySelector('.tutorial-dim'), tag = layer.querySelector('.tutorial-tag'), holes = [...layer.querySelectorAll('mask rect')].slice(1);
+  const dim = layer.querySelector('.tutorial-dim'), ring = layer.querySelector('.tutorial-ring'), tag = layer.querySelector('.tutorial-tag'), holes = [...layer.querySelectorAll('mask rect')].slice(1);
 
   const TITLE = document.title;
   let supportSeen = false;
@@ -185,23 +194,29 @@ window.GD_TUTORIAL = (() => {
   const isPractice = () => !!practice && practice.token === activeDataToken;
   const setText = (id, text) => { byId(id).textContent = text || ''; byId(id).hidden = !text; };
 
-  // サンプルの写し。点数を直接入れられるように最後の回を合計点だけにし、主役の1人分を空ける
+  // サンプルの写し。最後の回は外して、Excelとして取り込んでもらう。ふだんの使い方に合わせて、どの回も合計点だけの実力テストにそろえる
   function practiceData() {
     const copy = JSON.parse(JSON.stringify(window.GRADE_DASHBOARD_SAMPLE));
-    const test = copy.tests.at(-1);
-    test.questions = []; test.domains = [];
-    copy.scores = copy.scores.filter(r => !(r.testId === test.id && r.studentId === STUDENT_ID));
-    for (const r of copy.scores) if (r.testId === test.id) { r.questions = {}; r.domains = {}; }
+    for (const t of copy.tests) Object.assign(t, { kind: 'proficiency', questions: [], domains: [] });
+    for (const r of copy.scores) Object.assign(r, { questions: {}, domains: {} });
+    const test = copy.tests.pop(), scores = copy.scores.filter(r => r.testId === test.id);
+    copy.scores = copy.scores.filter(r => r.testId !== test.id);
     copy.meetingMemos = []; copy.meetingRecords = []; copy.interventions = [];
-    return { copy, testId: test.id };
+    return { copy, latest: { test, scores } };
   }
+  const latestTest = () => data.tests.find(t => t.name === practice.latest.test.name && t.date === practice.latest.test.date);
   const rosterBook = () => {
     const wb = window.GD_INITIAL.createTemplate(XLSX);
     XLSX.utils.sheet_add_aoa(wb.Sheets['名簿入力'], ROSTER.map(s => [2, s.group, s.number, s.name]), { origin: 'A10' });
     return wb;
   };
   const scoreOfNew = id => { const score = ROSTER.find(s => s.name === data.students.find(x => x.id === id).name)?.score ?? ''; return score === '' ? null : score === '欠' ? { absent: true } : { total: score }; };
-  const testBook = () => window.GD_EXCEL.testTemplate(XLSX, sortedStudents(), { test: NEW_TEST, scoreOf: scoreOfNew }, { format: 'total' });
+  const testBook = () => {
+    const latest = course === courses.support && practice.latest;
+    return window.GD_EXCEL.testTemplate(XLSX, sortedStudents(), latest
+      ? { test: latest.test, scoreOf: id => latest.scores.find(r => r.studentId === id) || null }
+      : { test: NEW_TEST, scoreOf: scoreOfNew }, { format: 'total' });
+  };
   // 練習では、ファイルを選ぶ画面の代わりに記入済みのExcelを渡す。その先の読み取りと確認は本物と同じ
   function choosePracticeFile(inputId, wb, name) {
     const files = new DataTransfer(), input = byId(inputId);
@@ -209,17 +224,49 @@ window.GD_TUTORIAL = (() => {
     input.files = files.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  document.addEventListener('click', event => {
-    if (at < 0 || course !== courses.setup) return;
-    const id = event.target.closest?.('button')?.id;
-    if (id === 'initialImportBtn' && at === 0) show(1); // 先に②を押したら、読み込む手順へ進める
-    if (id === 'initialImportBtn') choosePracticeFile('initialXlsxInput', rosterBook(), '練習用の名簿.xlsx');
-    else if (['importTestBtn', 'prepareTestImportBtn'].includes(id) && isPractice()) choosePracticeFile('testXlsxInput', testBook(), '練習用のテスト.xlsx');
-    else return;
-    event.preventDefault(); event.stopPropagation();
-  }, true);
+  // 押すボタンによって練習になったり本物になったりしないように、枠で示した所だけを操作できるようにする
+  const CONTROL = 'a, button, input, select, textarea, summary, label, canvas, [role], [tabindex], [data-sid]';
+  const FILES = { initialImportBtn: () => choosePracticeFile('initialXlsxInput', rosterBook(), '練習用の名簿.xlsx'), importTestBtn: () => choosePracticeFile('testXlsxInput', testBook(), '練習用のテスト.xlsx') };
+  function canUse(el) {
+    const step = steps[at], dialog = el.closest('dialog[open]');
+    if (panel.contains(el) || bar.contains(el)) return true;
+    if (dialog && dialog !== byId('setupDialog')) return true; // 支援の記録と、取り込みの確認
+    if (el.closest('#setupCancelBtn')) return true;
+    if (!step) return false;
+    return !!step.task && !finished.has(at) && !!step.target()?.contains(el) || [...(step.free?.() || [])].some(x => x.contains(el));
+  }
+  function showHint() {
+    const step = steps[at];
+    setText('tutorialHint', !step ? 'ほかの所は、案内を閉じてから操作できます。'
+      : `${step.task && !finished.has(at) ? '練習中は、枠で示した所だけが動きます。' : '練習中は、ほかの所は動きません。「次へ」で進みましょう。'}自由に触りたいときは「やめる」を押してください。`);
+    placePanel(); reveal('tutorialHint');
+  }
+  // 案内の中を送らないと見えない幅でも、出した言葉がすぐ見えるようにする
+  const reveal = id => byId(id).scrollIntoView({ block: 'nearest' });
+  const stop = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+  function guard(event) {
+    if (at < 0) return;
+    const el = event.target instanceof Element ? event.target : document.body, key = event.type === 'keydown' ? event.key : '';
+    if ((event.metaKey || event.ctrlKey) && key.toLowerCase() === 's') { stop(event); return void (steps[at]?.press && marked === byId('saveBtn') && !finished.has(at) ? complete() : showHint()); }
+    if (key && (['Tab', 'Escape', 'PageUp', 'PageDown'].includes(key) || !el.closest('input, select, textarea, [role="tab"]'))) return; // 移動と、画面を送る操作（ボタンの Enter は click で受ける）
+    const id = event.type === 'click' && el.closest('button')?.id, next = steps[at + 1];
+    // ①の手順で先に②を押したら、読み込む手順へ進める
+    if (FILES[id] && steps[at]?.press && next?.target() === byId(id)) { stop(event); show(at + 1); FILES[id](); return; }
+    if (event.isTrusted && !canUse(el)) { // 案内が自分で画面を開くときの操作は通す
+      if (!el.closest(CONTROL)) return;
+      stop(event);
+      if (event.type === 'click' || key) showHint();
+      return;
+    }
+    if (event.type !== 'click') return;
+    if (byId('tutorialHint').textContent) { setText('tutorialHint', ''); placePanel(); }
+    if (steps[at]?.press && marked?.contains(el) && hostReady()) { stop(event); complete(); } else if (FILES[id]) { stop(event); FILES[id](); }
+  }
+  // 名簿を登録する画面を閉じたあとの「初めて使う」は、画面を開き直すだけ
+  const hostReady = () => !steps[at].host || !!hostOf();
+  for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'beforeinput', 'paste', 'drop']) window.addEventListener(type, guard, true);
 
-  // 操作せずに次へ進んでも話がつながるように、名簿・点数・メモだけは代わりに入れておく
+  // 操作せずに次へ進んでも話がつながるように、名簿・テスト・メモだけは代わりに入れておく
   function catchUp() {
     if (course === courses.setup) {
       if (at > 1 && !isPractice()) { openPractice(window.GD_INITIAL.planWorkbook(rosterBook(), XLSX).dataset); finished.add(1); }
@@ -232,8 +279,8 @@ window.GD_TUTORIAL = (() => {
     }
     if (!isPractice()) return;
     if (at > 0 && !steps[0].isDone()) {
-      data.scores = data.scores.filter(r => !(r.studentId === STUDENT_ID && r.testId === practice.testId));
-      data.scores.push({ studentId: STUDENT_ID, testId: practice.testId, total: SCORE, domains: {}, questions: {} });
+      const { test, scores } = JSON.parse(JSON.stringify(practice.latest));
+      data.tests.push(test); data.scores.push(...scores);
       rebuildIndex(); finished.add(0);
     }
     const memoStep = steps.findIndex(step => step.phase === 'メモ');
@@ -273,7 +320,9 @@ window.GD_TUTORIAL = (() => {
   }
   // 上に残る帯（練習中の帯と、保存などの帯）の下の端
   const topEdge = el => { const header = document.querySelector('.app-header'); return Math.max(bar.getBoundingClientRect().bottom, hostOf() || header.contains(el) ? 0 : header.getBoundingClientRect().bottom); };
-  // 中で送れる欄や、上に残る帯からはみ出した分を除いた、いま見えている範囲
+  // 開いている画面の下に残る帯（「閉じる」など）の上の端
+  const bottomEdge = el => Math.min(innerHeight, ...[...(el.closest('dialog')?.querySelectorAll('.dialog-actions') || [])].filter(foot => !foot.contains(el) && getComputedStyle(foot).position === 'sticky').map(foot => foot.getBoundingClientRect().top));
+  // 中で送れる欄や、上下に残る帯からはみ出した分を除いた、いま見えている範囲
   const litArea = el => {
     const boxes = [];
     for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflow !== 'visible') boxes.push(up);
@@ -281,7 +330,7 @@ window.GD_TUTORIAL = (() => {
   };
   function visibleRect({ el, boxes }) {
     const r = el.getBoundingClientRect(), seenRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-    for (const box of [...boxes.map(b => b.getBoundingClientRect()), { left: 0, top: topEdge(el), right: innerWidth, bottom: innerHeight }]) {
+    for (const box of [...boxes.map(b => b.getBoundingClientRect()), { left: 0, top: topEdge(el), right: innerWidth, bottom: bottomEdge(el) }]) {
       seenRect.left = Math.max(seenRect.left, box.left); seenRect.right = Math.min(seenRect.right, box.right);
       seenRect.top = Math.max(seenRect.top, box.top); seenRect.bottom = Math.min(seenRect.bottom, box.bottom);
     }
@@ -350,6 +399,12 @@ window.GD_TUTORIAL = (() => {
       const r = rects[i];
       for (const [name, value] of Object.entries(r ? { x: r.left - 8, y: r.top - 8, width: r.right - r.left + 16, height: r.bottom - r.top + 16 } : { x: 0, y: 0, width: 0, height: 0 })) hole.setAttribute(name, value);
     });
+    // 枠の線は、中で送れる欄の端で切れないように、示している場所ではなくこの層に描く
+    ring.hidden = !target;
+    if (target) {
+      const left = Math.max(5, target.left - 7), top = Math.max(5, target.top - 7);
+      Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${Math.min(innerWidth - 5, target.right + 7) - left}px`, height: `${Math.min(innerHeight - 5, bottomEdge(marked), target.bottom + 7) - top}px` });
+    }
     tag.hidden = !text;
     if (!text) return;
     tag.textContent = text;
@@ -377,9 +432,8 @@ window.GD_TUTORIAL = (() => {
     return steps[at].floating ? best.corner : 'dock'; // メモ欄は右下に出るので、下には置かない
   }
   function showTask() {
-    const step = steps[at], hosted = !!hostOf(), told = hosted && (step.openTask || step.openNote) || step.task || step.note;
+    const step = steps[at], hosted = !!hostOf(), told = hosted && step.openTask || step.task;
     setText('tutorialTask', finished.has(at) ? '' : typeof told === 'function' ? told() : told);
-    byId('tutorialTask').classList.toggle('is-note', !step.task || hosted && !!step.openNote);
   }
   function markStep() {
     const step = steps[at], done = finished.has(at) && step.doneTarget;
@@ -444,7 +498,7 @@ window.GD_TUTORIAL = (() => {
     document.body.classList.add('tutorial-open');
     document.body.classList.toggle('tutorial-top', !!step?.narrowTop);
     window.GD_NOTIFY.clearNotice();
-    document.body.classList.toggle('tutorial-setup', course === courses.setup); // 取り込みのお知らせは、同じことを案内の中で伝える
+    document.body.classList.toggle('tutorial-setup', course === courses.setup || at === 0); // 取り込みのお知らせは、同じことを案内の中で伝える
     byId('tutorialNav').hidden = end;
     byId('tutorialEnd').hidden = !end;
     if (end && course === courses.support) supportSeen = true;
@@ -452,7 +506,8 @@ window.GD_TUTORIAL = (() => {
     setText('tutorialCount', end ? `チュートリアル　${course.name}` : `${course.name} ${at + 1} / ${steps.length}　${step.phase}`);
     byId('tutorialTitle').textContent = (end ? course : step).title;
     setText('tutorialText', (end ? course : step).text);
-    showSheet(step?.sheet);
+    showSheet(isDone && step.sheet);
+    setText('tutorialHint', '');
     byId('tutorialContinue').hidden = course !== courses.setup;
     byId('tutorialOwn').className = `btn btn-sm ${course === courses.setup ? 'btn-ghost' : 'btn-primary'}`;
     if (end) setText('tutorialTask', '');
@@ -468,11 +523,16 @@ window.GD_TUTORIAL = (() => {
     const step = steps[at];
     if (!step?.isDone || finished.has(at) || !isPractice() || !step.isDone()) return;
     if (step.host?.()) return; // 登録や取り込みの画面が閉じてから
+    complete();
+  }
+  function complete() {
+    const step = steps[at];
     finished.add(at);
-    setText('tutorialTask', '');
+    setText('tutorialTask', ''); setText('tutorialHint', '');
+    showSheet(step.sheet);
     byId('tutorialExample').hidden = true;
     byId('tutorialDone').textContent = step.done;
-    if (step.doneTarget) markStep(); else placePanel();
+    if (step.doneTarget) markStep(); else { placePanel(); reveal('tutorialDone'); }
   }
   const later = action => () => setTimeout(() => { if (at >= 0) action(); }, 0);
   // 練習で入れたものは残さなくてよいので、閉じるときに「未保存」と言われないようにする
@@ -497,17 +557,17 @@ window.GD_TUTORIAL = (() => {
   }
   function leave() { close(); (data ? document.querySelector('.tab-btn.is-active') : byId(course === courses.setup ? 'tutorialSetupBtn' : 'tutorialBtn')).focus(); if (data) scrollTo(0, 0); } // 次の行き先を示す帯が見えるように、先頭へ戻す
 
-  function openPractice(dataset, testId) {
+  function openPractice(dataset, latest) {
     starting = true;
     dataset.name = '練習用（すべて架空のデータ）';
     try {
       if (!applyJsonText(JSON.stringify(dataset), '練習用データ.json', null)) return false;
     } finally { starting = false; }
-    practice = { testId, token: activeDataToken };
+    practice = { latest, token: activeDataToken };
     return true;
   }
   function start(name) {
-    if (name === 'support') { const { copy, testId } = practiceData(); if (!openPractice(copy, testId)) return false; }
+    if (name === 'support') { const { copy, latest } = practiceData(); if (!openPractice(copy, latest)) return false; }
     course = courses[name]; steps = course.steps;
     finished = new Set();
     show(0);

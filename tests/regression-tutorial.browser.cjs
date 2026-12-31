@@ -1,5 +1,5 @@
 'use strict';
-// チュートリアル：準備編は名簿の登録からテストの取り込み・保存まで、支援編は架空データの写しで、点数の入力から教科部会での検討・メモ・支援の記録までを案内する。途中でやめられ、サンプルも自分のデータも変えない。All data is fictional.
+// チュートリアル：準備編は名簿の登録からテストの取り込み・保存まで、支援編は架空データの写しで、テストの取り込みから教科部会での検討・メモ・支援の記録までを案内する。途中でやめられ、サンプルも自分のデータも変えない。All data is fictional.
 const assert = require('node:assert/strict');
 module.exports = async (parent, original) => {
   const context = await parent.context().browser().newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
@@ -18,6 +18,12 @@ module.exports = async (parent, original) => {
     const x = Math.min(target.x + target.width, card.x + card.width) - Math.max(target.x, card.x);
     const y = Math.min(target.y + target.height, card.y + card.height) - Math.max(target.y, card.y);
     assert.ok(Math.max(0, x) * Math.max(0, y) < target.width * target.height * 0.1, `${name}：案内が枠を隠さない`);
+    // 枠の線は、中で送れる一覧の行でも、四辺とも切れずに見える
+    await page.waitForTimeout(60);
+    const line = await page.locator('.tutorial-ring').boundingBox();
+    assert.ok(line && line.x >= 0 && line.y >= 0 && line.x + line.width <= 1366 && line.y + line.height <= 768, `${name}：線が四辺とも画面の中にある`);
+    assert.ok(line.x + 3 <= target.x && line.x + line.width - 3 >= target.x + target.width, `${name}：左右の線が場所の外側にある`);
+    assert.equal(await page.locator('.tutorial-ring').evaluate(el => { while ((el = el.parentElement) && !el.matches('body, dialog')) if (getComputedStyle(el).overflow !== 'visible') return el.className; return ''; }), '', `${name}：線を切り取る欄の中にない`);
   };
   try {
     await page.goto(parent.url());
@@ -40,7 +46,7 @@ module.exports = async (parent, original) => {
       const t = document.querySelector('.tutorial-target').getBoundingClientRect(), n = (el, name) => Number(el.getAttribute(name));
       return [...document.querySelectorAll('#tutorialHoles rect')].slice(1).some(r => n(r, 'x') <= t.left && n(r, 'y') <= t.top && n(r, 'x') + n(r, 'width') >= t.right - 1 && n(r, 'y') + n(r, 'height') >= Math.min(t.bottom, innerHeight) - 1);
     });
-    await page.waitForFunction(() => document.querySelector('.tutorial-tag').textContent === 'ここに入力');
+    await page.waitForFunction(() => document.querySelector('.tutorial-tag').textContent === 'ここを押す');
     assert.equal(await lit(), true);
     await page.evaluate(() => scrollBy(0, 60)); await page.waitForTimeout(100);
     assert.equal(await lit(), true, '送っても、明るい所がついていく');
@@ -48,15 +54,25 @@ module.exports = async (parent, original) => {
     const headerTop = () => page.locator('.app-header').evaluate(el => el.getBoundingClientRect().top);
     assert.equal(await headerTop(), 44, '保存などの帯は、練習中の帯の下に残る');
     const finishedStep = () => page.waitForFunction(() => tutorialDone.textContent);
-    // 1 点数を入れる。空欄は0点ではなく、範囲の外の点数では、できたことにしない
-    await checkTarget('点数'); assert.equal(await done.textContent(), '');
-    const cell = page.locator('input.tutorial-target');
-    assert.equal(await cell.inputValue(), '');
-    await cell.fill('150'); await cell.press('Enter');
-    assert.equal(await done.textContent(), '');
+    // 1 点数はExcelで取り込む。取り込みをやめたら、できたことにしない
+    await checkTarget('取り込み'); assert.equal(await done.textContent(), '');
+    const tests = () => page.evaluate(() => data.tests.length), before5 = await tests();
     await page.locator('#tutorialShow').press('Enter');
-    assert.equal(await cell.evaluate(el => el === document.activeElement), true, '枠の中の欄へ移れる');
-    await cell.fill('54'); await cell.press('Enter'); await finishedStep();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'importTestBtn', '枠の中のボタンへ移れる');
+    await page.keyboard.press('Enter');
+    await page.locator('#appConfirmDialog > #tutorialPanel').waitFor(); await checkTarget('取り込む');
+    assert.match(await page.locator('#appConfirmDialog').textContent(), /第5回実力テスト.*2026-10-08 ／ 実力テスト/);
+    await page.locator('#appConfirmCancel').click(); await page.locator('body > #tutorialPanel').waitFor();
+    assert.deepEqual([await tests(), await done.textContent()], [before5, '']);
+    await page.locator('#importTestBtn').click(); await page.locator('#appConfirmOk.tutorial-target').click(); await finishedStep();
+    assert.equal(await tests(), before5 + 1);
+    assert.equal(await page.locator('#appNotice').isVisible(), false, 'お知らせが案内に重ならない');
+    // 取り込んだ点数は、同梱のサンプルの最後の回と同じ（欠席も0点にしない）
+    assert.equal(await page.evaluate(() => {
+      const last = window.GRADE_DASHBOARD_SAMPLE.tests.at(-1).id, now = data.tests.find(t => t.date === '2026-10-08').id;
+      const list = (from, id) => from.filter(r => r.testId === id).map(r => [r.studentId, r.absent ? '欠' : r.total].join()).sort().join('|');
+      return list(data.scores, now) === list(window.GRADE_DASHBOARD_SAMPLE.scores, last);
+    }), true);
     assert.equal(await page.locator('#tutorialTask').isVisible(), false);
     // 2〜4 教科部会で、クラス全体 → 支援の候補 → 1人の変化を見る（個人面談用の印刷は案内しない）
     await next.click(); await checkTarget('クラス全体');
@@ -170,7 +186,8 @@ module.exports = async (parent, original) => {
       assert.deepEqual([await hidden('#appConfirmOk'), await hidden('#appConfirmCancel')], [false, false], `${at}：確認のボタン`);
       await press('#appConfirmOk'); await finishedStep();
       await begin();
-      assert.equal(await hidden('.tutorial-target'), false, `${at}：点数`);
+      assert.equal(await hidden('#importTestBtn'), false, `${at}：支援編の取込`); await press('#importTestBtn');
+      await page.locator('#appConfirmDialog > #tutorialPanel').waitFor(); await press('#appConfirmOk'); await finishedStep();
       for (let i = 0; i < 3; i++) await next.click();
       assert.equal(await hidden('.tutorial-target'), false, `${at}：生徒`); await press('li.tutorial-target'); await finishedStep();
       for (let i = 0; i < 4; i++) await next.click();
@@ -188,9 +205,9 @@ module.exports = async (parent, original) => {
       assert.match(await page.locator('#tutorialTask').textContent(), /初めて使う.*もう一度開けます/);
       await page.waitForFunction(() => document.querySelector('.tutorial-tag').textContent === 'ここを押す');
       await press('#newBtnEmpty.tutorial-target'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
-      assert.match(await page.locator('#tutorialTask').textContent(), /記入済みのExcel/);
+      assert.match(await page.locator('#tutorialTask').textContent(), /① 名簿登録用Excelを発行/);
     }
-    await begin(); await page.locator('.cell-input.tutorial-target').press('Escape');
+    await begin(); await page.locator('#scoreTableWrap .cell-input').first().press('Escape');
     assert.equal(await panel.isVisible(), true, '入力の途中では、やめない');
     for (let i = 0; i < 4; i++) await next.click();
     await press('#meetingMemoBtn'); await page.locator('#tutorialTitle').focus(); await page.keyboard.press('Escape');
@@ -214,7 +231,6 @@ module.exports = async (parent, original) => {
     assert.deepEqual(await page.evaluate(() => [data, setupDialog.open, document.activeElement.id]), [null, false, 'tutorialSetupBtn']);
     // 1 用意する → 2 読み込んで、確かめてから登録する
     await beginSetup();
-    assert.match(await page.locator('#tutorialSheet').textContent(), /学年クラス出席番号氏名/);
     await next.click(); await checkTarget('読み込む');
     await page.locator('#setupCancelBtn').click(); await page.locator('body > #tutorialPanel').waitFor();
     assert.equal(await page.locator('#newBtnEmpty.tutorial-target').count(), 1, '閉じても、続け方が分かる');
@@ -301,6 +317,65 @@ module.exports = async (parent, original) => {
     assert.equal(await hinted(''), true);
     assert.equal(await hinted("data.interventions.push({ id: 'iv-x', studentId: data.students[0].id, date: '2026-10-01', tier: 2, title: '架空の支援', status: 'active' })"), false);
     assert.equal(await hinted('data.interventions = []; data.tests = []; data.scores = []'), false);
+    // ---- 練習中は、枠で示した所だけが動き、ファイルを出し入れしない ----
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const files = []; page.on('download', d => files.push(d.suggestedFilename())); page.on('filechooser', () => files.push('ファイルを選ぶ画面'));
+    const told = page.locator('#tutorialHint'), off = async (selector, why) => { // 押しても何も起きず、理由だけを伝える
+      const before = await page.evaluate(() => [JSON.stringify(data), tutorialCount.textContent, document.querySelectorAll('dialog[open]').length, document.querySelector('.tab-btn.is-active').dataset.tab]);
+      await page.locator(selector).first().click();
+      assert.match(await told.textContent(), why, selector);
+      assert.deepEqual(await page.evaluate(() => [JSON.stringify(data), tutorialCount.textContent, document.querySelectorAll('dialog[open]').length, document.querySelector('.tab-btn.is-active').dataset.tab]), before, selector);
+    };
+    const only = /枠で示した所だけ/, onward = /「次へ」で進みましょう/;
+    await beginSetup(); assert.equal(await page.locator('.manual-roster-alternative').isVisible(), false);
+    assert.equal(await page.locator('#tutorialSheet').isVisible(), false);
+    await page.locator('#initialTemplateBtn').click(); await finishedStep(); // 名簿用のExcelは、押すとできたことになる
+    assert.match(await page.locator('#tutorialSheet').textContent(), /出席番号/); await off('#initialTemplateBtn', onward);
+    await page.locator('#initialImportBtn').click(); await page.locator('#initialApplyBtn.tutorial-target').waitFor(); // 先に②を押しても続けられる
+    await off('#initialTemplateBtn', only); await page.locator('#initialApplyBtn').click(); await finishedStep();
+    await next.click(); assert.equal(await told.isVisible(), false);
+    for (const id of ['#fileMenu > summary', '#helpMenu > summary', '[data-tab="overview"]', '#prepareMetricImportBtn', '#prepareTestTemplateBtn', '#inTest']) await off(id, only);
+    await page.keyboard.press('ControlOrMeta+s'); assert.match(await told.textContent(), only);
+    await page.locator('[data-tab="input"]').focus(); await page.keyboard.press('ArrowDown'); assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.is-active').dataset.tab), 'input', 'キーボードでも同じ');
+    await page.locator('#newTestTplBtn').click(); await finishedStep(); assert.equal(await told.isVisible(), false);
+    await page.locator('#importTestBtn').click(); await page.locator('#appConfirmOk.tutorial-target').click(); await finishedStep();
+    assert.match(await page.locator('#tutorialCount').textContent(), /準備編 4 \/ 5/);
+    await off('#exportTemplateBtn', onward);
+    await next.click(); await page.keyboard.press('ControlOrMeta+s'); await finishedStep(); assert.match(await done.textContent(), /ファイルは作っていません/);
+    await next.click(); await page.locator('#tutorialContinue').click();
+    // 支援編：見るだけの手順では生徒を押しても開かない。支援の記録は主役の生徒だけ
+    await next.click(); await next.click(); await off('#rtiCards2 .rti-card', onward);
+    for (let i = 0; i < 4; i++) await next.click();
+    await page.locator('#meetingDiscussion').fill('架空の話し合い'); assert.equal(await page.locator('#meetingDiscussion').inputValue(), '架空の話し合い', '会議の記録は書き足せる');
+    await next.click(); await off('#rtiCards2 .rti-card:not([data-sid="demo-student-015"])', only);
+    await next.click(); await page.locator('#saveBtn').click(); await finishedStep();
+    assert.deepEqual(files, []);
+    // やめたら、ふだんどおりに動く
+    await page.locator('#tutorialQuit').click(); await page.locator('[data-tab="overview"]').click(); assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.is-active').dataset.tab), 'overview');
+    await page.locator('#saveBtn').click(); await page.locator('dialog[open]').waitFor(); await page.keyboard.press('Escape');
+    // 狭い画面でも、できたことと、動かない理由がすぐ見える
+    for (const [width, height] of [[390, 844], [850, 700]]) {
+      await page.setViewportSize({ width, height }); await beginSetup();
+      const readable = selector => page.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(), nav = tutorialNav.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && !(r.bottom > nav.top + 1 && r.right > nav.left && r.left < nav.right); }, selector);
+      await page.locator('#initialTemplateBtn').click(); await finishedStep(); assert.equal(await readable('#tutorialDone'), true, `幅${width}：できたこと`);
+      await next.click(); await next.click(); await page.locator('#importTestBtn').scrollIntoViewIfNeeded(); await page.locator('[data-tab="overview"]').click();
+      assert.equal(await readable('#tutorialHint'), true, `幅${width}：動かない理由`);
+    }
+    // 画面が開くときの動きの途中でも、案内が登録や記録の画面に重ならない（動きを減らす設定だと気づけない）
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const [width, height] of [[1024, 768], [1366, 768], [1920, 1080]]) {
+      await page.setViewportSize({ width, height }); await page.goto(parent.url());
+      const overlaps = await page.evaluate(() => new Promise(resolve => {
+        const bad = [], start = performance.now(), look = () => {
+          const a = tutorialPanel.getBoundingClientRect(), b = setupDialog.getBoundingClientRect();
+          if (setupDialog.open && a.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1) bad.push(Math.round(performance.now() - start));
+          if (performance.now() - start < 600) requestAnimationFrame(look); else resolve(bad);
+        };
+        tutorialSetupBtn.click(); requestAnimationFrame(look);
+      }));
+      assert.deepEqual(overlaps, [], `幅${width}：開いた直後`);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     // 途中で自分の名簿を作ったら案内を終え、そのデータは練習用として扱わない
     await page.setViewportSize({ width: 1366, height: 768 }); await beginSetup();
     await page.evaluate(v => { applyJsonText(JSON.stringify(v), 'fictional-own.json', null); markDirty(); }, original);
