@@ -41,7 +41,15 @@
       <span class="dataset-name" id="datasetName"></span>
     </div>
     <div class="header-right">
-      <a class="help-link" href="files/manual.html">使い方ガイド</a>
+      <details class="file-menu help-menu" id="helpMenu">
+        <summary class="btn btn-ghost">使い方</summary>
+        <div class="file-menu-list">
+          <a class="file-menu-item" id="helpGuide" href="files/manual.html" target="_blank" rel="noopener"><strong>使い方ガイド</strong><small>別のタブで開きます</small></a>
+          <a class="file-menu-item" id="helpSetup" href="#tutorial=setup&amp;tab=new" target="_blank" rel="noopener"><strong>チュートリアル ① 準備編</strong><small>名簿の登録からテストの取り込みまで</small></a>
+          <a class="file-menu-item" id="helpSupport" href="#tutorial=support&amp;tab=new" target="_blank" rel="noopener"><strong>チュートリアル ② 支援編</strong><small>教科部会での検討から支援の記録まで</small></a>
+          <p class="file-menu-note" id="helpNote" hidden>チュートリアルは別のタブで始まります。今のデータは開いたままです。</p>
+        </div>
+      </details>
       <button type="button" class="role-switch" id="roleBtn" role="switch" aria-checked="false" disabled title="クリックで管理者モードに切り替え"><span class="role-switch-label">管理者モード</span><span class="role-switch-track" aria-hidden="true"><span class="role-switch-thumb"></span></span><span class="role-switch-state" id="roleSwitchState" aria-hidden="true">オフ</span></button>
       <button type="button" class="btn btn-ghost meeting-memo-launcher" id="meetingMemoBtn" aria-controls="meetingMemoPanel" aria-expanded="false" title="今の画面と条件を付けてメモを残します"><span aria-hidden="true">✎</span> メモ<span class="meeting-memo-dot" aria-hidden="true"></span></button>
       <details class="file-menu" id="fileMenu">
@@ -50,7 +58,7 @@
           <button type="button" class="file-menu-item" id="openBtn"><strong>JSONを開く</strong><small>保存したデータの続きから</small></button>
           <button type="button" class="file-menu-item" id="startFirstHeader"><strong>新しく作成</strong><small>名簿の登録から始める</small></button>
           <button type="button" class="file-menu-item" id="backupBtn" disabled title="日付つきの控えをダウンロード"><strong>バックアップ</strong><small>日付つきの控えをダウンロード</small></button>
-          <button type="button" class="file-menu-item" id="startScreenBtn" disabled><strong>最初の画面に戻る</strong><small>チュートリアルもこちらから</small></button>
+          <button type="button" class="file-menu-item" id="startScreenBtn" disabled><strong>最初の画面に戻る</strong><small>今のデータを閉じて、入口を選び直す</small></button>
         </div>
       </details>
       <span class="save-status" id="saveStatus" role="status" aria-live="polite" hidden></span>
@@ -115,7 +123,7 @@
         </div>
       </div>
     </div>
-    <p class="start-guide"><a href="files/manual.html#start">初めて使う方へ：使い方ガイド</a></p>
+    <p class="start-guide"><a href="files/manual.html#start" target="_blank" rel="noopener">初めて使う方へ：使い方ガイド</a></p>
   </section>
 
   <dialog id="setupDialog">
@@ -174,12 +182,20 @@
     </div>
 
     <div class="app-content">
+    <section class="practice-bar" id="practiceBar" aria-label="練習用のデータ" hidden>
+      <p><strong>練習用の架空データを表示中</strong><span>自分の成績データではありません。</span></p>
+      <div class="practice-bar-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="practiceSupport">② 支援編へ</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="practiceOwn">自分のクラスで始める</button>
+      </div>
+    </section>
     <section class="prepare-panel" aria-labelledby="prepareTitle">
       <h2 id="prepareTitle">データの準備</h2>
       <div id="prepareBody">
       <ol class="prepare-steps"><li id="prepareStep1"><span class="step-mark" aria-hidden="true">1</span><span class="step-name">生徒登録</span><span class="step-state"></span></li><li id="prepareStep2"><span class="step-mark" aria-hidden="true">2</span><span class="step-name">テスト・アンケートを追加</span><span class="step-state"></span></li><li id="prepareStep3"><span class="step-mark" aria-hidden="true">3</span><span class="step-name">分析</span><span class="step-state"></span></li></ol>
       <div class="prepare-actions"><button type="button" class="btn btn-ghost" id="prepareTestTemplateBtn" title="1つのExcelに10テスト分のシートがあります。使うシートだけに記入します">テスト用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareTestImportBtn">テストを取り込む</button><button type="button" class="btn btn-ghost" id="prepareMetricTemplateBtn">アンケート用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareMetricImportBtn">アンケートを取り込む</button><button type="button" class="btn btn-primary" id="prepareAnalyzeBtn">分析を見る</button></div>
       <p class="prepare-hint">名簿入りのExcelに点数・回答だけを記入して、今開いているデータへ追加します。取り込み後は「保存」してください。</p>
+      <p class="prepare-hint" id="prepareTutorial" hidden>点数を見ながら話し合い、支援を決めて記録する流れは、<a href="#tutorial=support&amp;tab=new" target="_blank" rel="noopener">チュートリアル ② 支援編（別のタブで開きます）</a>で練習できます。練習では架空のデータを使います。</p>
       </div>
     </section>
 
@@ -848,7 +864,7 @@
     <div class="footer-line">
       <p class="update-current-version">ご利用中：<span id="appVersion" class="app-version" data-version="0.4.1">v0.4.1</span></p>
       <p id="updateStatus" class="update-status" role="status" aria-live="polite">正式リリースは未確認です。</p>
-      <a href="files/manual.html">使い方とデータの扱い</a>
+      <a href="files/manual.html" target="_blank" rel="noopener">使い方とデータの扱い</a>
     </div>
     <details id="updatePanel" class="update-panel">
       <summary>アプリの更新・サポート</summary>

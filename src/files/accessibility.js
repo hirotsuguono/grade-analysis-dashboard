@@ -88,20 +88,21 @@ tabs.forEach((tab) => {
   tab.addEventListener('click', () => { resizeCharts(); enhance(); });
 });
 
-// ファイルのメニュー：選んだとき・外を押したとき・Escで閉じる
-const fileMenu = document.getElementById('fileMenu');
-document.addEventListener('click', event => {
-  if (fileMenu.open && (!fileMenu.contains(event.target) || event.target.closest('.file-menu-item'))) fileMenu.open = false;
-});
-fileMenu.addEventListener('focusout', event => {
-  if (event.relatedTarget && !fileMenu.contains(event.relatedTarget)) fileMenu.open = false;
-});
-fileMenu.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !fileMenu.open) return;
-  event.preventDefault();
-  fileMenu.open = false;
-  fileMenu.querySelector('summary').focus();
-});
+// 「使い方」「ファイル」のメニュー：選んだとき・外を押したとき・Escで閉じる
+for (const menu of document.querySelectorAll('.file-menu')) {
+  document.addEventListener('click', event => {
+    if (menu.open && (!menu.contains(event.target) || event.target.closest('.file-menu-item'))) menu.open = false;
+  });
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
+}
 
 for (const dialog of document.querySelectorAll('dialog')) {
   const heading = dialog.querySelector('h2');

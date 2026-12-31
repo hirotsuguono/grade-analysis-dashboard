@@ -173,6 +173,8 @@
     setStep('prepareStep3', added ? 'current' : 'upcoming');
     ['prepareTestTemplateBtn', 'prepareTestImportBtn', 'prepareMetricTemplateBtn', 'prepareMetricImportBtn'].forEach(id => { byId(id).disabled = count === 0; });
     byId('prepareAnalyzeBtn').disabled = !tests && !metrics;
+    // テストが入り、まだ支援を記録していない間だけ、次の流れを練習できることを伝える
+    byId('prepareTutorial').hidden = !tests || data.interventions.length > 0 || !!window.GD_TUTORIAL?.isPractice();
   }
   new MutationObserver(updatePrepare).observe(document.body, { childList: true, subtree: true });
   updatePrepare();

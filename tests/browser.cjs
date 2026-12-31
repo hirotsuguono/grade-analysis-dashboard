@@ -477,10 +477,15 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
       await demoPage.locator('#demoBtn').click();
       await demoPage.waitForFunction(() => data?.students?.length === 60);
       assert.ok(await demoPage.locator('#appMain').isVisible());
-      await demoPage.locator('.help-link').click();
-      assert.ok((await demoPage.title()).includes('使い方'));
-      await demoPage.locator('a[href$="Index.html"]').first().click();
-      assert.equal(await demoPage.title(), 'TEEDA 成績分析ダッシュボード');
+      // ガイドは別のタブで開き、開いているデータはそのまま残る
+      await demoPage.locator('#helpMenu > summary').click();
+      const [guidePage] = await Promise.all([context.waitForEvent('page'), demoPage.locator('#helpGuide').click()]);
+      await guidePage.waitForLoadState();
+      assert.ok((await guidePage.title()).includes('使い方'));
+      assert.equal(await demoPage.evaluate(() => data.students.length), 60);
+      await guidePage.locator('a[href$="Index.html"]').first().click();
+      assert.equal(await guidePage.title(), 'TEEDA 成績分析ダッシュボード');
+      await guidePage.close();
       check('初回サンプル導線・モバイル開始画面・使い方ガイド');
       await demoPage.close();
       if (transport === 'file') {

@@ -113,11 +113,14 @@ window.GD_TUTORIAL = (() => {
       note: '保存しなくて大丈夫です。' },
   ];
 
+  // 自分のデータを開いているときは、別のタブ（#tutorial=…&tab=new）で始める。データはタブごとに別なので、元の画面には影響しない
+  const asked = /^#tutorial=(setup|support)(&tab=new)?$/.exec(location.hash), inNewTab = !!asked?.[2];
+  const BACK = '自分のデータは、元のタブに開いたままです。このタブを閉じると戻れます。';
   const courses = {
     setup: { name: '準備編', steps: setupSteps, title: 'これで、準備ができました',
-      text: '次のテストからは、名簿の登録はいりません。テスト用のExcelを発行して、取り込むだけです。続けて支援編で、点数を見ながら話し合い、支援を記録するまでを試せます。' },
+      text: '次のテストからは、名簿の登録はいりません。テスト用のExcelを発行して、取り込むだけです。続けて支援編で、点数を見ながら話し合い、支援を記録するまでを試せます。' + (inNewTab ? BACK : '') },
     support: { name: '支援編', steps: supportSteps, title: 'これで、支援の記録までつながりました',
-      text: '次の会議では、支援した生徒の変化を「支援（RTI）」で見ながら、続けるか、変えるかを話し合えます。自分のクラスで始めるときは、まず名簿を登録します。くわしい使い方は、画面の上の「使い方ガイド」にあります。' },
+      text: '次の会議では、支援した生徒の変化を「支援（RTI）」で見ながら、続けるか、変えるかを話し合えます。' + (inNewTab ? BACK : '自分のクラスで始めるときは、まず名簿を登録します。') + 'くわしい使い方は、画面の上の「使い方」→「使い方ガイド」にあります。' },
   };
   let course = courses.support, steps = course.steps;
   let practice = null; // { token, testId }
@@ -175,6 +178,9 @@ window.GD_TUTORIAL = (() => {
   layer.innerHTML = '<svg class="tutorial-dim" width="100%" height="100%"><mask id="tutorialHoles"><rect width="100%" height="100%" fill="white"/><rect rx="10" fill="black"/><rect rx="10" fill="black"/></mask><rect width="100%" height="100%" mask="url(#tutorialHoles)"/></svg><span class="tutorial-tag"></span>';
   document.body.append(layer);
   const dim = layer.querySelector('.tutorial-dim'), tag = layer.querySelector('.tutorial-tag'), holes = [...layer.querySelectorAll('mask rect')].slice(1);
+
+  const TITLE = document.title;
+  let supportSeen = false;
 
   const isPractice = () => !!practice && practice.token === activeDataToken;
   const setText = (id, text) => { byId(id).textContent = text || ''; byId(id).hidden = !text; };
@@ -441,6 +447,7 @@ window.GD_TUTORIAL = (() => {
     document.body.classList.toggle('tutorial-setup', course === courses.setup); // 取り込みのお知らせは、同じことを案内の中で伝える
     byId('tutorialNav').hidden = end;
     byId('tutorialEnd').hidden = !end;
+    if (end && course === courses.support) supportSeen = true;
     byId('tutorialQuit').hidden = end;
     setText('tutorialCount', end ? `チュートリアル　${course.name}` : `${course.name} ${at + 1} / ${steps.length}　${step.phase}`);
     byId('tutorialTitle').textContent = (end ? course : step).title;
@@ -469,6 +476,12 @@ window.GD_TUTORIAL = (() => {
   }
   const later = action => () => setTimeout(() => { if (at >= 0) action(); }, 0);
   // 練習で入れたものは残さなくてよいので、閉じるときに「未保存」と言われないようにする
+  // 案内を終えても練習用のデータが残っている間は、そのことと次の行き先を示す。タブの名前でも見分けられるようにする
+  function showPractice() {
+    byId('practiceBar').hidden = at >= 0 || !isPractice();
+    byId('practiceSupport').textContent = supportSeen ? '② 支援編をもう一度' : '② 支援編へ';
+    document.title = at >= 0 || isPractice() ? `練習用｜${TITLE}` : TITLE;
+  }
   function forgetPracticeChanges() { if (isPractice()) { dirty = false; updateSaveStatus(); } }
   function close() {
     if (at < 0) return;
@@ -480,8 +493,9 @@ window.GD_TUTORIAL = (() => {
     window.GD_NOTIFY.clearNotice();
     document.body.classList.remove('tutorial-open', 'tutorial-top', 'tutorial-setup');
     forgetPracticeChanges();
+    showPractice();
   }
-  function leave() { close(); (data ? document.querySelector('.tab-btn.is-active') : byId(course === courses.setup ? 'tutorialSetupBtn' : 'tutorialBtn')).focus(); }
+  function leave() { close(); (data ? document.querySelector('.tab-btn.is-active') : byId(course === courses.setup ? 'tutorialSetupBtn' : 'tutorialBtn')).focus(); if (data) scrollTo(0, 0); } // 次の行き先を示す帯が見えるように、先頭へ戻す
 
   function openPractice(dataset, testId) {
     starting = true;
@@ -497,11 +511,13 @@ window.GD_TUTORIAL = (() => {
     course = courses[name]; steps = course.steps;
     finished = new Set();
     show(0);
+    showPractice();
     return true;
   }
   // 途中で別のデータが開かれたら案内を終える。準備編で練習用の名簿を登録したときだけは、続ける
   function loaded() {
-    if (starting || at < 0) return;
+    if (starting) return;
+    if (at < 0) return showPractice();
     if (course === courses.setup && data.students.length === ROSTER.length && data.students.every((s, i) => s.name === ROSTER[i].name)) {
       data.name = '練習用（すべて架空のデータ）';
       practice = { token: activeDataToken };
@@ -513,7 +529,17 @@ window.GD_TUTORIAL = (() => {
     byId('loadStatus').textContent = 'チュートリアルを開けませんでした。ZIPをすべて展開し直してからお試しください。';
   };
   byId('tutorialSetupBtn').onclick = begin('setup');
-  byId('tutorialBtn').onclick = byId('tutorialContinue').onclick = begin('support');
+  byId('tutorialBtn').onclick = byId('tutorialContinue').onclick = byId('practiceSupport').onclick = begin('support');
+  // 「使い方」から：データがないときと練習中は同じタブで始める。自分のデータがあるときは、リンクのまま別のタブで開く
+  for (const [id, name] of [['helpSetup', 'setup'], ['helpSupport', 'support']]) byId(id).addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || (data && !isPractice())) return;
+    event.preventDefault();
+    if (name === 'support' || !data) return begin(name)();
+    close(); forgetPracticeChanges(); // 準備編は名簿のない所から始めるので、開き直す
+    reopen(`#tutorial=setup${inNewTab ? '&tab=new' : ''}`);
+  });
+  byId('helpMenu').querySelector('summary').addEventListener('click', () => { byId('helpNote').hidden = !data || isPractice(); });
+  function reopen(hash) { history.replaceState(null, '', location.pathname + location.search + hash); location.reload(); }
   byId('tutorialNext').onclick = () => show(at + 1);
   byId('tutorialBack').onclick = () => show(at - 1);
   byId('tutorialExample').onclick = () => steps[at].example();
@@ -529,8 +555,14 @@ window.GD_TUTORIAL = (() => {
   };
   byId('tutorialQuit').onclick = leave;
   byId('tutorialStay').onclick = leave;
-  byId('tutorialOwn').onclick = () => { close(); byId('startFirstHeader').click(); };
-  byId('tutorialHome').onclick = byId('startScreenBtn').onclick = () => { close(); forgetPracticeChanges(); location.reload(); };
+  byId('tutorialOwn').onclick = byId('practiceOwn').onclick = () => {
+    close(); forgetPracticeChanges();
+    if (!inNewTab) return byId('startFirstHeader').click();
+    window.close(); // 閉じられないブラウザでは、画面が残るので手で閉じてもらう
+    setTimeout(() => showNotice('このタブを、ブラウザのタブの「×」で閉じてください。自分のデータは、元のタブに開いたままです。', { title: '元のタブに戻ります' }), 300);
+  };
+  if (inNewTab) { byId('tutorialOwn').textContent = byId('practiceOwn').textContent = 'このタブを閉じる'; byId('tutorialHome').hidden = true; }
+  byId('tutorialHome').onclick = byId('startScreenBtn').onclick = () => { close(); forgetPracticeChanges(); reopen(''); };
   // Esc は、手前に開いているもの（名簿・確認・支援の画面、メモ欄、メニュー）だけを閉じる。何も開いていなければ、チュートリアルをやめる
   document.addEventListener('keydown', event => {
     if (at < 0 || event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog:modal')) return;
@@ -557,5 +589,9 @@ window.GD_TUTORIAL = (() => {
   panel.addEventListener('animationend', () => panel.classList.remove('is-entering'));
   window.addEventListener('resize', placePanel);
 
+  if (asked) {
+    if (!inNewTab) history.replaceState(null, '', location.pathname + location.search); // 読み込み直したときに、また始まらないように
+    document.addEventListener('DOMContentLoaded', begin(asked[1]), { once: true }); // ほかの部品の準備が済んでから始める
+  }
   return Object.freeze({ isPractice, loaded });
 })();

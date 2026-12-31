@@ -2102,19 +2102,6 @@ input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin
 
 .chip svg { width: 16px; height: 16px; }
 
-.help-link {
-  padding: 8px 10px;
-  color: var(--text-sub);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.help-link:hover {
-  color: var(--primary-dark);
-  text-decoration: underline;
-}
-
 /* 上の帯のメモ・ファイル・保存は高さをそろえる。角丸は各部品のまま（ボタン＝角丸、保存の状態バッジだけ pill） */
 .header-right :is(.btn, .save-status:not([hidden])) {
   display: inline-flex;
@@ -2180,6 +2167,50 @@ input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin
 .file-menu-item small {
   color: var(--text-sub);
   font-size: var(--fs-sm);
+}
+
+a.file-menu-item { text-decoration: none; }
+
+.file-menu-note {
+  margin: 6px 6px 4px;
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-sub);
+  font-size: var(--fs-sm);
+}
+
+.help-menu .file-menu-list { width: 300px; }
+
+/* 練習用のデータが残っている間の案内。藍紫は案内中だけの色なので、ここでは灰色にする */
+.practice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+  padding: 8px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.practice-bar[hidden] { display: none; }
+
+.practice-bar p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.practice-bar span { color: var(--text-sub); }
+
+.practice-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .file-menu-item:not(:disabled):hover {
@@ -2775,6 +2806,11 @@ html:has(body.tutorial-open) { scroll-padding: calc(var(--tutorial-bar) + 44px) 
 @media (max-width: 1023px) {
   .tab-btn .chip { display: none; }
 
+  .help-menu .file-menu-list {
+    left: 0;
+    right: auto;
+  }
+
   .header-right {
     margin-left: 0;
     flex: 1 1 100%;
@@ -2817,7 +2853,6 @@ html:has(body.tutorial-open) { scroll-padding: calc(var(--tutorial-bar) + 44px) 
   }
 
   .header-right .btn,
-  .help-link,
   .role-switch {
     padding: 8px 10px;
     font-size: var(--fs-sm);
@@ -3405,7 +3440,7 @@ body.meeting-memo-open .app-content { padding-bottom: calc(var(--meeting-memo-of
 /* 紙では、1ページに入る量を優先して画面より小さくする。表の縮小率を測る前に効くよう、印刷の準備中に付く印で切り替える */
 :root.is-paper { --fs-sm: 13px; --fs-base: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 22px; }
 @media print {
-  .skip-link, [_echarts_instance_], .header-right, .admin-banner, .app-side, .app-footer, .prepare-panel, .trend-side, .btn, .btn-group, .view-switch,
+  .skip-link, [_echarts_instance_], .header-right, .admin-banner, .app-side, .app-footer, .practice-bar, .prepare-panel, .trend-side, .btn, .btn-group, .view-switch,
   .app-notice, .app-content [type="search"], .app-content [type="file"], .toolbar .check-inline, .group-scroll-hint,
   .app-content details:not([open]), .app-content select, .corr-student, .teaching-notes, dialog { display: none !important; }
   .app-header { position: static; margin: 0; padding: 0 0 8px; border: 0; border-radius: 0; box-shadow: none; }

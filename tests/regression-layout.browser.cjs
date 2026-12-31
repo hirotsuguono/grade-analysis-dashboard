@@ -231,7 +231,15 @@ module.exports = async (parent, fixture) => {
     assert.equal(await page.locator('.app-header').evaluate(el => getComputedStyle(el).position), 'static');
     await menu.locator('summary').click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    const list = await box('.file-menu-list'); assert.ok(list.x >= 0 && list.x + list.width <= 390);
+    const list = await box('#fileMenu .file-menu-list'); assert.ok(list.x >= 0 && list.x + list.width <= 390);
+    // 「使い方」を開くと「ファイル」は閉じ、どの幅でも画面からはみ出さない
+    for (const width of [390, 904, 1100, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.locator('#fileMenu').evaluate(el => { el.open = true; });
+      await page.locator('#helpMenu > summary').click(); assert.equal(await isOpen(), false);
+      const help = await box('#helpMenu .file-menu-list'); assert.ok(help.x >= 0 && help.x + help.width <= width, `${width}px`);
+      await page.keyboard.press('Escape');
+    }
     console.log('PASS layout: save and tabs stay in view, charts on the first screen, memo button never covers content');
   } finally { await context.close(); }
 };

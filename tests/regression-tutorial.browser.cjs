@@ -257,6 +257,50 @@ module.exports = async (parent, original) => {
       await page.locator('#tutorialStay').click();
       assert.equal(await page.evaluate(() => dirty), false);
     }
+    // ---- 行き来の導線 ----
+    // やめたあとも練習用のデータだと分かり、支援編へ進める。終えたら灰色の帯も消える
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const strip = page.locator('#practiceBar'), help = async id => { await page.locator('#helpMenu > summary').click(); await page.locator(id).click(); };
+    await beginSetup(); assert.equal(await strip.isVisible(), false, '案内中は、練習中の帯だけを出す');
+    for (let i = 0; i < 3; i++) await next.click();
+    await page.locator('#tutorialQuit').click();
+    assert.equal(await page.evaluate(() => { const r = practiceBar.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), true, 'やめた直後に見える');
+    assert.match(await page.title(), /^練習用/);
+    await page.evaluate(() => markDirty()); dialogs.length = 0;
+    await page.locator('#practiceSupport').click();
+    assert.match(await page.locator('#tutorialCount').textContent(), /支援編 1 \/ 9/); assert.equal(await strip.isVisible(), false);
+    await page.locator('#tutorialQuit').click();
+    // 練習中は、「使い方」からも同じタブで始める。準備編は名簿のない所から始め、読み込み直しても繰り返さない
+    await help('#helpSetup'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
+    assert.deepEqual(await page.evaluate(() => [data, location.hash]), [null, '']);
+    assert.equal(context.pages().filter(p => p === page).length, 1); assert.deepEqual(dialogs, []);
+    await page.reload(); assert.equal(await panel.isVisible(), false);
+    await help('#helpSupport'); await panel.waitFor(); await page.locator('#tutorialQuit').click();
+    await page.locator('#practiceOwn').click(); assert.equal(await page.evaluate(() => setupDialog.open), true);
+    // 自分のデータを開いているときは別のタブで始め、元のデータ・未保存の変更はそのまま残る
+    await page.goto(parent.url());
+    await page.evaluate(() => { const own = JSON.parse(JSON.stringify(GRADE_DASHBOARD_SAMPLE)); own.interventions = []; applyJsonText(JSON.stringify(own), 'own.json', null); markDirty(); });
+    assert.equal(await strip.isVisible(), false); assert.doesNotMatch(await page.title(), /練習用/);
+    const before = await page.evaluate(() => JSON.stringify(data)), hint = page.locator('#prepareTutorial');
+    if (await page.locator('#prepareBody').isHidden()) await page.locator('#prepareToggleBtn').click();
+    await page.locator('#helpMenu > summary').click(); assert.equal(await page.locator('#helpNote').isVisible(), true); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#helpMenu').evaluate(el => el.open), false);
+    for (const [open, name] of [[() => help('#helpSupport'), '支援編'], [() => help('#helpSetup'), '準備編'], [() => hint.locator('a').click(), '支援編']]) {
+      const [tab] = await Promise.all([context.waitForEvent('page'), open()]);
+      tab.on('pageerror', error => errors.push(error.message));
+      await tab.locator('#tutorialPanel').waitFor();
+      assert.match(await tab.locator('#tutorialCount').textContent(), new RegExp(name)); assert.match(await tab.title(), /^練習用/);
+      while (await tab.locator('#tutorialNext').isVisible()) await tab.locator('#tutorialNext').click();
+      assert.match(await tab.locator('#tutorialText').textContent(), /元のタブに開いたまま/);
+      assert.equal(await tab.locator('#tutorialHome').isVisible(), false);
+      const gone = tab.waitForEvent('close'); await tab.locator('#tutorialOwn').click(); await gone;
+      assert.deepEqual(await page.evaluate(() => [JSON.stringify(data), dirty]), [before, true]);
+    }
+    // 準備欄の1行は、テストがあり、支援をまだ記録していない間だけ
+    const hinted = change => page.evaluate(code => { new Function('data', code)(data); renderAll(); return new Promise(r => setTimeout(() => r(!prepareTutorial.hidden), 50)); }, change);
+    assert.equal(await hinted(''), true);
+    assert.equal(await hinted("data.interventions.push({ id: 'iv-x', studentId: data.students[0].id, date: '2026-10-01', tier: 2, title: '架空の支援', status: 'active' })"), false);
+    assert.equal(await hinted('data.interventions = []; data.tests = []; data.scores = []'), false);
     // 途中で自分の名簿を作ったら案内を終え、そのデータは練習用として扱わない
     await page.setViewportSize({ width: 1366, height: 768 }); await beginSetup();
     await page.evaluate(v => { applyJsonText(JSON.stringify(v), 'fictional-own.json', null); markDirty(); }, original);
