@@ -19,10 +19,16 @@ window.GD_TUTORIAL = (() => {
   const supportCard = () => document.querySelector(`.rti-card[data-sid="${STUDENT_ID}"]`);
   const supportOpen = () => byId('ivDialog').open;
   const setupOpen = () => byId('setupDialog').open;
-  // 準備編の架空の名簿と点数。点数は、数字・'欠'・''（未入力）の3通りを入れておく
-  const ROSTER = [['A', 'あおい', 72], ['A', 'はると', 58], ['A', 'そら', ''], ['A', 'しろ', '欠'], ['B', 'みなと', 85], ['B', 'ひなた', 64], ['B', 'つむぎ', 91], ['B', 'れん', 47]]
-    .map(([group, name, score], i) => ({ group, number: i % 4 + 1, name: `架空生徒 ${name}`, score }));
-  const NEW_TEST = { id: 't-tutorial', name: '単元テスト1', subject: '英語', kind: 'unit', series: '', gradeYear: 2, date: '2026-04-24', maxScore: 100, domains: [], questions: [] };
+  // 準備編の名簿・テスト・点数も、支援編と同じサンプルから作る。続けて進んだとき、同じクラスの話としてつながる
+  const SAMPLE = window.GRADE_DASHBOARD_SAMPLE || { students: [], tests: [], scores: [] };
+  // ふだんの使い方に合わせて、どの回も合計点だけの実力テストにそろえる
+  const totalOnly = test => ({ ...test, kind: 'proficiency', questions: [], domains: [] });
+  const NEW_TEST = totalOnly(SAMPLE.tests.find(test => test.gradeYear === 2) || {}); // 今の学年の、最初のテスト
+  const ROSTER = SAMPLE.students.map(({ id, name, className, number }) => {
+    const [, grade, group] = /^(\d)年(.+)組$/.exec(className), record = SAMPLE.scores.find(r => r.testId === NEW_TEST.id && r.studentId === id);
+    return { grade: Number(grade), group, number, name, score: record?.absent ? '欠' : record?.total ?? '' };
+  });
+  const firstAbsent = ROSTER.findIndex(s => s.score === '欠'); // 見本に、欠席の書き方も入れる
   // 取り込みの確認の画面（ほかの確認には案内を出さない）
   const importConfirm = () => { const el = byId('appConfirmDialog'); return el?.open && byId('appConfirmOk').textContent === '取り込む' ? el : null; };
   const fill = (id, text) => {
@@ -47,7 +53,7 @@ window.GD_TUTORIAL = (() => {
     { phase: '名簿の登録', title: '名簿用のExcelを用意する', tag: 'ここで発行', target: () => setupOpen() ? byId('initialTemplateBtn') : data ? byId('fileMenu').querySelector('summary') : byId('newBtnEmpty'), host: () => setupOpen() ? byId('setupDialog') : null,
       enter() { if (!setupOpen()) byId(data ? 'startFirstHeader' : 'newBtnEmpty').click(); },
       text: '「初めて使う」を押すと開く画面です。まず、名簿を貼り付けるExcelを用意します。練習中は、枠で示した所だけが動きます。ファイルのダウンロードや保存はしません。',
-      sheet: { caption: '「名簿入力」シートの見本', rows: [['学年', 'クラス', '出席番号', '氏名'], ...ROSTER.slice(0, 2).map(s => [2, s.group, s.number, s.name])] },
+      sheet: { caption: '「名簿入力」シートの見本', rows: [['学年', 'クラス', '出席番号', '氏名'], ...ROSTER.slice(0, 2).map(s => [s.grade, s.group, s.number, s.name])] },
       task: () => `「${data ? 'ファイル」→「新しく作成' : '初めて使う'}」を押すと、名簿を登録する画面をもう一度開けます。`,
       openTask: '「① 名簿登録用Excelを発行」を押してみましょう。', press: true, free: () => [byId('startFirstHeader')],
       done: 'ふだんは、ここでExcelがダウンロードされます。見本のように名簿を貼り付けて保存します。生徒IDは自動で付きます。練習では、記入済みのExcelを用意しました。' },
@@ -60,13 +66,13 @@ window.GD_TUTORIAL = (() => {
       isDone: () => isPractice(), done: `${ROSTER.length}名の名簿が入りました。名簿の登録は、最初の1回だけです。`, doneTarget: () => document.querySelector('.prepare-panel') },
     { phase: 'テストの登録', title: 'テスト用のExcelを用意する', tag: 'ここで発行', tab: 'input', block: 'center', narrowBlock: 'start', target: () => byId('newTestTplBtn'), clear: () => byId('newTestTplBtn').closest('.btn-group'),
       text: 'テストは「成績入力」で登録します。①のExcelには名簿が初めから入っているので、教科・テスト名・実施日と点数を入れて保存します。1つのExcelに10回分まで書けます。',
-      sheet: { caption: '「テスト1」シートの見本（一部）', rows: [['クラス', '氏名', '点数'], ...ROSTER.slice(1, 4).map(s => [s.group, s.name, s.score])] },
+      sheet: { caption: '「テスト1」シートの見本（一部）', rows: [['クラス', '氏名', '点数'], ...ROSTER.slice(Math.max(0, firstAbsent - 2), firstAbsent + 1).map(s => [s.group, s.name, s.score])] },
       press: true, task: '「① テスト用Excelを発行」を押してみましょう。',
-      done: 'ふだんは、ここでExcelがダウンロードされます。見本の空欄は未入力、「欠」は欠席です。練習では、記入済みのExcelを用意しました。' },
+      done: 'ふだんは、ここでExcelがダウンロードされます。欠席の生徒は「欠」と書き、空欄は未入力になります。練習では、記入済みのExcelを用意しました。' },
     { ...importStep, phase: 'テストの登録',
       text: '記入したExcelを②で取り込みます。取り込む前に、テスト名や人数を確かめられます。',
       isDone: () => data.tests.length > 0,
-      done: '点数が入りました。空欄の生徒は「未入力」のままで、0点にはなりません。直したいときは、この表に直接入力できます。' },
+      done: `${ROSTER.length}名の点数が入りました。欠席の生徒も、空欄で「未入力」の生徒も、0点にはなりません。直したいときは、この表に直接入力できます。` },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
       text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
       press: true, task: '「保存」を押してみましょう。',
@@ -194,10 +200,10 @@ window.GD_TUTORIAL = (() => {
   const isPractice = () => !!practice && practice.token === activeDataToken;
   const setText = (id, text) => { byId(id).textContent = text || ''; byId(id).hidden = !text; };
 
-  // サンプルの写し。最後の回は外して、Excelとして取り込んでもらう。ふだんの使い方に合わせて、どの回も合計点だけの実力テストにそろえる
+  // サンプルの写し。最後の回は外して、Excelとして取り込んでもらう
   function practiceData() {
     const copy = JSON.parse(JSON.stringify(window.GRADE_DASHBOARD_SAMPLE));
-    for (const t of copy.tests) Object.assign(t, { kind: 'proficiency', questions: [], domains: [] });
+    copy.tests = copy.tests.map(totalOnly);
     for (const r of copy.scores) Object.assign(r, { questions: {}, domains: {} });
     const test = copy.tests.pop(), scores = copy.scores.filter(r => r.testId === test.id);
     copy.scores = copy.scores.filter(r => r.testId !== test.id);
@@ -207,7 +213,7 @@ window.GD_TUTORIAL = (() => {
   const latestTest = () => data.tests.find(t => t.name === practice.latest.test.name && t.date === practice.latest.test.date);
   const rosterBook = () => {
     const wb = window.GD_INITIAL.createTemplate(XLSX);
-    XLSX.utils.sheet_add_aoa(wb.Sheets['名簿入力'], ROSTER.map(s => [2, s.group, s.number, s.name]), { origin: 'A10' });
+    XLSX.utils.sheet_add_aoa(wb.Sheets['名簿入力'], ROSTER.map(s => [s.grade, s.group, s.number, s.name]), { origin: 'A10' });
     return wb;
   };
   const scoreOfNew = id => { const score = ROSTER.find(s => s.name === data.students.find(x => x.id === id).name)?.score ?? ''; return score === '' ? null : score === '欠' ? { absent: true } : { total: score }; };
@@ -583,7 +589,7 @@ window.GD_TUTORIAL = (() => {
   function loaded() {
     if (starting) return;
     if (at < 0) return showPractice();
-    if (course === courses.setup && data.students.length === ROSTER.length && data.students.every((s, i) => s.name === ROSTER[i].name)) {
+    if (course === courses.setup && setupOpen() && !data.tests.length && data.students.length === ROSTER.length && data.students.every((s, i) => s.name === ROSTER[i].name)) {
       data.name = '練習用（すべて架空のデータ）';
       practice = { token: activeDataToken };
     } else close();

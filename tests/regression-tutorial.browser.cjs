@@ -240,11 +240,11 @@ module.exports = async (parent, original) => {
     await page.locator('#newBtnEmpty').click(); await page.locator('#setupDialog > #tutorialPanel').waitFor();
     await page.locator('#initialImportBtn').click();
     await page.locator('#initialApplyBtn.tutorial-target').waitFor(); await checkTarget('登録');
-    assert.match(await page.locator('#initialPreview').textContent(), /生徒 8名/);
+    assert.match(await page.locator('#initialPreview').textContent(), /生徒 60名.*3クラス/);
     assert.equal(await page.evaluate(() => data), null, '確かめるまでは登録しない');
     await page.locator('#initialApplyBtn').click(); await finishedStep();
     assert.equal(await hostId(), '');
-    assert.deepEqual(await page.evaluate(() => [data.students.length, data.tests.length, GD_TUTORIAL.isPractice()]), [8, 0, true]);
+    assert.deepEqual(await page.evaluate(() => [data.students.length, data.tests.length, GD_TUTORIAL.isPractice()]), [60, 0, true]);
     assert.match(await page.locator('#datasetName').textContent(), /練習用/);
     // 3 テスト用Excel → 4 取り込む。取り込みをやめたら、できたことにしない
     await next.click(); await checkTarget('テスト用Excel');
@@ -254,7 +254,13 @@ module.exports = async (parent, original) => {
     assert.equal(await done.textContent(), '');
     await page.locator('#importTestBtn').click(); await page.locator('#appConfirmOk.tutorial-target').click(); await finishedStep();
     const imported = () => page.evaluate(() => [data.tests.length, data.scores.filter(r => r.total != null).length, data.scores.filter(r => r.absent).length, data.scores.length, data.scores.some(r => r.total === 0)]);
-    assert.deepEqual(await imported(), [1, 6, 1, 7, false], '空欄の1名は記録を作らず、0点にしない');
+    assert.deepEqual(await imported(), [1, 58, 2, 60, false], '欠席の2名を0点にしない');
+    // 名簿・テスト・点数は、どれも同梱のサンプルと同じ
+    assert.equal(await page.evaluate(() => {
+      const from = GRADE_DASHBOARD_SAMPLE, sample = from.tests.find(t => t.gradeYear === 2), test = data.tests[0];
+      const list = (d, id) => d.students.map(s => { const r = d.scores.find(x => x.testId === id && x.studentId === s.id); return [s.className, s.number, s.name, r.absent ? '欠' : r.total].join(); }).join('|');
+      return [test.name, test.date, test.subject].join() === [sample.name, sample.date, sample.subject].join() && list(data, test.id) === list(from, sample.id);
+    }), true);
     assert.equal(await page.locator('#appNotice').isVisible(), false, 'お知らせが案内に重ならない');
     // 5 保存 → 続けて支援編へ
     await next.click(); await checkTarget('保存'); await next.click();
@@ -272,7 +278,7 @@ module.exports = async (parent, original) => {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await next.click();
       }
-      assert.deepEqual(await imported(), [1, 6, 1, 7, false]);
+      assert.deepEqual(await imported(), [1, 58, 2, 60, false]);
       await page.locator('#tutorialStay').click();
       assert.equal(await page.evaluate(() => dirty), false);
     }
