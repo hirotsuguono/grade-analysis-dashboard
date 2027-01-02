@@ -1,6 +1,13 @@
 /* The survey workspace uses only local assets and keeps its context beside every chart. */
 :root { --survey-style-loaded: 1; }
-.survey-heading { margin:4px 0 18px; }
+.survey-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 20px; margin:4px 0 18px; }
+.survey-heading-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; font-size:var(--fs-sm); }
+.survey-heading-actions a { color:var(--primary-dark); }
+/* 調査だけのデータでは、成績の画面・メモ・管理者モードを出さない */
+body:not(.survey-only) #surveyFullBtn { display:none; }
+.survey-only :is(.app-side, .role-switch, .meeting-memo-launcher, #meetingMemoPanel) { display:none; }
+.survey-only .app-content { width:100%; max-width:1240px; margin-inline:auto; }
+@media (min-width:1024px) { .survey-only .app-main:not([hidden]) { grid-template-columns:minmax(0,1fr); } }
 .survey-heading h2 { font-size:var(--fs-lg); overflow-wrap:anywhere; }
 .survey-workflow ol { display:flex; align-items:center; margin:0 0 20px; padding:0; list-style:none; }
 .survey-workflow li { display:flex; align-items:center; min-width:0; }

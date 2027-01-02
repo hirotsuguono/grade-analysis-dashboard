@@ -33,6 +33,7 @@ const CHART_TEXT_STYLE = { fontFamily: "-apple-system, BlinkMacSystemFont, 'Hira
 // 画面の選択状態
 const ui = {
   tab: 'overview',
+  surveyOnly: false, // 全国学力・学習状況調査だけの画面。保存はせず、開いたデータの中身で決める
   ovClass: 'all', ovTest: '', ovSubject: 'all', ovTrendKind: '',
   inClass: 'all', inTest: '', inSubject: 'all',
   anClass: 'all', anTest: '', anSubject: 'all', anAxis: 'domain',
@@ -663,7 +664,7 @@ function lineLabels(series, grid) {
   return { grid: { ...grid, top: BASE_GRID.top, right: Math.min(136, 12 + Math.max(...series.map((s) => chartTextWidth(s.name)))) }, legend: { show: false } };
 }
 
-// 全国学力調査の画面でも同じ色と模様を使う
+// 全国学力・学習状況調査の画面でも同じ色と模様を使う
 window.GD_CHART = {
   palette: PALETTE, own: PALETTE[0], reference: BEFORE_COLOR, aria: chartAria,
   // 棒の中の文字は、棒の明るさに合わせて白か濃い色にする
@@ -931,6 +932,8 @@ function applyJsonText(text, name, handle) {
     ui.rtiSubject = 'all'; ui.rtiClass = 'all'; ui.rtiBasis = 'latest'; ui.rtiSelectedIv = null; ui.corrStudent = '';
     ui.trendKind = ui.rtiKind = 'all'; ui.ovTrendKind = '';
     isAdmin = false; // ファイルを開くたびに教員モードへ戻す
+    const wasSurveyOnly = ui.surveyOnly;
+    ui.surveyOnly = isSurveyOnly(data);
     ui.trendSubject = data.tests.length ? data.tests[0].subject : '';
     const lastTest = data.tests.length ? data.tests[data.tests.length - 1].id : '';
     ui.ovTest = ui.inTest = ui.anTest = lastTest;
@@ -957,6 +960,8 @@ function applyJsonText(text, name, handle) {
     updateSaveStatus();
     clearCorrelation();
     renderAll();
+    if (ui.surveyOnly) openTab('survey');
+    else if (wasSurveyOnly) openTab('overview'); // 調査だけの画面から成績のデータを開いたとき
     // 開いただけで「未保存の変更」になる理由を知らせる
     const adjustments = [
       kindsMigrated ? 'テストの種類「中間」「期末」を「定期テスト」に変更しました。' : '',
@@ -1231,8 +1236,19 @@ function applyAnalysisMode() {
   if (!detailed && ui.tab === 'analysis') document.querySelector('.tab-btn[data-tab="overview"]')?.click();
 }
 
+/* ========== 全国学力・学習状況調査だけの画面 ========== */
+// 名簿・テスト・記録が1つもなく、調査の結果だけのデータ。成績の画面は出さない
+function isSurveyOnly(dataset) {
+  return dataset.surveys !== undefined
+    && Object.entries(dataset).every(([key, value]) => key === 'surveys' || !Array.isArray(value) || !value.length);
+}
+function openTab(tab) {
+  document.querySelector(`.tab-btn[data-tab="${tab}"]`).click();
+}
+
 /* ========== 描画：全体 ========== */
 function renderAll() {
+  document.body.classList.toggle('survey-only', ui.surveyOnly);
   applyAnalysisMode();
   window.GD_SURVEY_UI?.contextChanged();
   fillSubjectSelect($('ovSubject'), ui.ovSubject);
@@ -4965,6 +4981,13 @@ function init() {
     };
   }
 
+  $('surveyFullBtn').onclick = () => {
+    ui.surveyOnly = false;
+    renderAll();
+    openTab('overview');
+    document.querySelector('.tab-btn.is-active').focus(); // 押したボタンは消えるため
+  };
+
   // セレクト
   for (const id of [...Object.values(CLASS_FILTERS), 'metInputClass']) {
     $(id).onchange = (e) => { shareClass(e.target.value); renderCurrentTab(); };
@@ -5229,7 +5252,6 @@ function init() {
         interventions: [], settings: { rti: { tier2: 60, tier3: 40 }, adminPinHash: null }, surveys: window.GD_SURVEY.empty() };
       if (!applyJsonText(JSON.stringify(fresh), 'survey-data.json', null)) return false;
       markDirty();
-      document.querySelector('.tab-btn[data-tab="survey"]').click();
       $('surveyTitle').focus();
       return true;
     },

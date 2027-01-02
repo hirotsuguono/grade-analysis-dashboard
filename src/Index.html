@@ -209,8 +209,12 @@
         <div class="tab-group" role="presentation">
           <span class="tab-group-title" aria-hidden="true">一覧と記録</span>
           <button class="tab-btn" data-tab="list"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.5h16M10 10v9"/></svg></span>データ一覧</button>
-          <button class="tab-btn" data-tab="survey"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></span>全国学力調査</button>
           <button class="tab-btn" data-tab="meeting"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v11H11l-4 3.5V16H5z"/><path d="M9 9h6M9 12h4"/></svg></span>会議の記録</button>
+        </div>
+        <!-- 成績の分析とは別の機能。見出しを付け、離して置く -->
+        <div class="tab-group tab-group-extra" role="presentation">
+          <span class="tab-group-title" aria-hidden="true">全国学力・学習状況調査</span>
+          <button class="tab-btn" data-tab="survey"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></svg></span>全国との比較</button>
         </div>
       </nav>
       <div class="class-filter-note" id="classFilterNote" hidden>
@@ -235,6 +239,7 @@
       <h2 id="prepareTitle">データの準備</h2>
       <div id="prepareBody">
       <ol class="prepare-steps"><li id="prepareStep1"><span class="step-mark" aria-hidden="true">1</span><span class="step-name">生徒登録</span><span class="step-state"></span></li><li id="prepareStep2"><span class="step-mark" aria-hidden="true">2</span><span class="step-name">テスト・アンケートを追加</span><span class="step-state"></span></li><li id="prepareStep3"><span class="step-mark" aria-hidden="true">3</span><span class="step-name">分析</span><span class="step-state"></span></li></ol>
+      <p class="prepare-hint" id="prepareRoster" hidden>名簿がまだありません。上の「管理者モード」をオンにして、「名簿管理」→「名簿を編集」で生徒を登録します。</p>
       <div class="prepare-actions"><button type="button" class="btn btn-ghost" id="prepareTestTemplateBtn" title="1つのExcelに10テスト分のシートがあります。使うシートだけに記入します">テスト用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareTestImportBtn">テストを取り込む</button><button type="button" class="btn btn-ghost" id="prepareMetricTemplateBtn">アンケート用Excelを発行</button><button type="button" class="btn btn-ghost" id="prepareMetricImportBtn">アンケートを取り込む</button><button type="button" class="btn btn-primary" id="prepareAnalyzeBtn">分析を見る</button></div>
       <p class="prepare-hint">名簿入りのExcelに点数・回答だけを記入して、今開いているデータへ追加します。取り込み後は「保存」してください。</p>
       <p class="prepare-hint" id="prepareTutorial" hidden>点数を見ながら話し合い、支援を決めて記録する流れは、<a href="#tutorial=support&amp;tab=new" target="_blank" rel="noopener">チュートリアル ② 支援編（別のタブで開きます）</a>で練習できます。練習では架空のデータを使います。</p>
@@ -676,7 +681,13 @@
 
     <!-- ===== 全国学力・学習状況調査 ===== -->
     <section class="tab-panel survey-panel" id="panel-survey">
-      <div class="survey-heading"><h2 id="surveyTitle" tabindex="-1">全国学力・学習状況調査との比較</h2></div>
+      <div class="survey-heading">
+        <h2 id="surveyTitle" tabindex="-1">全国学力・学習状況調査との比較</h2>
+        <div class="survey-heading-actions">
+          <a href="files/manual.html#national-survey" target="_blank" rel="noopener">この画面の使い方</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="surveyFullBtn">名簿と成績も使う</button>
+        </div>
+      </div>
       <div id="surveyUnavailable" class="survey-notice" hidden>比較機能のファイルを読み込めません。ZIPをすべて展開してから開き直してください。</div>
       <nav class="survey-workflow" aria-label="比較までの手順"><ol>
         <li><button type="button" data-survey-go="official" aria-current="step"><span class="survey-step-number">1</span><strong>全国資料</strong></button></li>

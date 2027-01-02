@@ -54,6 +54,7 @@ function harness({ moduleAvailable = true } = {}) {
     let failRender = false;
     renderAll = () => { if (failRender) throw new Error('synthetic rendering failure'); };
     updateRoleUI = () => {};
+    openTab = () => {};
     globalThis.api = {
       applyJsonText, validateDataset, saveJson,
       snapshot: () => ({ data, serializedData: JSON.stringify(data), fileHandle, fileName, dirty, lastDiskText, activeDataToken, pendingDownload, isAdmin }),

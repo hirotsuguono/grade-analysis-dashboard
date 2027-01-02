@@ -168,6 +168,7 @@
     const text = `登録済み：生徒 ${count}名 ／ テスト ${tests}回 ／ アンケートなど ${metrics}項目`;
     if (byId('prepareStatus').textContent !== text) byId('prepareStatus').textContent = text;
     const added = tests + metrics > 0;
+    byId('prepareRoster').hidden = count > 0;
     setStep('prepareStep1', count > 0 ? 'complete' : 'current');
     setStep('prepareStep2', added ? 'complete' : count > 0 ? 'current' : 'upcoming');
     setStep('prepareStep3', added ? 'current' : 'upcoming');

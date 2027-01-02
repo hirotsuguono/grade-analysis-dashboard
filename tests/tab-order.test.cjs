@@ -11,5 +11,7 @@ test('main tabs follow the agreed order', () => {
   const tabs = [...nav.matchAll(/data-tab="([^"]+)"/g)].map(m => m[1]);
   const agreed = ['overview', 'input', 'trend', 'metrics', 'rti', 'analysis', 'list'];
   assert.deepEqual(tabs.slice(0, agreed.length), agreed);
-  assert.ok(tabs.includes('survey'));
+  // 全国学力・学習状況調査は成績の分析と別の機能。見出しを付けて、成績の画面のあとに分けて置く
+  assert.deepEqual(tabs.slice(agreed.length), ['meeting', 'survey']);
+  assert.deepEqual([...nav.split('>全国学力・学習状況調査<')[1].matchAll(/data-tab="([^"]+)"/g)].map(m => m[1]), ['survey']);
 });
