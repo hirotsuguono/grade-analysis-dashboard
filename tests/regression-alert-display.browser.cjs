@@ -25,7 +25,7 @@ module.exports = async (parent, fixture) => {
     assert.equal(await message.isVisible(), true);
     assert.equal(native.length, 0);
     assert.equal(await page.locator('#appMessageTitle').textContent(), '確認してください');
-    assert.match(await page.locator('#appMessageBody').textContent(), /JSONの形式が正しくありません/);
+    assert.match(await page.locator('#appMessageBody').textContent(), /このファイルは開けません/);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'appMessageClose');
     assert.equal(await page.evaluate(() => JSON.stringify(data)), before);
     // Closing returns focus to where the user was.

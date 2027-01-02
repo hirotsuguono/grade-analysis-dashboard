@@ -74,7 +74,7 @@ module.exports = async function checkStartupRecovery(page) {
     assert.match(instructions, /すべて展開/);
     assert.match(instructions, /files フォルダと同じ場所/);
     assert.match(instructions, /フォルダを中身ごと/);
-    assert.match(instructions, /成績JSON.*別のファイル/);
+    assert.match(instructions, /成績の保存データ.*別のファイル/);
 
     const stylesheet = path.join(moved, 'files', 'style.css');
     const savedStyle = fs.readFileSync(stylesheet);

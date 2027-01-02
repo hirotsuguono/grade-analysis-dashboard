@@ -110,7 +110,7 @@
         history();
         byId('teachingDate').focus();
       },note.id));
-      const remove = button('削除',() => confirmThenSafe('この指導メモを削除しますか？編集中の内容も削除します。JSONへ保存する前なら、保存済みのJSONから戻せます。',
+      const remove = button('削除',() => confirmThenSafe('この指導メモを削除しますか？編集中の内容も削除します。ファイルに保存する前なら、保存データから戻せます。',
         { title: '指導メモを削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
           if (!list().some(n => n.id === note.id)) return;
           core.remove(data,note.id); markDirty();

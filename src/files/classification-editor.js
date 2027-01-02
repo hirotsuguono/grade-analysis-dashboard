@@ -101,7 +101,7 @@
       const errors = validateDataset(next);
       if (errors.length) throw new Error(errors.join('\n'));
       data = next; rebuildIndex(); renderAll(); markDirty();
-      dialog.close(); showNotice('右上の「保存」でJSONへ保存してください。', { title: '分類を変更しました' });
+      dialog.close(); showNotice('右上の「保存」でファイルに保存してください。', { title: '分類を変更しました' });
     } catch (error) {
       ({ data, scoreIndex, dirty, pendingDownload } = previous); Object.assign(ui, previous.ui); window.GD_TEACHING_UI?.restore(previous.teachingUi);
       try { renderAll(); updateSaveStatus(); } catch (_) { /* The restored model is retained even if rendering fails again. */ }

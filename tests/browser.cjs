@@ -411,14 +411,14 @@ function check(name, details = '') { checks.push({ name, status: 'pass', details
     check('タグ入りクラス名の安全な表示・開始時基準値の境界値と不正入力拒否・現在データ保持');
     await require('./intervention-validation.cjs')(page, fixture);
     check('支援記録の日付・状態・メモの検証・不正入力時の未保存データ保持・日付順表示と保存再開');
-    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|basic-mode|print|input-range|blank-row-paste|prepare-panel|layout|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|wide-table|overview-trend-kind|tutorial|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
+    for (const file of fs.readdirSync(__dirname).filter(name => /^regression-(?:issue-\d+|basic-mode|print|input-range|blank-row-paste|prepare-panel|layout|unified-test|survey-overview|bundled-survey|survey-csv-sample|alert-display|confirm-dialog|modal-scroll|toolbar-alignment|wide-table|overview-trend-kind|tutorial|start-screen|v041|pin-compat|roster-reassign|whole-roster-promotion|promotion-classification|teaching-notes|meeting-notes|group-comparison|effect-guidance|individual-comparison|individual-reference|individual-position|trend-support|rti-jump|update-check|assessment-classification|assessment-excel|assessment-editor|survey)\.browser\.cjs$/.test(name)).sort()) {
       await require(path.join(__dirname, file))(page, fixture);
       check(file);
     }
     const rejectedBefore = (await appMessages(page)).length;
     await page.evaluate(() => applyJsonText('{broken', 'bad.json', null));
     await page.waitForFunction(n => window.__appMessages.length > n, rejectedBefore);
-    assert.match((await appMessages(page)).at(-1), /JSONの形式が正しくありません/);
+    assert.match((await appMessages(page)).at(-1), /このファイルは開けません/);
     assert.equal(await page.evaluate(() => data.students.length), STUDENTS);
     check('不正JSONを拒否して現在のデータを保持');
     const newPage = await context.newPage();

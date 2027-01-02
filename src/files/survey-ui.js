@@ -419,7 +419,7 @@
     const target = byId('surveyParticipantPreview'), participants = participantSnapshot(values, grade); target.replaceChildren();
     byId('surveyCreateWaveBtn').disabled = !ready || !selectedReferences.size || !participants.length;
     if (!values.length) {
-      paragraph(target, '開いているデータに在籍者の名簿がありません。名簿入りのJSONを開くか、名簿を登録してから発行してください。');
+      paragraph(target, '開いているデータに在籍者の名簿がありません。名簿入りの保存データを開くか、名簿を登録してから発行してください。');
       return;
     }
     if (!byId('surveyParticipantScope').value) return;
@@ -588,7 +588,7 @@
       waveId = pending.result.waveId; groupKey = ''; referenceId = ''; selectedReferences.clear(); resetCsv();
       byId('surveySchoolImport').open = false;
       showStep('compare');
-      notify('公式CSVから' + pending.result.preview.students + '名分の結果を反映しました。図と表で確認し、右上の「保存」でJSONを保存してください。');
+      notify('公式CSVから' + pending.result.preview.students + '名分の結果を反映しました。図と表で確認し、右上の「保存」でファイルに保存してください。');
     } catch (error) { notify(error.message, true); }
   }
   function downloadTemplate(result, mode) {
@@ -695,7 +695,7 @@
         renderQuestions(); renderResult();
       }
       byId('surveySchoolImport').open = false;
-      notify('学校結果を反映しました。図と表で確認し、右上の「保存」でJSONを保存してください。');
+      notify('学校結果を反映しました。図と表で確認し、右上の「保存」でファイルに保存してください。');
       byId('surveyResultTitle').focus();
     } catch (error) { notify(error.message, true); }
   }

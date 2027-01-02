@@ -347,7 +347,7 @@ module.exports = async (page, original) => {
       assert.equal(await empty.locator('[data-survey-input-kind="aggregate"]').isChecked(), true);
       assert.equal(await empty.locator('#surveyWaveSettings').evaluate(el => el.open), false);
       await empty.locator('[data-survey-input-kind="individual"]').check();
-      assert.match(await empty.locator('#surveyParticipantPreview').textContent(), /名簿入りのJSONを開く/);
+      assert.match(await empty.locator('#surveyParticipantPreview').textContent(), /名簿入りの保存データを開く/);
       assert.equal(await empty.locator('#surveyCreateWaveBtn').isDisabled(), true);
       await empty.locator('[data-survey-input-kind="aggregate"]').check();
       assert.equal(await empty.locator('#surveyWaveItems input:checked').count(), 1);

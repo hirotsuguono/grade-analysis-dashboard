@@ -250,7 +250,7 @@
       const editBtn = button('編集', `${when}のメモを編集`, () => { state.editingMemoId = memo.id; memoList(); });
       editBtn.dataset.action = 'edit';
       const removeBtn = button('削除', `${when}のメモを削除`, () => confirmThenSafe(
-        'このメモを削除しますか？会議の記録に貼り付けた文章はそのまま残ります。JSONへ保存する前なら、保存済みのJSONから戻せます。',
+        'このメモを削除しますか？会議の記録に貼り付けた文章はそのまま残ります。ファイルに保存する前なら、保存データから戻せます。',
         { title: 'メモを削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
           if (!memos().some(m => m.id === memo.id)) return;
           core.removeMemo(data, memo.id); markDirty(); render(); message('メモを削除しました。'); byId('meetingMemoFilter').focus();
@@ -282,7 +282,7 @@
         }),
         button('印刷', `${name}の記録を印刷`, () => printRecord(record.id)),
         button('削除', `${name}の記録を削除`, () => confirmThenSafe(
-          'この会議の記録を削除しますか？貼り付けたメモは削除されず、未使用に戻ります。JSONへ保存する前なら、保存済みのJSONから戻せます。',
+          'この会議の記録を削除しますか？貼り付けたメモは削除されず、未使用に戻ります。ファイルに保存する前なら、保存データから戻せます。',
           { title: '会議の記録を削除しますか？', okLabel: '削除する', tone: 'danger' }, () => {
             if (!records().some(r => r.id === record.id)) return;
             core.removeRecord(data, record.id); markDirty();
@@ -355,7 +355,7 @@
     if (!state.recordId && core.isBlank(v)) { message('会議名・話し合ったこと・今後の方針などを入力してから保存してください。'); return; }
     if (!write(true)) return;
     memoList(); recordList();
-    message('会議の記録をアプリ内に保存しました。最後に右上の「保存」でJSONへ保存してください。');
+    message('会議の記録をアプリ内に保存しました。最後に右上の「保存」でファイルに保存してください。');
   };
   byId('meetingNew').onclick = () => { if (!data) return; startNew(); message('新しい会議の記録です。前の記録は下の一覧に残っています。'); byId('meetingTitle').focus(); };
 

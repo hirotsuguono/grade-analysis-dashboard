@@ -76,8 +76,8 @@
     if (!isWhole(c)) return [];
     const errors = [];
     for (const student of students) {
-      if (student.lastPromotionYear != null && (!Number.isInteger(student.lastPromotionYear) || student.lastPromotionYear < 1900 || student.lastPromotionYear > 9999)) errors.push(`「${text(student.name)}」の進級年度の記録が不正です。現在のJSONを確認してください。`);
-      else if (student.lastPromotionYear >= c.schoolYear) errors.push(`「${text(student.name)}」には${student.lastPromotionYear}年度の進級履歴があるため、${c.schoolYear}年度の進級は重ねて反映できません。やり直す場合は直前の一括変更を取り消すか、控えJSONから戻してください。`);
+      if (student.lastPromotionYear != null && (!Number.isInteger(student.lastPromotionYear) || student.lastPromotionYear < 1900 || student.lastPromotionYear > 9999)) errors.push(`「${text(student.name)}」の進級年度の記録が不正です。今のデータを確認してください。`);
+      else if (student.lastPromotionYear >= c.schoolYear) errors.push(`「${text(student.name)}」には${student.lastPromotionYear}年度の進級履歴があるため、${c.schoolYear}年度の進級は重ねて反映できません。やり直す場合は直前の一括変更を取り消すか、控えから戻してください。`);
       if (errors.length === 50) break;
     }
     return errors;
@@ -126,7 +126,7 @@
       if (row[0] !== field) add('発行設定が変更されています。設定を画面で選び直し、新しいExcelを発行してください。');
       return row[1];
     });
-    if (![format, wholeFormat].includes(values[0]) || values[1] !== (data.name || '')) add('発行形式またはデータ名が一致しません。このJSONからExcelを発行し直してください。');
+    if (![format, wholeFormat].includes(values[0]) || values[1] !== (data.name || '')) add('発行形式またはデータ名が一致しません。今開いているデータからExcelを発行し直してください。');
     const config = configFrom(values);
     errors.push(...configErrors(config));
     if (errors.length) return fail();
@@ -148,7 +148,7 @@
     if (useWhole) for (const s of expected) {
       try { promotionTarget(s, config); } catch (error) { add(error.message); }
     }
-    if (data.students.some(s => typeof s.id !== 'string' || !s.id) || new Set(data.students.map(s => s.id)).size !== data.students.length) add('名簿の生徒IDが空欄、または重複しています。現在のJSONを確認してください。');
+    if (data.students.some(s => typeof s.id !== 'string' || !s.id) || new Set(data.students.map(s => s.id)).size !== data.students.length) add('名簿の生徒IDが空欄、または重複しています。今のデータを確認してください。');
     if (errors.length) return fail();
     const byId = new Map(expected.map(s => [s.id, s]));
     const rows = X.utils.sheet_to_json(wb.Sheets['クラス替え'], { header: 1, defval: '', raw: true });

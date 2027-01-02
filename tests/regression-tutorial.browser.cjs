@@ -205,7 +205,7 @@ module.exports = async (parent, original) => {
     await page.goto(parent.url()); await press('#tutorialSetupBtn'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
     for (const focus of ['#initialTemplateBtn', '#tutorialNext']) {
       await page.locator(focus).focus(); await page.keyboard.press('Escape'); await page.locator('body > #tutorialPanel').waitFor();
-      assert.match(await page.locator('#tutorialTask').textContent(), /初めて使う.*もう一度開けます/);
+      assert.match(await page.locator('#tutorialTask').textContent(), /名簿を登録して始める.*もう一度開けます/);
       await page.waitForFunction(() => document.querySelector('.tutorial-tag').textContent === 'ここを押す');
       await press('#newBtnEmpty.tutorial-target'); await page.locator('#setupDialog > #tutorialPanel').waitFor();
       assert.match(await page.locator('#tutorialTask').textContent(), /① 名簿登録用Excelを発行/);

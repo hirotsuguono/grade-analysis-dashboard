@@ -12,7 +12,7 @@ const supportsFS = ['http:', 'https:'].includes(window.location?.protocol) && 's
 let saving = false;
 let pendingDownload = null;
 let activeDataToken = 0;
-const FILE_TYPES = [{ description: 'JSONファイル', accept: { 'application/json': ['.json'] } }];
+const FILE_TYPES = [{ description: '保存データ', accept: { 'application/json': ['.json'] } }];
 
 // 系列色。色だけに頼らず、パターンと数値のデータ表を併用する。
 // 系列（クラス・生徒・分野）の色。この順のとき、隣どうしが色覚の違いがあっても見分けられる。順番を変えない。
@@ -680,7 +680,7 @@ async function openJson() {
     try {
       const [handle] = await window.showOpenFilePicker({ types: FILE_TYPES });
       const file = await handle.getFile();
-      applyJsonText(await file.text(), file.name, handle);
+      if (applyJsonText(await file.text(), file.name, handle)) window.GD_START?.opened(data);
     } catch (e) {
       if (e.name !== 'AbortError') alert('ファイルを開けませんでした: ' + e.message);
     }
@@ -873,7 +873,7 @@ function applyJsonText(text, name, handle) {
     try {
       parsed = JSON.parse(text);
     } catch {
-      showMessage('JSONの形式が正しくありません。');
+      showMessage('このファイルは開けません。TEEDAで保存したデータではないか、ファイルが壊れています。');
       return;
     }
     // 旧版の削除処理が残した、所有者のいない支援記録は読み込み時に安全に除外する
@@ -985,7 +985,7 @@ function applyJsonText(text, name, handle) {
         if (data) renderAll();
       } catch { /* Keep the original data and save target even if repaint also fails. */ }
     }
-    alert('JSONを開けませんでした。元のデータ・保存先・未保存の変更は保持しています。');
+    alert('保存データを開けませんでした。元のデータ・保存先・未保存の変更は保持しています。');
     return false;
   }
 }
@@ -1014,10 +1014,10 @@ function openSaveDialog() {
   const supported = canPickSaveFile();
   $('saveOverwriteBtn').disabled = !supported;
   $('saveAsBtn').disabled = !supported;
-  $('saveTarget').textContent = fileHandle ? `上書き先：${fileHandle.name}` : '上書き先は未指定です。最初に既存のJSONを保存先として選択してください。';
+  $('saveTarget').textContent = fileHandle ? `上書き先：${fileHandle.name}` : '上書き先は未指定です。最初に、上書きするファイルを選んでください。';
   $('saveCapabilityNote').textContent = supported ?
-    'このブラウザでは保存先を選択できます。初回は書き込み先のJSONを選び、次からは同じファイルへ上書きできます。' :
-    'このブラウザではファイルへの直接保存を利用できません。JSONをダウンロードして保存してください。';
+    'このブラウザでは保存先を選択できます。初回は書き込み先のファイルを選び、次からは同じファイルへ上書きできます。' :
+    'このブラウザではファイルへの直接保存を利用できません。保存データをダウンロードして保存してください。';
   $('saveDownloadName').value = fileName || 'seiseki-data.json';
   $('downloadConfirmBtn').hidden = !pendingDownload;
   $('saveResult').textContent = pendingDownload ? '先ほどダウンロードしたファイルの保存先と内容を確認してください。' : '';
@@ -1045,12 +1045,13 @@ async function saveJson(mode = 'download') {
     a.href = URL.createObjectURL(blob); a.download = /\.json$/i.test(name) ? name : name + '.json';
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     pendingDownload = { text, token };
+    window.GD_START?.saved(data);
     $('downloadConfirmBtn').hidden = false;
-    $('saveResult').textContent = 'ダウンロードを開始しました。保存されたJSONを確認してください。';
-    $('saveStatus').textContent = 'JSONを出力済み（保存先を確認）';
+    $('saveResult').textContent = 'ダウンロードを開始しました。保存されたファイルを確認してください。';
+    $('saveStatus').textContent = '保存データを出力済み（保存先を確認）';
     return;
   }
-  if (!canPickSaveFile()) { $('saveResult').textContent = '直接保存を利用できません。JSONをダウンロードしてください。'; return; }
+  if (!canPickSaveFile()) { $('saveResult').textContent = '直接保存を利用できません。保存データをダウンロードしてください。'; return; }
   setSaveBusy(true);
   let writable;
   try {
@@ -1068,7 +1069,7 @@ async function saveJson(mode = 'download') {
     }
     if (mode === 'overwrite') {
       const diskNow = await (await target.getFile()).text();
-      if (diskNow !== lastDiskText && !(await askConfirm('保存先の内容が、開いた時点または前回保存したJSONと異なります。あなたの内容で上書きしますか？\nキャンセルすると作業中のデータを保持して保存をやめます。', { title: '保存先の内容が変わっています', okLabel: '上書きする', tone: 'warning' }))) return;
+      if (diskNow !== lastDiskText && !(await askConfirm('保存先の内容が、開いた時点または前回保存したファイルと異なります。あなたの内容で上書きしますか？\nキャンセルすると作業中のデータを保持して保存をやめます。', { title: '保存先の内容が変わっています', okLabel: '上書きする', tone: 'warning' }))) return;
     }
     if (token !== activeDataToken) return;
     writable = await target.createWritable();
@@ -1079,12 +1080,13 @@ async function saveJson(mode = 'download') {
     pendingDownload = null;
     dirty = JSON.stringify(data, null, 2) !== text;
     $('datasetName').textContent = `${data.name || ''}（${fileName}）`;
+    window.GD_START?.saved(data);
     updateSaveStatus(true);
     $('saveDialog').close();
   } catch (error) {
     if (writable) { try { await writable.abort(); } catch {} }
     $('saveResult').textContent = error.name === 'AbortError' ? '保存をキャンセルしました。作業中のデータは保持しています。' :
-      '保存できませんでした。作業中のデータは保持しています。別の保存先を選ぶかJSONをダウンロードしてください。';
+      '保存できませんでした。作業中のデータは保持しています。別の保存先を選ぶか保存データをダウンロードしてください。';
   } finally { setSaveBusy(false); }
 }
 
@@ -1095,7 +1097,7 @@ function confirmDownloadedJson() {
   }
   dirty = false; pendingDownload = null;
   updateSaveStatus();
-  $('saveStatus').textContent = '✓ JSONの保存を確認済み';
+  $('saveStatus').textContent = '✓ ファイルの保存を確認済み';
   $('saveDialog').close();
 }
 
@@ -3796,7 +3798,7 @@ function submitIvDialog(e) {
   ui.rtiSelectedIv = iv.id;
   markDirty();
   $('ivDialog').close();
-  refreshInterventionViews('支援を記録しました。右上の「保存」でJSONへ保存してください。');
+  refreshInterventionViews('支援を記録しました。右上の「保存」でファイルに保存してください。');
   if (ui.tab === 'trend') $('trendAddSupport').focus({ preventScroll: true });
 }
 
@@ -4161,7 +4163,7 @@ async function importReassignWorkbook(file) {
   try {
     const wb = await window.GD_IMPORT.readWorkbook(file, XLSX);
     if (serial !== reassignImportSerial) return;
-    if (token !== activeDataToken || before !== JSON.stringify(data.students)) { showReassignErrors(['読み込み中に名簿が変わりました。現在のJSONからExcelを発行し直してください。']); return; }
+    if (token !== activeDataToken || before !== JSON.stringify(data.students)) { showReassignErrors(['読み込み中に名簿が変わりました。今のデータからExcelを発行し直してください。']); return; }
     const plan = window.GD_ROSTER.planWorkbook(wb, XLSX, data, localDateString());
     if (plan.errors.length) { showReassignErrors(plan.errors); return; }
     const c = plan.config;
@@ -4205,7 +4207,7 @@ function saveReassignBackup() {
     reassignBackupText = text;
     $('reassignBackupConfirmed').checked = false; $('reassignBackupConfirmed').disabled = false;
     $('reassignApplyBtn').disabled = true;
-  } catch { alert('控えJSONをダウンロードできませんでした。もう一度お試しください。変更は反映していません。'); }
+  } catch { alert('控えをダウンロードできませんでした。もう一度お試しください。変更は反映していません。'); }
 }
 
 function rosterUiSnapshot() { return { ...ui, trendSelected: new Set(ui.trendSelected), listSort: ui.listSort ? { ...ui.listSort } : null }; }
@@ -4242,7 +4244,7 @@ function rosterTransaction(next, nextUndo) {
 function applyReassign() {
   if (!requireAdmin() || !reassignPlan) return;
   if (reassignPlan.token !== activeDataToken || reassignPlan.before !== JSON.stringify(data.students)) { clearReassignPreview(); showReassignErrors(['名簿が変わっています。変更は反映していません。Excelを発行し直してください。']); return; }
-  if (!$('reassignBackupConfirmed').checked || reassignBackupText !== JSON.stringify(data, null, 2)) { $('reassignApplyBtn').disabled = true; showMessage('反映前の最新JSONの控えを保存し、保存先を確認してください。'); return; }
+  if (!$('reassignBackupConfirmed').checked || reassignBackupText !== JSON.stringify(data, null, 2)) { $('reassignApplyBtn').disabled = true; showMessage('反映前の最新の控えを保存し、保存先を確認してください。'); return; }
   const next = window.GD_ROSTER.changedStudents(data.students, reassignPlan);
   const errors = validateDataset({ ...data, students: next });
   if (errors.length) { showReassignErrors(errors); return; }
@@ -4252,13 +4254,13 @@ function applyReassign() {
     { title: whole ? '進級・卒業を反映しますか？' : '所属・番号の変更を反映しますか？', okLabel: '反映する', tone: 'warning' }, () => {
       if (reassignPlan !== plan || plan.before !== JSON.stringify(data.students)) return;
       const undo = { before: JSON.parse(plan.before), after: JSON.stringify(next), token: activeDataToken };
-      if (rosterTransaction(next, undo)) showNotice('内容を確認してJSONを保存してください。通常の集計は在籍中の生徒が対象です。', { title: '所属の変更を反映しました' });
+      if (rosterTransaction(next, undo)) showNotice('内容を確認してデータを保存してください。通常の集計は在籍中の生徒が対象です。', { title: '所属の変更を反映しました' });
     });
 }
 function undoReassign() {
   if (!requireAdmin()) return;
   updateReassignUndo();
-  if (!reassignUndo) { showMessage('その後に名簿を編集したか、JSONを開き直したため取り消せません。必要なら控えJSONから戻してください。'); return; }
+  if (!reassignUndo) { showMessage('その後に名簿を編集したか、保存データを開き直したため取り消せません。必要なら控えから戻してください。'); return; }
   const undo = reassignUndo;
   return confirmThen('直前の一括変更を取り消して、所属・番号・卒業状態・進級の記録を反映前に戻しますか？\nその後に入力した点数・支援記録は保持します。',
     { title: '直前の一括変更を取り消しますか？', okLabel: '取り消す', tone: 'warning' }, () => {
@@ -4266,7 +4268,7 @@ function undoReassign() {
       const next = JSON.parse(JSON.stringify(undo.before));
       const errors = validateDataset({ ...data, students: next });
       if (errors.length) { showReassignErrors(errors); return; }
-      if (rosterTransaction(next, null)) showNotice('必要に応じてJSONを保存してください。', { title: '直前の一括変更を取り消しました' });
+      if (rosterTransaction(next, null)) showNotice('必要に応じてデータを保存してください。', { title: '直前の一括変更を取り消しました' });
     });
 }
 
@@ -4613,10 +4615,10 @@ async function issueNewTestTemplate() {
     // 詳しい分析の形は、合計点版と見分けられるようファイル名を変える。
     await window.GD_EXCEL.download(wb, detailed ? 'テスト取込テンプレート_詳しい分析用.xlsx' : 'テスト取込テンプレート.xlsx');
     if (!detailed) {
-      showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と満点（初めは100点）を入力します。種類・実施学年・単元名は必要に応じて入力します。\n3) F列の「点数」に、生徒ごとの合計点を入力します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点、欠席は「欠」です。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
+      showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と満点（初めは100点）を入力します。種類・実施学年・単元名は必要に応じて入力します。\n3) F列の「点数」に、生徒ごとの合計点を入力します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点、欠席は「欠」です。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもデータを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
       return;
     }
-    showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と、種類・実施学年・単元名を入力します。\n3) 10行目に分野、11行目に評価の観点、12行目に配点、13行目に問題名、14行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもJSONを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
+    showMessage('1) 「テスト1」〜「テスト10」は、1枚が1つのテストです。5教科・9教科のテストや、実施日の違う単元テスト数回分を、使うシートだけに記入します。\n2) 各シートの上の黄色い欄に、教科・テスト名・実施日（必須）と、種類・実施学年・単元名を入力します。\n3) 10行目に分野、11行目に評価の観点、12行目に配点、13行目に問題名、14行目以降に点数を入力します。1列に1つの点数を入力し、大問合計と内訳を両方入れないでください。満点は配点合計から自動計算します。\n4) 灰色のA〜E列は名簿です。変更しないでください。空欄は未入力、0は0点。欠席は1か所に「欠」、他の点数は空欄にします。点数のないシートは取り込みません。\n5) 保存して「記入後に取込」で選びます。その後アプリでもデータを保存してください。', { title: 'テスト用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
@@ -4845,7 +4847,7 @@ async function issueMetricTemplate() {
   try {
     const wb = window.GD_EXCEL.metricTemplate(XLSX, sortedStudents());
     await window.GD_EXCEL.download(wb, '指標取込テンプレート.xlsx');
-    showMessage('1) 「指標」シートの9行目・F列以降の黄色い見出しを、実際の指標名に書き換えます。\n2) 10行目以降の黄色い欄に回答を入力します。灰色のA〜E列は名簿です。変更しないでください。\n3) 項目を増やすときは直前の列全体をコピーして右へ追加します。完成イメージは「記入例」にあります。\n4) 未回答は空欄、実際の数値0は0です。値がすべて1〜5の整数なら「5段階」、それ以外は「数値」と自動判定します。\n5) Excelを保存して「記入後に取込」で選びます。取り込み後はアプリのJSONも保存してください。', { title: '指標用Excelをダウンロードしました', tone: 'info' });
+    showMessage('1) 「指標」シートの9行目・F列以降の黄色い見出しを、実際の指標名に書き換えます。\n2) 10行目以降の黄色い欄に回答を入力します。灰色のA〜E列は名簿です。変更しないでください。\n3) 項目を増やすときは直前の列全体をコピーして右へ追加します。完成イメージは「記入例」にあります。\n4) 未回答は空欄、実際の数値0は0です。値がすべて1〜5の整数なら「5段階」、それ以外は「数値」と自動判定します。\n5) Excelを保存して「記入後に取込」で選びます。取り込み後はアプリでもデータを保存してください。', { title: '指標用Excelをダウンロードしました', tone: 'info' });
   } catch (error) {
     alert('Excelを発行できませんでした。配布ZIPを展開し直してからお試しください。\n' + error.message);
   }
@@ -4946,7 +4948,7 @@ function init() {
   $('fileInput').onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    file.text().then((text) => applyJsonText(text, file.name, null));
+    file.text().then((text) => { if (applyJsonText(text, file.name, null)) window.GD_START?.opened(data); });
     e.target.value = '';
   };
 

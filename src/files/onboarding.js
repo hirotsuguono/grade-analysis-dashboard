@@ -119,7 +119,7 @@
       byId('prepareTitle').focus();
     };
     if (!data || window.GD_TUTORIAL?.isPractice()) return start(); // 練習用の架空データは、置き換えてよい
-    return confirmThenSafe('今開いているデータを置き換えて、新しい名簿を登録します。\n必要な変更は先にJSONへ保存してください。\n\n確認した名簿で新しく始めますか？',
+    return confirmThenSafe('今開いているデータを置き換えて、新しい名簿を登録します。\n必要な変更は先に「保存」でファイルに保存してください。\n\n確認した名簿で新しく始めますか？',
       { title: '今のデータを置き換えますか？', okLabel: '置き換えて登録', tone: 'warning' }, start);
   };
 

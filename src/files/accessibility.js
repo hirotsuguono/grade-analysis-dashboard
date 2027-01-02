@@ -12,7 +12,7 @@ document.getElementById('demoBtn').onclick = () => {
     status.textContent = '';
     document.querySelector('.tab-btn.is-active').focus();
   } catch {
-    status.textContent = 'サンプルを開けませんでした。ZIPをすべて展開し直すか、「体験用 JSON」を保存して「JSONを開く」で選んでください。';
+    status.textContent = 'サンプルを開けませんでした。ZIPをすべて展開し直すか、「体験用データ」を保存して「保存データを開く」で選んでください。';
   } finally {
     button.disabled = false;
   }

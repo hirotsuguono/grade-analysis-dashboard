@@ -34,7 +34,7 @@ module.exports = async (parent, fixture) => {
     await page.keyboard.press('Enter');
     assert.equal(await guide.evaluate(el => el.open), true);
     assert.equal(await guide.locator('li').count(), 4);
-    assert.match(await guide.textContent(), /JSON.*保存/);
+    assert.match(await guide.textContent(), /「保存」からファイルに保存/);
     assert.match(await guide.textContent(), /すべて展開/);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });

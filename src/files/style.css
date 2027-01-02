@@ -2890,35 +2890,51 @@ body:has(#appMain[hidden]) .meeting-memo-launcher {
   display: none;
 }
 
-/* 学校PCで毎日開くツールらしく、左揃え・明確な優先順位で並べる。
-   主導線＝「保存したデータを開く」「初めて使う」。体験用のサンプル・全国比較は控えめに添える。 */
-.empty-state { display:block; max-width:960px; margin:0 auto; padding:clamp(20px,5vh,40px) 20px; min-height:calc(100vh - 200px); }
-.start-intro { margin:0 0 clamp(18px,4vh,28px); }
-.start-intro .eyebrow { margin:0 0 8px; }
-.start-intro h2 { margin:0 0 10px; font-size:clamp(23px,3vw,32px); font-weight:800; letter-spacing:-.01em; line-height:1.4; word-break:keep-all; }
-.start-intro p:last-child { margin:0; color:var(--text-sub); font-size:var(--fs-base); text-wrap:pretty; }
-.start-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:stretch; }
-.start-card { background:var(--surface); padding:22px; border:1px solid var(--border); border-radius:var(--radius-xl); box-shadow:var(--shadow-sm); display:flex; flex-direction:column; gap:10px; }
-/* 主導線の2枚は、塗りつぶしではなく少し強い枠で静かに前へ出す */
-.start-card-primary { border-color:var(--border-strong); }
-.start-card h3 { font-size: var(--fs-lg); }
-.start-card p { margin:0; font-size: var(--fs-base); color:var(--text-sub); }
-.start-card .eyebrow { margin:0; font-size:var(--fs-sm); }
-.start-card .btn-lg { margin-top:auto; align-self:flex-start; padding:11px 22px; }
-.start-card .start-note { font-size: var(--fs-sm); color:var(--text-faint); }
-/* 体験用（サンプル・全国比較）は紙面トーンの控えめな帯にまとめる */
-.start-secondary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:14px; }
-.start-mini { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:10px 16px; padding:15px 18px; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-lg); }
-.start-mini-main { flex:1 1 220px; min-width:0; }
-.start-mini h3 { margin:0 0 6px; font-size: var(--fs-md); }
-.start-mini > h3 { flex:1 1 100%; margin:0; }
-.start-mini-main p { margin:0 0 6px; font-size: var(--fs-sm); color:var(--text-sub); }
-.start-mini-actions { flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
-.start-mini-actions.is-row { flex:1 1 100%; flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px 12px; }
-.start-mini-actions.is-row .load-status:empty { display:none; }
-.start-mini .start-note, .start-mini .empty-hint, .start-mini .load-status { margin:0; font-size: var(--fs-sm); color:var(--text-faint); }
-.start-card p, .start-mini p { text-wrap:pretty; }
-.start-guide { margin:22px 0 0; font-size: var(--fs-base); }
+/* 最初の画面。大きな1枚に、いちばん使う入口を1つだけ塗って置く。ほかの入口は下に並べる。
+   初めての人か、2回目からの人かは start-screen.js が決める。決まるまでは、もう一方の画面をちらつかせない。 */
+.empty-state { display:block; max-width:1080px; margin:0 auto; padding:clamp(16px,3vh,40px) 20px; min-height:calc(100vh - 200px); }
+.empty-state:not([data-start]) { visibility:hidden; }
+.start-hero { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-xl); overflow:hidden; }
+.start-main { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; padding:clamp(24px,5vh,44px) clamp(20px,3vw,40px); }
+.start-main .eyebrow { margin:0 0 8px; }
+.start-main h2 { margin:0 0 10px; font-size:clamp(25px,3vw,34px); font-weight:800; letter-spacing:-.01em; line-height:1.4; word-break:keep-all; }
+.empty-state p { word-break:keep-all; overflow-wrap:anywhere; } /* 語の途中ではなく、読点で折り返す */
+.start-lead { margin:0 0 22px; color:var(--text-sub); font-size:var(--fs-base); }
+.start-actions { display:flex; flex-wrap:wrap; gap:12px; }
+.start-actions .btn { padding:12px 24px; }
+.start-note { margin:14px 0 0; font-size:var(--fs-sm); color:var(--text-faint); }
+.start-side { background:var(--primary-light); padding:24px; }
+.start-side p { margin:0; }
+.start-preview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:center; gap:12px; }
+.start-tile { padding:12px 14px 14px; background:var(--surface); border:1px solid var(--primary-border); border-radius:var(--radius-lg); font-size:var(--fs-sm); font-weight:700; }
+.start-tile.is-wide, .start-preview-note { grid-column:1 / -1; }
+.start-tile svg { display:block; width:100%; margin-top:10px; fill:none; }
+.start-tile .bar, .start-tile .dot { fill:var(--primary); }
+.start-tile .line { stroke:var(--primary); stroke-width:2.5; }
+.start-tile .axis { stroke:var(--border); }
+.start-tiers { display:grid; grid-template-columns:7fr 3fr 2fr; gap:3px; margin-top:10px; }
+.start-tiers span { padding:4px 8px; border-radius:var(--radius-sm); white-space:nowrap; }
+.start-tiers [data-tier="1"] { background:var(--tier-1-light); color:var(--tier-1-ink); }
+.start-tiers [data-tier="2"] { background:var(--tier-2-light); color:var(--tier-2-ink); }
+.start-tiers [data-tier="3"] { background:var(--tier-3-light); color:var(--tier-3-ink); }
+.start-side .start-preview-note { font-size:var(--fs-sm); color:var(--text-sub); text-align:right; }
+.start-saved { display:grid; align-content:center; padding:clamp(20px,3vw,40px); }
+.start-saved-label { font-size:var(--fs-sm); font-weight:700; color:var(--text-sub); }
+.start-saved .start-saved-date { margin:4px 0 10px; font-size:var(--fs-xl); font-weight:700; line-height:1.4; }
+#startSavedUnknown .start-saved-label { margin-bottom:6px; }
+.start-more { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
+.start-mini { display:flex; flex-direction:column; padding:16px 18px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); }
+.start-mini h3 { margin:0 0 4px; font-size:var(--fs-base); }
+.start-mini p { margin:0 0 12px; font-size:var(--fs-sm); color:var(--text-sub); }
+.start-mini-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; }
+/* 成績とは別に使う機能なので、成績の入口とは並べず、1行で添える */
+.start-survey { margin:12px 0 0; font-size:var(--fs-sm); color:var(--text-sub); }
+.start-link { min-height:28px; padding:2px 0; border:0; background:none; color:var(--primary-dark); font:inherit; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.start-link:hover { color:var(--primary-hover); }
+.start-link:disabled { color:var(--text-faint); cursor:default; }
+.empty-state .load-status:empty { display:none; }
+.start-guide { display:flex; flex-wrap:wrap; gap:4px 20px; margin:8px 0 0; font-size:var(--fs-sm); }
+.start-guide span { color:var(--text-faint); }
 .setup-form { max-width:850px; }
 .setup-steps { margin:20px 0; padding-left:24px; font-size: var(--fs-base); }
 .setup-steps li { margin:10px 0; }
@@ -2946,8 +2962,9 @@ body:has(#appMain[hidden]) .meeting-memo-launcher {
 .prepare-steps [data-state=current] .step-mark { border:2px solid var(--primary); color:var(--primary-dark); }
 .prepare-steps [data-state=current] .step-state { background:var(--primary-light); color:var(--primary-dark); }
 .prepare-hint { font-size: var(--fs-sm); color:var(--text-sub); margin:12px 0 0; }
-@media(max-width:900px) { .start-grid, .start-secondary { grid-template-columns:1fr; } .start-card .btn-lg { min-width:210px; } }
-@media(max-width:560px) { .empty-state { padding:28px 16px; } .prepare-actions .btn { width:100%; } .prepare-steps { flex-direction:column; } .prepare-steps li:not(:last-child)::after { content:none; } .setup-actions .btn { width:100%; } }
+@media(max-width:900px) { .start-hero, .start-more { grid-template-columns:minmax(0,1fr); } .start-preview { display:none; } }
+@media(max-width:360px) { .empty-state p { word-break:normal; } }
+@media(max-width:560px) { .empty-state { padding:16px; } .start-main, .start-side { padding:20px; } .start-actions, .start-actions .btn { width:100%; } .prepare-actions .btn { width:100%; } .prepare-steps { flex-direction:column; } .prepare-steps li:not(:last-child)::after { content:none; } .setup-actions .btn { width:100%; } }
 
 /* Keep the compared tests and their shared population visible together. */
 .overview-context { margin: 0 0 12px; color: var(--text-sub); font-size: var(--fs-sm); line-height: 1.8; overflow-wrap: anywhere; }
@@ -3364,7 +3381,7 @@ body > .tutorial-layer { border: 4px solid var(--tutorial); }
 .tutorial-sheet th { background: var(--surface-3); }
 .tutorial-target { scroll-margin: 16px; }
 dialog .tutorial-target { scroll-margin: 52px 16px 84px; }
-#tutorialSetupBtn, #tutorialBtn { border-color: var(--tutorial); color: var(--tutorial); }
+#tutorialSetupBtn.btn-ghost, #tutorialBtn { border-color: var(--tutorial); color: var(--tutorial); }
 @media (max-width: 1023px) { .tutorial-open:not(.tutorial-top) .meeting-memo-launcher { visibility: hidden; } }
 @media (max-width: 700px) {
   .tutorial-panel[data-corner=center] { inset: auto 0 0; margin: 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }

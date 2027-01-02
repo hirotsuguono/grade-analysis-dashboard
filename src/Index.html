@@ -27,7 +27,7 @@
     <p><strong>Index.html だけでは動きません。</strong>ZIPをもう一度すべて展開し、files フォルダと同じ場所にある Index.html を開いてください。</p>
     <p>展開先は「ダウンロード」フォルダでも使えます。デスクトップへ移す必要はありません。</p>
     <p>移動・コピーは、展開したフォルダを中身ごと行います。デスクトップに入口を置く場合は、Index.html のショートカット（Macはエイリアス）を作り、元のフォルダはそのまま保管してください。</p>
-    <p>保存した成績JSONはアプリとは別のファイルです。削除せず保管し、起動後に「保存したJSONを開く」で選んでください。</p>
+    <p>成績の保存データはアプリとは別のファイルです。削除せず保管し、起動後に「保存データを開く」で選んでください。</p>
     <noscript><p>ブラウザのJavaScriptが無効になっています。JavaScriptを有効にしてから開き直してください。</p></noscript>
   </section>
   <a class="skip-link" href="#workspaceStart">本文へ移動</a>
@@ -55,7 +55,7 @@
       <details class="file-menu" id="fileMenu">
         <summary class="btn btn-ghost">ファイル</summary>
         <div class="file-menu-list">
-          <button type="button" class="file-menu-item" id="openBtn"><strong>JSONを開く</strong><small>保存したデータの続きから</small></button>
+          <button type="button" class="file-menu-item" id="openBtn"><strong>保存データを開く</strong><small>前回の続きから</small></button>
           <button type="button" class="file-menu-item" id="startFirstHeader"><strong>新しく作成</strong><small>名簿の登録から始める</small></button>
           <button type="button" class="file-menu-item" id="backupBtn" disabled title="日付つきの控えをダウンロード"><strong>バックアップ</strong><small>日付つきの控えをダウンロード</small></button>
           <button type="button" class="file-menu-item" id="startScreenBtn" disabled><strong>最初の画面に戻る</strong><small>今のデータを閉じて、入口を選び直す</small></button>
@@ -77,54 +77,96 @@
   <!-- 起動時：ファイル未読み込み -->
   <div id="workspaceStart" tabindex="-1"></div>
   <section class="empty-state" id="emptyState" aria-labelledby="welcomeTitle">
-    <div class="start-intro">
-      <p class="eyebrow">TEEDA 成績分析ダッシュボード</p>
-      <h2 id="welcomeTitle">テストの結果を、<wbr>次の授業へ。</h2>
-      <p>成績データは外部に送信しません。保存したファイルから、いつでも続きを始められます。</p>
+    <!-- 初めての人の画面。2回目からは start-screen.js が、ボタンを下の画面へ移して切り替える -->
+    <div data-start-view="first">
+      <div class="start-hero">
+        <div class="start-main">
+          <p class="eyebrow">TEEDA 成績分析ダッシュボード</p>
+          <h2 id="welcomeTitle">テストの結果を、<wbr>次の授業へ。</h2>
+          <p class="start-lead">点数をExcelで取り込むと、クラスの分布や推移が見え、支援の記録まで続けられます。</p>
+          <div class="start-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="tutorialSetupBtn">練習から始める</button>
+            <button type="button" class="btn btn-ghost btn-lg" id="newBtnEmpty">名簿を登録して始める</button>
+          </div>
+          <p class="start-note">練習（① 準備編）では、架空のクラスを使います。<br>成績データは外部に送信しません。</p>
+        </div>
+        <div class="start-side start-preview" aria-hidden="true">
+          <div class="start-tile">
+            <p>得点分布</p>
+            <svg viewBox="0 0 168 76"><path class="bar" d="M4 74V62h18v12zM27 74V50h18v24zM50 74V32h18v42zM73 74V10h18v64zM96 74V20h18v54zM119 74V40h18v34zM142 74V58h18v16z"/><path class="axis" d="M0 74.5h168"/></svg>
+          </div>
+          <div class="start-tile">
+            <p>平均得点率の推移</p>
+            <svg viewBox="0 0 168 76"><path class="axis" d="M0 74.5h168M0 50.5h168M0 26.5h168"/><path class="line" d="M10 56 47 48 84 51 121 34 158 22"/><g class="dot"><circle cx="10" cy="56" r="4"/><circle cx="47" cy="48" r="4"/><circle cx="84" cy="51" r="4"/><circle cx="121" cy="34" r="4"/><circle cx="158" cy="22" r="4"/></g></svg>
+          </div>
+          <div class="start-tile is-wide">
+            <p>支援（RTI）</p>
+            <div class="start-tiers"><span data-tier="1">Tier 1</span><span data-tier="2">Tier 2</span><span data-tier="3">Tier 3</span></div>
+          </div>
+          <p class="start-preview-note">画面のイメージ</p>
+        </div>
+      </div>
+      <div class="start-more">
+        <div class="start-mini">
+          <h3>使ったことがある方</h3>
+          <p>前回の保存から、続きを始めます。</p>
+          <div class="start-mini-actions"><button type="button" class="btn btn-ghost" id="openBtnEmpty">保存データを開く</button></div>
+        </div>
+        <div class="start-mini">
+          <h3>ほかの練習・サンプル</h3>
+          <p>支援編は、教科部会での検討から、支援の記録までの練習です。</p>
+          <div class="start-mini-actions">
+            <button type="button" class="btn btn-ghost" id="tutorialBtn" aria-label="チュートリアル ② 支援編">② 支援編</button>
+            <button type="button" class="btn btn-ghost" id="demoBtn">サンプルで試す</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="start-grid">
-      <div class="start-card start-card-primary">
-        <p class="eyebrow">続きから使う</p>
-        <h3>保存したデータを開く</h3>
-        <p>前回「保存」でダウンロードしたJSONを選びます。名簿・点数・記録が戻ります。</p>
-        <button class="btn btn-primary btn-lg" id="openBtnEmpty">保存したJSONを開く</button>
-        <p class="start-note">保存済みの最新版を選んでください。</p>
-      </div>
-      <div class="start-card start-card-primary">
-        <p class="eyebrow">はじめの準備</p>
-        <h3>初めて使う</h3>
-        <p>学年・クラス・出席番号・氏名を、名簿用Excelに貼り付けて登録します。</p>
-        <button class="btn btn-ghost btn-lg" id="newBtnEmpty">初めて使う <span aria-hidden="true">→</span></button>
-        <p class="start-note">① 生徒登録 → ② データ追加 → ③ 分析</p>
-      </div>
-    </div>
-    <div class="start-secondary">
-      <div class="start-mini">
-        <h3>チュートリアル・サンプル</h3>
-        <div class="start-mini-actions is-row">
-          <button type="button" class="btn btn-ghost" id="tutorialSetupBtn" aria-label="チュートリアル ① 準備編">① 準備編</button>
-          <button type="button" class="btn btn-ghost" id="tutorialBtn" aria-label="チュートリアル ② 支援編">② 支援編</button>
-          <button class="btn btn-ghost" id="demoBtn">サンプルで試す</button>
-          <p class="load-status" id="loadStatus" role="status" aria-live="polite"></p>
+    <!-- 2回目からの人の画面。data-slot の場所に、上の画面のボタンが入る -->
+    <div data-start-view="again" hidden>
+      <div class="start-hero">
+        <div class="start-main">
+          <p class="eyebrow">TEEDA 成績分析ダッシュボード</p>
+          <h2 id="startAgainTitle">続きから始める</h2>
+          <p class="start-lead">前回の保存から、名簿・点数・記録を戻します。</p>
+          <div class="start-actions"><span data-slot="openBtnEmpty" class="btn btn-primary btn-lg"></span></div>
+          <p class="start-note">成績データは外部に送信しません。</p>
         </div>
-        <div class="start-mini-main">
-          <p>架空データを使い、本物の画面で練習します。①は名簿の登録からテストの点数の取り込みまで、②は教科部会での検討から支援の記録までです。</p>
-          <p class="start-note">関係を見やすくしたデモデータです。実際の教育効果や因果関係を示すものではありません。</p>
-          <p class="empty-hint"><a href="files/sample-data.json" download>体験用JSON</a></p>
+        <div class="start-side start-saved">
+          <div id="startSavedKnown">
+            <p class="start-saved-label">このブラウザでの前回の保存</p>
+            <p class="start-saved-date" id="startSaved"></p>
+            <p>最後に保存したファイルは、この日時になっています。</p>
+          </div>
+          <div id="startSavedUnknown" hidden>
+            <p class="start-saved-label">ファイルが見つからないときは</p>
+            <p>ダウンロードで保存したファイルは、ふつう「ダウンロード」フォルダにあります。同じ名前がいくつもあるときは、日時の新しいほうを選びます。</p>
+          </div>
         </div>
       </div>
-      <div class="start-mini">
-        <div class="start-mini-main">
-          <h3>全国学力・学習状況調査との比較</h3>
-          <p>名簿を使わずに、全国の結果と自校の結果を比べられます。</p>
+      <div class="start-more">
+        <div class="start-mini">
+          <h3>新しく始める</h3>
+          <p>別の名簿で、新しいデータを作ります。</p>
+          <div class="start-mini-actions"><span data-slot="newBtnEmpty" class="btn btn-ghost"></span></div>
         </div>
-        <div class="start-mini-actions">
-          <button type="button" class="btn btn-ghost" id="surveyStartBtn">名簿なしで始める</button>
+        <div class="start-mini">
+          <h3>チュートリアル・サンプル</h3>
+          <p>架空のクラスで、操作を確かめられます。</p>
+          <div class="start-mini-actions">
+            <span data-slot="tutorialSetupBtn" class="btn btn-ghost" aria-label="チュートリアル ① 準備編">① 準備編</span>
+            <span data-slot="tutorialBtn" class="btn btn-ghost"></span>
+            <span data-slot="demoBtn" class="btn btn-ghost"></span>
+          </div>
         </div>
       </div>
     </div>
-    <p class="start-guide"><a href="files/manual.html#start" target="_blank" rel="noopener">初めて使う方へ：使い方ガイド</a></p>
+    <p class="start-survey">名簿がなくても使えます：<button type="button" class="start-link" id="surveyStartBtn">全国学力・学習状況調査の結果と比べる</button></p>
+    <p class="load-status" id="loadStatus" role="status" aria-live="polite"></p>
+    <p class="start-guide"><a href="files/manual.html#start" target="_blank" rel="noopener">使い方ガイド</a><a href="files/sample-data.json" download>体験用データ</a><span>サンプルは架空のデータで、関係を見やすくしています。実際の教育効果や因果関係を示すものではありません。</span></p>
   </section>
+  <!-- 画面を描く前に切り替えるため、ここで読み込む -->
+  <script src="files/start-screen.js"></script>
 
   <dialog id="setupDialog">
     <div class="dialog-form setup-form">
@@ -872,7 +914,7 @@
         <div class="update-card-copy">
           <h2 id="updateCardTitle">アプリのバージョンと更新</h2>
           <label class="update-auto"><input id="autoUpdateCheck" type="checkbox" checked>起動時に正式リリースを確認（オンライン）</label>
-          <p class="update-privacy">GitHubに更新情報だけを問い合わせます。氏名・成績・JSONは送りません。</p>
+          <p class="update-privacy">GitHubに更新情報だけを問い合わせます。氏名・成績・保存データは送りません。</p>
         </div>
         <div class="update-card-actions">
           <button id="checkUpdateBtn" type="button" class="btn btn-ghost">更新を確認</button>
@@ -890,12 +932,12 @@
           <p>確認できるのは正式リリースの版番号です。同じ版番号での開発中の変更は判定しません。「GitHubで最新版を確認」ボタンで配布ページと変更内容を確認してから、以下の手順で更新してください。</p>
           <p>更新確認ではGitHubへ接続するため、IPアドレスなど通常の通信情報はGitHubに伝わります。成績データは送信しません。自動確認の設定だけをこのブラウザに記憶しますが、ブラウザの設定やアプリの置き場所によっては保持されない場合があります。</p>
           <ol>
-            <li>今のアプリで<strong>「保存」からJSONファイルに保存</strong>し、保存が完了したことを確認します。</li>
+            <li>今のアプリで<strong>「保存」からファイルに保存</strong>し、保存が完了したことを確認します。</li>
             <li>配布ページの<strong>grade-analysis-dashboard.zip</strong>をダウンロードし、元のアプリとは別のフォルダへ<strong>すべて展開</strong>します。</li>
             <li>新しいフォルダの<strong>Index.htmlをダブルクリック</strong>して開きます。filesフォルダも一緒に置いてください。</li>
-            <li><strong>「保存したJSONを開く」</strong>から手順1のJSONを選び、名簿・点数・記録が引き継がれたことを確認します。</li>
+            <li><strong>「保存データを開く」</strong>から手順1の保存データを選び、名簿・点数・記録が引き継がれたことを確認します。</li>
           </ol>
-          <p class="update-guide-note">新しいアプリで内容を確認するまでは、元のアプリのフォルダと保存したJSONを残してください。成績データはJSONから引き継ぎます。更新手順はオフラインでも確認できます。</p>
+          <p class="update-guide-note">新しいアプリで内容を確認するまでは、元のアプリのフォルダと保存データを残してください。成績は保存データから引き継ぎます。更新手順はオフラインでも確認できます。</p>
         </div>
       </details>
       <p class="update-support">不具合報告には実名・成績・支援記録を添付せず、架空データで再現してください。GitHubは別タブで開きます（オンライン）。</p>
@@ -908,7 +950,7 @@
 
   <dialog id="saveDialog" aria-labelledby="saveDialogTitle">
     <div class="dialog-form">
-      <h2 id="saveDialogTitle">JSONの保存方法</h2>
+      <h2 id="saveDialogTitle">データの保存方法</h2>
       <p id="saveTarget"></p>
       <p id="saveCapabilityNote" class="form-note"></p>
       <div class="dialog-actions">
@@ -916,7 +958,7 @@
         <button type="button" class="btn btn-ghost" id="saveAsBtn">名前を付けて保存</button>
       </div>
       <label>ダウンロードするファイル名<input type="text" id="saveDownloadName" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
-      <button type="button" class="btn btn-ghost" id="saveDownloadBtn">JSONをダウンロード</button>
+      <button type="button" class="btn btn-ghost" id="saveDownloadBtn">保存データをダウンロード</button>
       <p class="form-note">ダウンロードでは保存場所や完了をアプリから確認できません。ファイルを確認後、下の「保存を確認しました」を押してください。保存場所を毎回選びたい場合は、ブラウザのダウンロード設定で「保存場所を確認する」を有効にします。</p>
       <p id="saveResult" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
@@ -934,7 +976,7 @@
       <label>単元名・試験シリーズ（任意）<input id="cfSeries" type="text" placeholder="例：Unit 3、実力テストA" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></label>
       <label>比較するテスト<select id="cfCompare"></select></label>
       <p id="cfStatus" role="status" aria-live="polite"></p>
-      <p class="form-note">過去の同じ教科から選択できます。満点が違う場合も得点率で比較します。範囲・難しさが異なるため、得点の変化を学力や支援の効果と断定しません。設定を変更したらJSONを保存してください。</p>
+      <p class="form-note">過去の同じ教科から選択できます。満点が違う場合も得点率で比較します。範囲・難しさが異なるため、得点の変化を学力や支援の効果と断定しません。設定を変更したらデータを保存してください。</p>
       <div class="dialog-actions"><button type="button" class="btn btn-ghost" id="cfCloseBtn">キャンセル</button><button type="submit" class="btn btn-primary">設定を反映</button></div>
     </form>
   </dialog>
@@ -1002,7 +1044,7 @@
     <form class="dialog-form" id="adminForm">
       <h2>管理者モードに切り替えますか？</h2>
       <p class="form-note" id="adminDialogNote">名簿管理・テストや指標の削除・支援記録の削除・設定（詳しい分析・しきい値）の変更が使えるようになります。作業が終わったら、右上の「管理者モード」スイッチをオフにして教員モードに戻してください。</p>
-      <p class="form-note admin-warn">管理者モードは誤操作防止のための切り替えで、ログインやアクセス制限ではありません。JSONを読める人は内容を確認できます。校内共用サーバーのアクセス権とバックアップは学校で管理してください。</p>
+      <p class="form-note admin-warn">管理者モードは誤操作防止のための切り替えで、ログインやアクセス制限ではありません。保存データを読める人は内容を確認できます。校内共用サーバーのアクセス権とバックアップは学校で管理してください。</p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="adminCancel">キャンセル</button>
         <button type="submit" class="btn btn-primary" id="adminSubmit">切り替える</button>
@@ -1064,7 +1106,7 @@
       <label>メモ（任意）
         <textarea id="ivNote" rows="3" placeholder="保護者連絡済み、家庭学習の様子など" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no"></textarea>
       </label>
-      <p class="form-note">記録後、右上の「保存」でJSONへ保存してください。</p>
+      <p class="form-note">記録後、右上の「保存」でファイルに保存してください。</p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="ivCancel">キャンセル</button>
         <button type="submit" class="btn btn-primary">記録する</button>
@@ -1141,16 +1183,16 @@
         </div>
         <div id="reassignPreview" class="reassign-preview" role="status" aria-live="polite" hidden></div>
         <div id="reassignCommit" hidden>
-          <p class="form-note">反映前のJSONの控えを保存してください。旧クラス別の集計画面は追加せず、通常の集計は現在のクラスのままです。</p>
-          <button type="button" class="btn btn-ghost" id="reassignBackupBtn">③ 反映前のJSONの控えを保存</button>
-          <label class="roster-check"><input type="checkbox" id="reassignBackupConfirmed" disabled> 控えJSONが所定の場所に保存されたことを確認しました</label>
+          <p class="form-note">反映前の控えを保存してください。旧クラス別の集計画面は追加せず、通常の集計は現在のクラスのままです。</p>
+          <button type="button" class="btn btn-ghost" id="reassignBackupBtn">③ 反映前の控えを保存</button>
+          <label class="roster-check"><input type="checkbox" id="reassignBackupConfirmed" disabled> 控えが所定の場所に保存されたことを確認しました</label>
           <div class="dialog-actions"><button type="button" class="btn btn-primary" id="reassignApplyBtn" disabled>④ 確認した変更を反映</button></div>
         </div>
-        <p class="form-note" id="reassignUndoNote">直前の一括変更は、この画面を閉じた後も同じ利用中なら取り消せます。その後に名簿を編集した場合やJSONを開き直した場合は、控えJSONから戻してください。</p>
+        <p class="form-note" id="reassignUndoNote">直前の一括変更は、この画面を閉じた後も同じ利用中なら取り消せます。その後に名簿を編集した場合や保存データを開き直した場合は、控えから戻してください。</p>
         <button type="button" class="btn btn-ghost" id="reassignUndoBtn" disabled>直前の一括変更を取り消す</button>
       </div>
       <div class="rpane" id="rpane-graduates">
-        <p>卒業生の点数・指標・支援記録はJSONに残ります。通常の名簿・集計には含めません。「個人推移」で記録を確認できます。</p>
+        <p>卒業生の点数・指標・支援記録は保存データに残ります。通常の名簿・集計には含めません。「個人推移」で記録を確認できます。</p>
         <div id="graduateTableWrap" class="table-wrap"></div>
       </div>
 
@@ -1164,7 +1206,7 @@
     <form id="classificationForm" class="dialog-form">
       <h2 id="ceTitle">問題の分類を編集</h2>
       <p id="ceTestName" class="ce-test-name"></p>
-      <p class="form-note">生徒の点数・欠席状態・問題の名前と配点を保持して、分類だけを変更します。変更後は右上の「保存」でJSONへ保存してください。</p>
+      <p class="form-note">生徒の点数・欠席状態・問題の名前と配点を保持して、分類だけを変更します。変更後は右上の「保存」でファイルに保存してください。</p>
       <div id="ceEditPane">
         <fieldset class="ce-domains-fieldset">
           <legend>このテストの分野名</legend>

@@ -52,16 +52,16 @@ window.GD_TUTORIAL = (() => {
   const setupSteps = [
     { phase: '名簿の登録', title: '名簿用のExcelを用意する', tag: 'ここで発行', target: () => setupOpen() ? byId('initialTemplateBtn') : data ? byId('fileMenu').querySelector('summary') : byId('newBtnEmpty'), host: () => setupOpen() ? byId('setupDialog') : null,
       enter() { if (!setupOpen()) byId(data ? 'startFirstHeader' : 'newBtnEmpty').click(); },
-      text: '「初めて使う」を押すと開く画面です。まず、名簿を貼り付けるExcelを用意します。練習中は、枠で示した所だけが動きます。ファイルのダウンロードや保存はしません。',
+      text: '「名簿を登録して始める」を押すと開く画面です。まず、名簿を貼り付けるExcelを用意します。練習中は、枠で示した所だけが動きます。ファイルのダウンロードや保存はしません。',
       sheet: { caption: '「名簿入力」シートの見本', rows: [['学年', 'クラス', '出席番号', '氏名'], ...ROSTER.slice(0, 2).map(s => [s.grade, s.group, s.number, s.name])] },
-      task: () => `「${data ? 'ファイル」→「新しく作成' : '初めて使う'}」を押すと、名簿を登録する画面をもう一度開けます。`,
+      task: () => `「${data ? 'ファイル」→「新しく作成' : '名簿を登録して始める'}」を押すと、名簿を登録する画面をもう一度開けます。`,
       openTask: '「① 名簿登録用Excelを発行」を押してみましょう。', press: true, free: () => [byId('startFirstHeader')],
       done: 'ふだんは、ここでExcelがダウンロードされます。見本のように名簿を貼り付けて保存します。生徒IDは自動で付きます。練習では、記入済みのExcelを用意しました。' },
     { phase: '名簿の登録', title: '名簿を読み込んで登録する', host: () => setupOpen() ? byId('setupDialog') : null,
       target: () => !setupOpen() ? byId('newBtnEmpty') : byId(byId('initialApplyBtn').hidden ? 'initialImportBtn' : 'initialApplyBtn'),
       enter() { if (!finished.has(at) && !setupOpen()) byId('newBtnEmpty').click(); },
       text: '記入したExcelを②で読み込みます。すぐには登録されず、内容を確かめてから登録します。',
-      task: '「初めて使う」を押すと、続きから始められます。',
+      task: '「名簿を登録して始める」を押すと、続きから始められます。',
       openTask: () => byId('initialApplyBtn').hidden ? '「② 記入したExcelを読み込む」を押してみましょう。練習用の名簿が入ります。' : '名簿を確かめて、「確認した内容で登録」を押しましょう。',
       isDone: () => isPractice(), done: `${ROSTER.length}名の名簿が入りました。名簿の登録は、最初の1回だけです。`, doneTarget: () => document.querySelector('.prepare-panel') },
     { phase: 'テストの登録', title: 'テスト用のExcelを用意する', tag: 'ここで発行', tab: 'input', block: 'center', narrowBlock: 'start', target: () => byId('newTestTplBtn'), clear: () => byId('newTestTplBtn').closest('.btn-group'),
@@ -74,7 +74,7 @@ window.GD_TUTORIAL = (() => {
       isDone: () => data.tests.length > 0,
       done: `${ROSTER.length}名の点数が入りました。欠席の生徒も、空欄で「未入力」の生徒も、0点にはなりません。直したいときは、この表に直接入力できます。` },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
-      text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
+      text: '名簿と点数は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存データを開く」から続けられます。',
       press: true, task: '「保存」を押してみましょう。',
       done: 'ふだんは、ここで保存の方法を選びます。練習なので、ファイルは作っていません。' },
   ];
@@ -122,7 +122,7 @@ window.GD_TUTORIAL = (() => {
       isDone: () => data.interventions.length > 0,
       done: '支援の記録と、これまでの推移が並びました。横の線がTierの分かれ目（しきい値）、点線が支援を始めたときの得点率です。次のテストの点数を入れると、その後の変化がここに続きます。', doneTarget: () => byId('rtiProgressCard') },
     { phase: '保存', title: '最後に保存する', tag: 'ここで保存', target: () => byId('saveBtn'),
-      text: '点数・メモ・会議の記録・支援の記録は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存したJSONを開く」から続けられます。',
+      text: '点数・メモ・会議の記録・支援の記録は、「保存」を押すと1つのファイルに残ります。保存しないで閉じると消えます。次は、最初の画面の「保存データを開く」から続けられます。',
       press: true, task: '「保存」を押してみましょう。',
       done: 'ふだんは、ここで保存の方法を選びます。練習なので、ファイルは作っていません。' },
   ];
@@ -268,7 +268,7 @@ window.GD_TUTORIAL = (() => {
     if (byId('tutorialHint').textContent) { setText('tutorialHint', ''); placePanel(); }
     if (steps[at]?.press && marked?.contains(el) && hostReady()) { stop(event); complete(); } else if (FILES[id]) { stop(event); FILES[id](); }
   }
-  // 名簿を登録する画面を閉じたあとの「初めて使う」は、画面を開き直すだけ
+  // 名簿を登録する画面を閉じたあとの「名簿を登録して始める」は、画面を開き直すだけ
   const hostReady = () => !steps[at].host || !!hostOf();
   for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'beforeinput', 'paste', 'drop']) window.addEventListener(type, guard, true);
 
